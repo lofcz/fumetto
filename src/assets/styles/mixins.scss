@@ -1,0 +1,523 @@
+@use "./variables.scss" as *;
+
+// Text truncation
+@mixin ellipsis-oneline() {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@mixin ellipsis-multiline($line: 2) {
+  word-wrap: break-word;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: $line;
+  -webkit-box-orient: vertical;
+}
+
+// Layout & Scrollbars
+@mixin overflow-overlay() {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: $ring transparent;
+
+  &::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+    background-color: transparent;
+  }
+
+  &::-webkit-scrollbar-track,
+  &::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: #d4d4d8;
+    border-radius: 3px;
+
+    &:hover {
+      background-color: $ring;
+    }
+  }
+}
+
+@mixin absolute-0() {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+// Resets
+@mixin native-input-reset() {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: 0;
+}
+
+// Focus & States
+@mixin ink-focus-ring() {
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $ink;
+    outline-offset: 2px;
+  }
+}
+
+// Ink chip highlight while an attached popover/modal/drawer is open.
+@mixin overlay-open-chip() {
+  &[data-overlay-open],
+  &[data-overlay-open]:hover {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+  }
+}
+
+@mixin ink-pulse($size: 12px) {
+  width: $size;
+  height: $size;
+  border-radius: 50%;
+  background: $ink;
+  animation: ink-pulse 1.8s ease-in-out infinite;
+}
+
+// Ink Controls
+@mixin ink-button($variant: "secondary") {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: $borderRadius;
+  font-family: $uiFont;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+
+  @include ink-focus-ring;
+
+  @if $variant == "primary" {
+    background-color: $ink;
+    border: 1px solid $ink;
+    color: $paper;
+
+    &:hover:not(:disabled) {
+      background-color: $inkHover;
+      border-color: $inkHover;
+    }
+
+    &:active:not(:disabled) {
+      background-color: #09090b;
+    }
+  } @else if $variant == "ghost" {
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: $textColor;
+
+    &:hover:not(:disabled) {
+      background-color: $surfaceHover;
+      color: $ink;
+    }
+
+    &:active:not(:disabled) {
+      background-color: $surfaceActive;
+    }
+  } @else if $variant == "danger" {
+    background-color: $dangerSurface;
+    border: 1px solid rgba(220, 38, 38, 0.24);
+    color: $danger;
+
+    &:hover:not(:disabled) {
+      background-color: #fee2e2;
+      border-color: rgba(220, 38, 38, 0.4);
+    }
+
+    &:active:not(:disabled) {
+      background-color: #fecaca;
+    }
+  } @else {
+    background-color: $paper;
+    border: 1px solid $borderColor;
+    color: $ink;
+
+    &:hover:not(:disabled) {
+      background-color: $surfaceHover;
+      border-color: $ring;
+    }
+
+    &:active:not(:disabled) {
+      background-color: $surfaceActive;
+    }
+  }
+
+  &.is-primary,
+  &[data-variant="primary"] {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+
+    &:hover:not(:disabled) {
+      background-color: $inkHover;
+      border-color: $inkHover;
+    }
+  }
+
+  &.is-danger,
+  &[data-variant="danger"] {
+    background-color: $dangerSurface;
+    border-color: rgba(220, 38, 38, 0.24);
+    color: $danger;
+
+    &:hover:not(:disabled) {
+      background-color: #fee2e2;
+      border-color: rgba(220, 38, 38, 0.4);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+@mixin ink-icon-button($size: 32px) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $size;
+  height: $size;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: $borderRadius;
+  background-color: transparent;
+  color: $textColor;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+
+  @include ink-focus-ring;
+  @include overlay-open-chip;
+
+  &:hover:not(:disabled) {
+    background-color: $surfaceHover;
+    color: $ink;
+  }
+
+  &:active:not(:disabled) {
+    background-color: $surfaceActive;
+  }
+
+  &.is-active,
+  &[aria-pressed="true"],
+  &[data-active="true"] {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+
+    &:hover:not(:disabled) {
+      background-color: $inkHover;
+      color: $paper;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+@mixin ink-chip() {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid $borderColor;
+  border-radius: $borderRadius;
+  background-color: $surface;
+  color: $textColor;
+  font-family: $uiFont;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+
+  @include ink-focus-ring;
+  @include overlay-open-chip;
+
+  &:hover:not(:disabled) {
+    background-color: $surfaceHover;
+    border-color: $ring;
+    color: $ink;
+  }
+
+  &.is-active,
+  &[aria-pressed="true"],
+  &[data-active="true"] {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+
+    &:hover:not(:disabled) {
+      background-color: $inkHover;
+      border-color: $inkHover;
+      color: $paper;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+@mixin ink-panel() {
+  background-color: $paper;
+  border: 1px solid $borderColor;
+  border-radius: $paneRadius;
+  box-shadow: $paneShadow;
+  color: $textColor;
+}
+
+@mixin ink-input() {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid $borderColor;
+  border-radius: $borderRadius;
+  background-color: $paper;
+  color: $ink;
+  font-family: $uiFont;
+  font-size: 13px;
+  line-height: 1.4;
+  transition:
+    border-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase,
+    background-color $transitionDelayFast $inkEase;
+
+  &::placeholder {
+    color: $inkMuted;
+  }
+
+  &:hover:not(:disabled):not(:focus) {
+    border-color: $ring;
+  }
+
+  &:focus {
+    outline: none;
+    border-color: $ink;
+    box-shadow: 0 0 0 2px rgba(24, 24, 27, 0.12);
+  }
+
+  &:disabled {
+    background-color: $surface;
+    color: $inkMuted;
+    cursor: not-allowed;
+  }
+}
+
+@mixin ink-popover() {
+  background-color: $paper;
+  border: 1px solid $borderColor;
+  border-radius: $paneRadius;
+  box-shadow: $boxShadow;
+  color: $textColor;
+}
+
+// Scoped document reset for standalone (#bubla-shell / .bubla-root) and embedded (.bubla-embed-root) hosts
+@mixin bubla-document-reset() {
+  div, span, applet, object, iframe,
+  h1, h2, h3, h4, h5, h6, p, blockquote, pre,
+  a, abbr, acronym, address, big, cite, code,
+  del, dfn, em, img, ins, kbd, q, s, samp,
+  small, strike, strong, sub, sup, tt, var,
+  b, u, i, center,
+  dl, dt, dd, ol, ul, li,
+  fieldset, form, label, legend,
+  table, caption, tbody, tfoot, thead, tr, th, td,
+  article, aside, canvas, details, embed,
+  figure, figcaption, footer, header, hgroup,
+  menu, nav, output, ruby, section, summary,
+  time, mark, audio, video {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 100%;
+    vertical-align: baseline;
+    box-sizing: border-box;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  article,
+  aside,
+  details,
+  figcaption,
+  figure,
+  footer,
+  header,
+  hgroup,
+  menu,
+  nav,
+  section {
+    display: block;
+  }
+
+  ol,
+  ul {
+    list-style: none;
+  }
+
+  blockquote,
+  q {
+    quotes: none;
+  }
+
+  blockquote::before,
+  blockquote::after,
+  q::before,
+  q::after {
+    content: "";
+  }
+
+  table {
+    border-collapse: collapse;
+    border-spacing: 0;
+  }
+
+  a {
+    text-decoration: none;
+    color: $ink;
+  }
+
+  img {
+    vertical-align: middle;
+    border-style: none;
+  }
+
+  hr {
+    box-sizing: content-box;
+    height: 0;
+    overflow: visible;
+    border: 0;
+    border-top: 1px solid $borderColor;
+  }
+
+  input,
+  button,
+  select,
+  optgroup,
+  textarea {
+    color: inherit;
+    font-family: inherit;
+  }
+
+  button,
+  input {
+    overflow: visible;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+  textarea {
+    @include native-input-reset;
+  }
+
+  button,
+  select {
+    text-transform: none;
+  }
+
+  button {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  textarea {
+    overflow: auto;
+    resize: vertical;
+  }
+
+  a,
+  area,
+  button,
+  [role="button"],
+  input:not([type="range"]),
+  label,
+  select,
+  summary,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+    background-color: transparent;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #d4d4d8;
+    border-radius: 3px;
+
+    &:hover {
+      background-color: $ring;
+    }
+  }
+}

@@ -1,0 +1,74 @@
+// Shared Ink CSS custom properties & base typography applied inside every Bubla scope.
+@mixin bubla-scope-base($standalone: false) {
+  :scope {
+    --bubla-ink: #{$ink};
+    --bubla-ink-hover: #{$inkHover};
+    --bubla-paper: #{$paper};
+    --bubla-surface: #{$surface};
+    --bubla-surface-hover: #{$surfaceHover};
+    --bubla-surface-active: #{$surfaceActive};
+    --bubla-border: #{$borderColor};
+    --bubla-ring: #{$ring};
+    --bubla-muted: #{$inkMuted};
+    --bubla-text: #{$textColor};
+    --bubla-danger: #{$danger};
+    --bubla-danger-surface: #{$dangerSurface};
+    --bubla-accent: #{$accent};
+    --bubla-accent-surface: #{$accentSurface};
+    --bubla-radius: #{$borderRadius};
+    --bubla-pane-radius: #{$paneRadius};
+    --bubla-font-ui: #{$uiFont};
+
+    color: $textColor;
+    font-family: $uiFont;
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scrollbar-width: thin;
+    scrollbar-color: $ring transparent;
+
+    @if $standalone {
+      background-color: $surface;
+    }
+  }
+
+  @include bubla-document-reset;
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@scope (#bubla-shell) {
+  @include bubla-scope-base($standalone: true);
+}
+
+@scope (.bubla-root) {
+  @include bubla-scope-base($standalone: true);
+}
+
+@scope (.bubla-embed-root) {
+  @include bubla-scope-base($standalone: false);
+}
+
+@keyframes ink-pulse {
+  0%,
+  100% {
+    transform: scale(0.78);
+    opacity: 0.4;
+  }
+
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

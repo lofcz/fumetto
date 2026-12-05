@@ -1,0 +1,557 @@
+// Bubla Comic Stage — Ink Design System (Fika Parity)
+// variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+.stageViewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: $surface;
+  user-select: none;
+  touch-action: none;
+  outline: none;
+
+  &[data-show-grid="true"] {
+    background-image: radial-gradient(
+      circle,
+      rgba(24, 24, 27, 0.14) 1px,
+      transparent 1px
+    );
+    background-size: 20px 20px;
+  }
+
+  &[data-tool="pan"],
+  &[data-space-pan="true"] {
+    cursor: grab;
+
+    .comicSheet * {
+      pointer-events: none !important;
+    }
+  }
+
+  &[data-panning="true"] {
+    cursor: grabbing !important;
+
+    .comicSheet * {
+      pointer-events: none !important;
+    }
+  }
+
+  &[data-tool="knife"] {
+    cursor: crosshair;
+  }
+
+  &[data-tool="ink"] {
+    cursor: crosshair;
+  }
+
+  &[data-tool="bubble"],
+  &[data-tool="thought"],
+  &[data-tool="shout"],
+  &[data-tool="caption"],
+  &[data-tool="sfx"],
+  &[data-tool="blank-fill"],
+  &[data-tool="sticker"] {
+    cursor: cell;
+  }
+}
+
+.transformContainer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  will-change: transform;
+  flex-shrink: 0;
+}
+
+.comicSheet {
+  position: relative;
+  background-color: $paper;
+  box-shadow: $canvasShadow;
+  border-radius: 2px;
+  overflow: visible;
+  flex-shrink: 0;
+  transition: box-shadow $transitionDelayFast $inkEase;
+}
+
+.panelsLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: 10;
+}
+
+// Individual PanelView wrapper positioned at panel.bounds
+.panelFrame {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+// Exact polygon-clipped interactive container (clips both visuals and hit-testing)
+.panelClippedContent {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  overflow: hidden;
+  transition: background-color $transitionDelayFast $inkEase;
+
+  &[data-interactive="true"] {
+    cursor: pointer;
+  }
+
+  &[data-image-pan-ready="true"] {
+    cursor: grab;
+  }
+
+  &[data-image-panning="true"] {
+    cursor: grabbing;
+  }
+}
+
+.panelSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.panelBorderSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.panelImage {
+  pointer-events: none;
+}
+
+.panelColoringFallback {
+  filter: grayscale(100%) contrast(215%) brightness(112%);
+}
+
+.panelSepiaFilter {
+  filter: sepia(78%) contrast(104%);
+}
+
+.panelGrayscaleFilter {
+  filter: grayscale(100%);
+}
+
+// Panel hover / selection / drag-drop outlines (SVG)
+.panelHoverOutline {
+  fill: none;
+  stroke: $ink;
+  stroke-opacity: 0.36;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.panelSelectedOutline {
+  fill: none;
+  stroke: $ink;
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.panelSelectedHalo {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 5px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.panelDropPolygon {
+  fill: rgba(24, 24, 27, 0.08);
+  stroke: $ink;
+  stroke-width: 2.5px;
+  stroke-dasharray: 7 5;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+// Empty / Worksheet panel state inside clipped HTML region
+.panelEmptyState {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.panelEmptyIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background-color: rgba(24, 24, 27, 0.05);
+  border: 1px dashed rgba(24, 24, 27, 0.18);
+  color: $inkMuted;
+  flex-shrink: 0;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase;
+
+  .panelFrame[data-hovered="true"] &,
+  .panelFrame[data-selected="true"] & {
+    background-color: rgba(24, 24, 27, 0.09);
+    border-color: rgba(24, 24, 27, 0.35);
+    color: $ink;
+  }
+}
+
+.panelPlaceholderPrompt {
+  max-width: 90%;
+  font-family: $comicCaptionFont;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: $textColor;
+  background-color: rgba(255, 255, 255, 0.78);
+  padding: 4px 8px;
+  border-radius: 6px;
+  @include ellipsis-multiline(4);
+}
+
+.panelEmptyHint {
+  max-width: 210px;
+  font-family: $uiFont;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: $inkMuted;
+  @include ellipsis-multiline(2);
+}
+
+.panelUploadButton {
+  @include ink-chip;
+  pointer-events: auto;
+  background-color: $paper;
+  box-shadow: $paneShadow;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: $ink;
+
+  &:hover:not(:disabled) {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+  }
+}
+
+.panelHiddenFileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+// Drag-drop active overlay pill
+.panelDropBanner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(24, 24, 27, 0.14);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.panelDropPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: $ink;
+  color: $paper;
+  font-family: $uiFont;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: $boxShadow;
+}
+
+// Optional top / bottom narrator caption strip inside panel
+.panelCaptionStrip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 6px 10px;
+  font-family: $comicCaptionFont;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  z-index: 3;
+
+  &[data-position="top"] {
+    top: 0;
+    border-bottom: 1.5px solid currentColor;
+  }
+
+  &[data-position="bottom"] {
+    bottom: 0;
+    border-top: 1.5px solid currentColor;
+  }
+}
+
+// LTR Reading Order Badge (#1, #2, ...)
+.readingOrderBadge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: rgba(24, 24, 27, 0.84);
+  color: $paper;
+  font-family: $uiFont;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  z-index: 5;
+  box-shadow: 0 1px 3px rgba(24, 24, 27, 0.18);
+}
+
+// Coloring-mode computing subtle shimmer pill
+.coloringBusyPill {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background-color: rgba(24, 24, 27, 0.78);
+  color: $paper;
+  font-family: $uiFont;
+  font-size: 10.5px;
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 5;
+}
+
+// Overlay stacks (Bubbles, Stickers, Ink, Knife)
+.overlayStack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bubblesLayerHost {
+  z-index: 20;
+}
+
+.stickersLayerHost {
+  z-index: 25;
+}
+
+// Gutter resize handles between BSP panels (optional live canvas handles)
+.gutterLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.gutterHitLine {
+  stroke: transparent;
+  stroke-width: 14px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+
+  &[data-direction="horizontal"] {
+    cursor: row-resize;
+  }
+
+  &[data-direction="vertical"] {
+    cursor: col-resize;
+  }
+}
+
+.gutterVisualLine {
+  stroke: $ink;
+  stroke-opacity: 0;
+  stroke-width: 3px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  transition: stroke-opacity $transitionDelayFast $inkEase;
+
+  &[data-active="true"] {
+    stroke-opacity: 0.55;
+  }
+}
+
+// Ink drawing layer (perfect-freehand)
+.inkLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 30;
+
+  &[data-active="true"] {
+    pointer-events: all;
+    cursor: crosshair;
+    touch-action: none;
+  }
+}
+
+.inkStrokePath {
+  pointer-events: none;
+}
+
+// Knife cut preview overlay
+.knifeOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: all;
+  cursor: crosshair;
+  touch-action: none;
+  z-index: 40;
+}
+
+.knifePanelTint {
+  fill: rgba(24, 24, 27, 0.04);
+  stroke: rgba(24, 24, 27, 0.25);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.knifePreviewUnderlay {
+  stroke: rgba(255, 255, 255, 0.92);
+  stroke-width: 5px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.knifePreviewLine {
+  stroke: $ink;
+  stroke-width: 2.25px;
+  stroke-dasharray: 8 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.knifeEndpoint {
+  fill: $paper;
+  stroke: $ink;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.knifeCutBadge {
+  fill: $ink;
+  pointer-events: none;
+}
+
+.knifeCutBadgeText {
+  fill: $paper;
+  font-family: $uiFont;
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+// Floating Ink HUD pill at bottom center of stage (tool hints / Shift+Alt guidance)
+.stageHudPill {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: rgba(24, 24, 27, 0.9);
+  color: $paper;
+  font-family: $uiFont;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: $boxShadow;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.stageHudKbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  font-family: $uiFont;
+  font-size: 11px;
+  font-weight: 600;
+  color: $paper;
+}
+
+.stageHudDivider {
+  width: 1px;
+  height: 12px;
+  background-color: rgba(255, 255, 255, 0.24);
+}

@@ -1,0 +1,26 @@
+// Empirically verified CS/SK/PL/EN OFL comic fonts via @fontsource.
+// NEVER import Comic Neue or Fredoka (they drop Czech, Slovak, and Polish diacritics).
+
+// Dialogue default — Comic Relief (400, 700)
+@import "@fontsource/comic-relief/400.css";
+@import "@fontsource/comic-relief/700.css";
+
+// Clean dialogue — Balsamiq Sans (400, 400-italic, 700, 700-italic)
+@import "@fontsource/balsamiq-sans/400.css";
+@import "@fontsource/balsamiq-sans/400-italic.css";
+@import "@fontsource/balsamiq-sans/700.css";
+@import "@fontsource/balsamiq-sans/700-italic.css";
+
+// Expressive hand-lettered — Shantell Sans Variable (wght + italic)
+@import "@fontsource-variable/shantell-sans/wght.css";
+@import "@fontsource-variable/shantell-sans/wght-italic.css";
+
+// Warm handwritten — Patrick Hand (400)
+@import "@fontsource/patrick-hand/400.css";
+
+// SFX / Shouts / Titles — Bangers (400)
+@import "@fontsource/bangers/400.css";
+
+// Captions / Dyslexia-friendly — Nunito Variable (wght + italic)
+@import "@fontsource-variable/nunito/wght.css";
+@import "@fontsource-variable/nunito/wght-italic.css";

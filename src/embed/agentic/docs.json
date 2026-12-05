@@ -1,0 +1,832 @@
+{
+  "version": 1,
+  "summary": "Bubla Agentic Bridge v1 — typed, serialized, atomic command API for composing, editing, validating, playing back, and exporting Western/European educational comics for teachers.",
+  "designSystem": {
+    "summary": "Ink Design System (Fika parity) scoped under .bubla-embed-root. Western/Franco-Belgian educational comic aesthetic with strictly left-to-right (LTR) reading order and zero-garbled-diacritics SVG lettering.",
+    "coordinateSystem": "Page-space CSS pixels at 96 DPI with origin (0, 0) at top-left, +X right, +Y down. Page and panel numeric references are 1-based (1..N); 0 is invalid. Reading order is always strictly left-to-right, top-to-bottom (LTR).",
+    "fonts": {
+      "allowed": [
+        "Comic Relief",
+        "Balsamiq Sans",
+        "Shantell Sans",
+        "Patrick Hand",
+        "Bangers",
+        "Nunito"
+      ],
+      "forbidden": [
+        "Comic Neue",
+        "Fredoka"
+      ]
+    },
+    "tokens": {
+      "ink": "#18181b",
+      "inkHover": "#27272a",
+      "textColor": "#3f3f46",
+      "inkMuted": "#71717a",
+      "ring": "#c4c4cc",
+      "borderColor": "#e4e4e7",
+      "surfaceHover": "#ececee",
+      "surface": "#f4f4f5",
+      "paper": "#ffffff",
+      "inkEase": "cubic-bezier(0.16, 1, 0.3, 1)"
+    }
+  },
+  "domains": {
+    "comic": {
+      "title": "Comic Document & Composition",
+      "summary": "Read bounded summaries, compose complete educational comics in one atomic call, apply batched operations, manage document metadata/themes/formats/styles, and run deterministic QA validation.",
+      "whenToUse": "Start here to inspect the comic (`comic.get`), create a complete comic (`comic.compose`), batch multi-step edits (`comic.apply`), switch themes/formats/styles, or verify layout quality (`comic.validate`)."
+    },
+    "pages": {
+      "title": "Pages & Layout Recipes",
+      "summary": "Create, inspect, update, reorder, duplicate, delete, select pages, and apply Western LTR layout recipes.",
+      "whenToUse": "Use when managing multi-page comics or switching a page's BSP panel grid via `pages.applyRecipe`."
+    },
+    "panels": {
+      "title": "Panels & BSP Frame Tree",
+      "summary": "Inspect and edit individual panels, attach text-free artwork, apply filters (including coloring-book mode), split or merge BSP frames, adjust split ratios, and configure full-bleed edges.",
+      "whenToUse": "Use when setting panel artwork/captions/prompts or refining panel geometry in LTR reading order."
+    },
+    "bubbles": {
+      "title": "Speech Bubbles & Lettering",
+      "summary": "Create, update, delete, reorder, auto-place, and style SVG speech, thought, shout, whisper, caption, narration, SFX, and student blank-fill bubbles with curved speaker tails.",
+      "whenToUse": "Use for all dialogue, captions, and student fill-in-the-blank worksheet boxes — never bake text into panel illustrations."
+    },
+    "characters": {
+      "title": "Character Sheets",
+      "summary": "Maintain canonical character sheets (name, aliases, description, reference image, color palette) for consistent multi-panel illustration.",
+      "whenToUse": "Upsert recurring characters before generating panel images so visual appearance stays consistent across panels."
+    },
+    "stickers": {
+      "title": "Educational Stickers & Callouts",
+      "summary": "List, place, update, and remove vector stickers, badges, arrows, and classroom annotation callouts.",
+      "whenToUse": "Use to add visual emphasis, numbered steps, or playful classroom badges without cluttering speech bubbles."
+    },
+    "recipes": {
+      "title": "Layout Recipes, Themes & Formats Catalog",
+      "summary": "Discover available BSP layout recipes, high-level educational composition recipes, visual themes, and print/projection page formats.",
+      "whenToUse": "Call before `comic.compose` or `pages.applyRecipe` when you need exact recipe IDs, theme IDs, or format specs."
+    },
+    "history": {
+      "title": "Infinite Undo / Redo History",
+      "summary": "Inspect undo/redo availability, commit transaction checkpoints, and step backward or forward across inverse-patch history.",
+      "whenToUse": "Use to undo/redo changes or group incremental edits into a single undoable checkpoint."
+    },
+    "view": {
+      "title": "Viewport, Locale & Visual Inspection",
+      "summary": "Control active locale (cs/sk/en/pl), page navigation, zoom, active tool, read-only mode, and capture rendered page screenshots.",
+      "whenToUse": "Use `view.screenshot` after composition or major edits to visually verify panel artwork and bubble placement."
+    },
+    "playback": {
+      "title": "Classroom Drawing Playback",
+      "summary": "Open/close live ink-tracing playback mode, control play/pause/seek, configure Teacher Discussion Mode and spotlight zoom, and read timeline status.",
+      "whenToUse": "Use to present comics beat-by-beat on a classroom board with pre-dialogue discussion pauses."
+    },
+    "export": {
+      "title": "Export & Print Deliverables",
+      "summary": "Export the comic as canonical JSON, crisp vector SVG, raster PNG, or print-ready PDF.",
+      "whenToUse": "Use when generating printable handouts, coloring sheets, student worksheets, or archival backups."
+    }
+  },
+  "commands": {
+    "comic.get": {
+      "summary": "Read a compact, bounded summary of the comic document and active (or requested) page.",
+      "whenToUse": "Default read command for agents. Strips base64 data: URLs and truncates long strings so context stays tiny.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID (defaults to active page).",
+        "includeAllPages": "Optional boolean to include compact summaries for all pages.",
+        "offset": "Optional pagination offset for page/item slices (default 0).",
+        "limit": "Optional max items returned per slice (clamped 1..100, default 40).",
+        "textLimit": "Optional max characters per text snippet (clamped 1..500, default 200)."
+      },
+      "returns": "BublaComicSummary with metadata, character list, page index, activePage panels/bubbles/stickers, and QA issues.",
+      "example": { "pageRef": 1, "textLimit": 200 },
+      "notes": [
+        "Never returns base64 data: payloads; data-URI panel images report hasImage: true, imageKind: 'data' with imageUrl omitted."
+      ]
+    },
+    "comic.apply": {
+      "summary": "Execute an ordered list of declarative BublaComicOperation mutations inside one atomic transaction.",
+      "whenToUse": "Prefer over many individual execute() round-trips when editing metadata, characters, layout, images, bubbles, and stickers together.",
+      "params": {
+        "operations": "Array of BublaComicOperation objects (meta, style, character, page, layout, panelImage, panelPatch, bubble, bubblePatch, bubbleDelete, sticker, clearPage).",
+        "runQa": "Optional boolean; when true, runs validateDocument after applying operations and attaches qa report."
+      },
+      "returns": "{ applied, changedPageIds, createdIds, qa? }",
+      "example": {
+        "operations": [
+          { "op": "meta", "title": "Koloběh vody", "locale": "cs", "format": "a4-portrait" },
+          { "op": "layout", "pageRef": 1, "recipeId": "grid-2x2" }
+        ],
+        "runQa": true
+      },
+      "notes": [
+        "Runs atomically: any validation or execution error rolls back all prior operations in the batch."
+      ]
+    },
+    "comic.getDocument": {
+      "summary": "Return the full raw BublaDocument object.",
+      "whenToUse": "Use only for host persistence or full serialization; prefer `comic.get` for agent reasoning.",
+      "params": {},
+      "returns": "Full BublaDocument (version 1)."
+    },
+    "comic.setDocument": {
+      "summary": "Replace the entire active BublaDocument with a validated document payload.",
+      "whenToUse": "Use when loading a saved comic or resetting the workspace to a freshly built BublaDocument.",
+      "params": {
+        "document": "Complete BublaDocument object (version: 1, readingDirection: 'ltr')."
+      },
+      "returns": "{ id, pageCount }",
+      "notes": [
+        "Resets selection to page 1 and records an undoable history entry when commit is true."
+      ]
+    },
+    "comic.setMeta": {
+      "summary": "Update top-level document metadata such as title, description, subject, gradeLevel, or locale.",
+      "whenToUse": "Use to rename a comic or attach curriculum metadata (subject, grade level, locale).",
+      "params": {
+        "title": "Optional document title.",
+        "description": "Optional short teacher summary.",
+        "subject": "Optional school subject (e.g. Přírodopis, Dějepis).",
+        "gradeLevel": "Optional grade range (e.g. '5.-6. ročník').",
+        "locale": "Optional BublaLocale ('cs' | 'sk' | 'en' | 'pl')."
+      },
+      "returns": "{ title, locale, subject?, gradeLevel? }"
+    },
+    "comic.setStyle": {
+      "summary": "Patch document-wide ComicStyleOptions (coloringMode, wordlessMode, worksheetBlankBubbles, borderStyle, defaultFontFamily, defaultFontSize).",
+      "whenToUse": "Use to toggle 1-click teacher workflow modes (coloring page, wordless comic, blank worksheet bubbles) or adjust border/font defaults.",
+      "params": {
+        "patch": "Partial<ComicStyleOptions> object. defaultFontFamily must be a verified CS/SK/PL OFL font (never Comic Neue or Fredoka)."
+      },
+      "returns": "{ styleOptions }",
+      "example": { "patch": { "coloringMode": true, "borderStyle": "clean" } }
+    },
+    "comic.setTheme": {
+      "summary": "Switch the active visual ComicThemeId and sync theme palette defaults.",
+      "whenToUse": "Use to match classroom tone: classroom-clean, franco-belgian, warm-notebook, dyslexia-contrast, coloring-book, or chalkboard.",
+      "params": {
+        "themeId": "ComicThemeId ('classroom-clean' | 'franco-belgian' | 'warm-notebook' | 'dyslexia-contrast' | 'coloring-book' | 'chalkboard')."
+      },
+      "returns": "{ themeId }"
+    },
+    "comic.setFormat": {
+      "summary": "Change the document page format and canvas dimensions (print or classroom projection).",
+      "whenToUse": "Use when switching between printable A4/Letter sheets and 16:9 or 4:3 classroom displays.",
+      "params": {
+        "format": "PageFormatId ('a4-portrait' | 'a4-landscape' | 'letter-portrait' | 'classroom-16x9' | 'classroom-4x3' | 'square-strip')."
+      },
+      "returns": "{ format, width, height }"
+    },
+    "comic.compose": {
+      "summary": "Compose a complete, QA-validated educational comic from a high-level teacher recipe in one atomic call.",
+      "whenToUse": "Primary creation command for agents: sets layout, panels, captions, non-overlapping safe-zone speech bubbles with inward tails, and runs deterministic QA.",
+      "params": {
+        "recipeId": "ComicRecipeId ('explainer-4' | 'story-6' | 'history-a4-8' | 'wordless-sequence-4' | 'coloring-story-4' | 'worksheet-fill-6') or BublaLayoutRecipe ID.",
+        "title": "Comic title.",
+        "description": "Optional summary.",
+        "subject": "Optional school subject.",
+        "gradeLevel": "Optional grade level.",
+        "locale": "Optional BublaLocale ('cs' | 'sk' | 'en' | 'pl').",
+        "format": "Optional PageFormatId override.",
+        "themeId": "Optional ComicThemeId override.",
+        "styleOptions": "Optional Partial<ComicStyleOptions> override.",
+        "characters": "Optional CharacterSheet[] array.",
+        "panels": "Array of per-panel specs ({ imageUrl?, imagePrompt?, placeholderPrompt?, caption?, captionPosition?, bubbles? }).",
+        "runQa": "Optional boolean (default true) to include QaReport in result."
+      },
+      "returns": "{ pageId, panelIds, bubbleIds, qa }",
+      "example": {
+        "recipeId": "explainer-4",
+        "title": "Fotosyntéza ve 4 krocích",
+        "locale": "cs",
+        "panels": [
+          { "caption": "1. Sluneční světlo", "placeholderPrompt": "Green leaf in morning sun, clean educational illustration, no text", "bubbles": [{ "text": "Potřebuji slunce a vodu!", "speaker": "List" }] }
+        ]
+      }
+    },
+    "comic.validate": {
+      "summary": "Run deterministic DOM-free QA checks on the entire document or a single page.",
+      "whenToUse": "Run after authoring or editing to catch text overflow, bubble overlap, overcrowding (>48%), small fonts (<13px), WCAG contrast failures, banned fonts, diacritic corruption, or disconnected tails.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID to validate only one page; omit to validate the full document."
+      },
+      "returns": "QaReport ({ ok, errorCount, warningCount, issues })"
+    },
+    "pages.list": {
+      "summary": "List all pages in the document with 1-based indices and element counts.",
+      "whenToUse": "Use to inspect multi-page structure before navigating or reordering pages.",
+      "params": {},
+      "returns": "{ pages: Array<{ index, id, title?, layoutId?, panelCount, bubbleCount, stickerCount }> }"
+    },
+    "pages.get": {
+      "summary": "Read detailed summary of a specific page by 1-based index or page ID.",
+      "whenToUse": "Use when inspecting a non-active page without changing viewport selection.",
+      "params": {
+        "pageRef": "1-based page number (1..pages.length) or page ID string."
+      },
+      "returns": "Compact page summary with panels, bubbles, stickers, and bounds."
+    },
+    "pages.create": {
+      "summary": "Append or insert a new comic page initialized from a layout recipe.",
+      "whenToUse": "Use when extending a comic to a second or subsequent page.",
+      "params": {
+        "title": "Optional page title.",
+        "recipeId": "Optional layout recipe ID (defaults to 'grid-2x3' on portrait or 'grid-2x2' on landscape).",
+        "backgroundColor": "Optional CSS background color.",
+        "margin": "Optional page print margin in px.",
+        "gutter": "Optional gutter width between panels in px.",
+        "insertAt": "Optional 1-based insertion position (1..pages.length + 1)."
+      },
+      "returns": "{ pageId, pageIndex, panelIds }"
+    },
+    "pages.update": {
+      "summary": "Update properties of an existing page (title, backgroundColor, margin, gutter).",
+      "whenToUse": "Use to adjust print margins, panel gutters, page title, or background color.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID (defaults to active page).",
+        "title": "Optional page title.",
+        "backgroundColor": "Optional CSS color.",
+        "margin": "Optional non-negative margin in px.",
+        "gutter": "Optional non-negative gutter in px."
+      },
+      "returns": "{ pageId }"
+    },
+    "pages.delete": {
+      "summary": "Delete a page from the document (cannot delete the last remaining page).",
+      "whenToUse": "Use to remove an unwanted page from a multi-page comic.",
+      "params": {
+        "pageRef": "1-based page number or page ID to delete."
+      },
+      "returns": "{ deletedPageId, remainingPages }"
+    },
+    "pages.duplicate": {
+      "summary": "Duplicate an existing page with fresh unique IDs for all panels, bubbles, and stickers.",
+      "whenToUse": "Use to create a variant page (e.g. a blank student worksheet copy of an illustrated page).",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID (defaults to active page).",
+        "insertAt": "Optional 1-based insertion index."
+      },
+      "returns": "{ pageId, pageIndex }"
+    },
+    "pages.reorder": {
+      "summary": "Move a page to a new 1-based position in the document.",
+      "whenToUse": "Use to reorganize story sequence across pages.",
+      "params": {
+        "pageRef": "1-based page number or page ID to move.",
+        "toIndex": "Target 1-based page index (1..pages.length)."
+      },
+      "returns": "{ pageIds }"
+    },
+    "pages.applyRecipe": {
+      "summary": "Apply a BSP layout recipe to a page, optionally preserving existing panel artwork and captions.",
+      "whenToUse": "Use to switch a page's panel grid (e.g. from 4 panels to 6 panels) cleanly.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID (defaults to active page).",
+        "recipeId": "BublaLayoutRecipe ID from `recipes.catalog`.",
+        "preservePanels": "Optional boolean (default true) mapping existing LTR panels into the new layout slots."
+      },
+      "returns": "{ pageId, recipeId, panelIds }"
+    },
+    "pages.select": {
+      "summary": "Set the active page in the editor viewport.",
+      "whenToUse": "Use before inspecting or taking a screenshot of a specific page.",
+      "params": {
+        "pageRef": "1-based page number or page ID."
+      },
+      "returns": "{ pageId, pageIndex }"
+    },
+    "panels.list": {
+      "summary": "List all panels on a page in strictly LTR reading order with resolved bounding boxes.",
+      "whenToUse": "Use to discover exact panel bounds and 1-based panel indices before placing bubbles or images.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID (defaults to active page)."
+      },
+      "returns": "{ pageId, panels: Array<{ index, id, bounds, hasImage, caption?, filter? }> }"
+    },
+    "panels.get": {
+      "summary": "Inspect one panel's metadata, caption, filter, prompt, and resolved bounds.",
+      "whenToUse": "Use to inspect a single panel by 1-based reading-order index or panel ID.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "1-based panel index (1..panels.length in LTR order) or panel ID."
+      },
+      "returns": "Panel summary with bounds, prompt, caption, filter, and image presence."
+    },
+    "panels.update": {
+      "summary": "Patch a panel's caption, captionPosition, placeholderPrompt, backgroundColor, characterIds, altText, or imageTransform.",
+      "whenToUse": "Use to set narrator captions, update alt text, or pan/zoom panel artwork.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "1-based panel index or panel ID.",
+        "patch": "Partial<Omit<ComicPanel, 'id'>>."
+      },
+      "returns": "{ pageId, panelId }"
+    },
+    "panels.setImage": {
+      "summary": "Attach a text-free illustration URL to a panel with optional prompt, altText, filter, and transform.",
+      "whenToUse": "Use after generating text-free panel artwork (`containsText: false`) to populate a frame.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "1-based panel index or panel ID.",
+        "imageUrl": "HTTPS URL, asset URL, or image data URL.",
+        "imagePrompt": "Optional generation prompt recorded for regeneration.",
+        "altText": "Optional accessible description of the scene.",
+        "filter": "Optional PanelFilterKind ('none' | 'coloring' | 'sepia' | 'grayscale').",
+        "imageTransform": "Optional Partial<ImageTransform> ({ x, y, scale, rotation })."
+      },
+      "returns": "{ pageId, panelId, hasImage: true }",
+      "notes": [
+        "Always generate illustrations with zero baked-in text so SVG speech bubbles render crisp Czech/Slovak/Polish/English diacritics."
+      ]
+    },
+    "panels.clearImage": {
+      "summary": "Remove the illustration image from a panel while preserving its placeholderPrompt and bubbles.",
+      "whenToUse": "Use to reset a panel back to a blank drawing or placeholder state.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "1-based panel index or panel ID."
+      },
+      "returns": "{ pageId, panelId, hasImage: false }"
+    },
+    "panels.setFilter": {
+      "summary": "Set the visual filter on a panel ('none', 'coloring', 'sepia', 'grayscale').",
+      "whenToUse": "Use 'coloring' to render crisp B&W line art for printable coloring activities on a single panel.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "1-based panel index or panel ID.",
+        "filter": "PanelFilterKind ('none' | 'coloring' | 'sepia' | 'grayscale')."
+      },
+      "returns": "{ pageId, panelId, filter }"
+    },
+    "panels.split": {
+      "summary": "Split an existing BSP leaf panel horizontally (top/bottom) or vertically (left/right).",
+      "whenToUse": "Use to subdivide a panel for an extra story beat without resetting the entire page layout.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "1-based panel index or panel ID to split.",
+        "direction": "'horizontal' (top/bottom cut) or 'vertical' (left/right cut).",
+        "ratio": "Optional split ratio in (0.1..0.9), default 0.5.",
+        "slant": "Optional diagonal slant in (-0.25..0.25), default 0."
+      },
+      "returns": "{ pageId, splitNodeId, panelIds: [string, string] }"
+    },
+    "panels.merge": {
+      "summary": "Merge two sibling leaf panels back into a single panel, keeping the primary panel's content.",
+      "whenToUse": "Use to combine two adjacent panels into a wider splash frame.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "1-based panel index or panel ID whose sibling split should be collapsed."
+      },
+      "returns": "{ pageId, keptPanelId, removedPanelId }"
+    },
+    "panels.setSplitRatio": {
+      "summary": "Adjust the split ratio (and optional slant or gutter) of a BSP FrameSplitNode.",
+      "whenToUse": "Use to emphasize a hero panel (e.g. ratio 0.62) over a companion reaction panel.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "splitId": "ID of the FrameSplitNode in page.frameTree.",
+        "ratio": "Number in (0.1..0.9).",
+        "slant": "Optional number in (-0.25..0.25).",
+        "gutter": "Optional per-split gutter override in px."
+      },
+      "returns": "{ pageId, splitId, ratio }"
+    },
+    "panels.setBleed": {
+      "summary": "Enable or disable full-bleed edges (top, right, bottom, left) on a panel leaf.",
+      "whenToUse": "Use to let a dramatic establishing panel extend to the edge of the page.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "1-based panel index or panel ID.",
+        "bleed": "PanelBleed ({ top?, right?, bottom?, left? })."
+      },
+      "returns": "{ pageId, panelId, bleed }"
+    },
+    "panels.select": {
+      "summary": "Select a panel in the editor UI (or clear selection when panelRef is omitted).",
+      "whenToUse": "Use to focus the teacher's inspector on a specific panel.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "Optional 1-based panel index or panel ID."
+      },
+      "returns": "{ selectedPanelId? }"
+    },
+    "bubbles.list": {
+      "summary": "List all bubbles on a page (optionally filtered to a single panel).",
+      "whenToUse": "Use to inspect existing dialogue, coordinates, speaker labels, and zIndex order.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "Optional 1-based panel index or panel ID filter."
+      },
+      "returns": "{ pageId, bubbles: Array<CompactBubble> }"
+    },
+    "bubbles.get": {
+      "summary": "Read the full ComicBubble definition by ID.",
+      "whenToUse": "Use when inspecting exact geometry, tail coordinates, or style of a single bubble.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "bubbleId": "Bubble ID string."
+      },
+      "returns": "ComicBubble object."
+    },
+    "bubbles.create": {
+      "summary": "Create a new SVG comic bubble (speech, thought, shout, whisper, caption, narration, sfx, or blank-fill) with automatic safe-zone placement if x/y are omitted.",
+      "whenToUse": "Use to add dialogue, captions, or student worksheet fill-in boxes to a panel.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "Optional 1-based panel index or panel ID to anchor the bubble inside.",
+        "variant": "BubbleVariant (default 'speech').",
+        "text": "Bubble text (keep <= 24 words for speech; empty allowed for 'blank-fill').",
+        "speaker": "Optional speaker character name.",
+        "anchor": "Optional safe-zone anchor ('top-left' | 'top-center' | 'top-right' | 'center' | 'bottom-left' | 'bottom-center' | 'bottom-right').",
+        "x": "Optional explicit page X coordinate.",
+        "y": "Optional explicit page Y coordinate.",
+        "width": "Optional width in px.",
+        "height": "Optional height in px.",
+        "tail": "Optional Partial<BubbleTail>.",
+        "style": "Optional font/color/stroke overrides (must use allowed OFL fonts and >= 13px)."
+      },
+      "returns": "{ pageId, bubbleId, bubble }"
+    },
+    "bubbles.update": {
+      "summary": "Patch position, size, variant, text, speaker, tail, or styling of an existing bubble.",
+      "whenToUse": "Use to refine bubble dimensions, resolve QA overlap/overflow, or restyle a bubble.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "bubbleId": "Bubble ID string.",
+        "patch": "Partial<Omit<ComicBubble, 'id'>>."
+      },
+      "returns": "{ pageId, bubbleId }"
+    },
+    "bubbles.delete": {
+      "summary": "Delete a bubble from a page by ID.",
+      "whenToUse": "Use to remove redundant dialogue or clear an unwanted bubble.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "bubbleId": "Bubble ID string."
+      },
+      "returns": "{ pageId, deletedBubbleId }"
+    },
+    "bubbles.setText": {
+      "summary": "Update only the text (and optional speaker) of an existing bubble.",
+      "whenToUse": "Use for quick copy edits, translations, or shortening dense dialogue.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "bubbleId": "Bubble ID string.",
+        "text": "New UTF-8 text string.",
+        "speaker": "Optional speaker label."
+      },
+      "returns": "{ pageId, bubbleId, text }"
+    },
+    "bubbles.setTail": {
+      "summary": "Configure or disable a bubble's speaker tail (tipX, tipY, bend, baseWidth, style).",
+      "whenToUse": "Use to point a speech or thought tail accurately toward the speaking character inside the panel.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "bubbleId": "Bubble ID string.",
+        "tail": "Partial<BubbleTail> ({ enabled?, tipX?, tipY?, bend?, baseWidth?, style? })."
+      },
+      "returns": "{ pageId, bubbleId, tail }"
+    },
+    "bubbles.reorder": {
+      "summary": "Change the z-index stacking order of a bubble ('front', 'back', 'forward', 'backward', or explicit zIndex).",
+      "whenToUse": "Use when controlling overlap priority between bubbles and stickers.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "bubbleId": "Bubble ID string.",
+        "action": "'front' | 'back' | 'forward' | 'backward' or numeric zIndex."
+      },
+      "returns": "{ pageId, bubbleId, zIndex }"
+    },
+    "bubbles.autoPlace": {
+      "summary": "Automatically arrange all bubbles in a panel (or across the whole page) into non-overlapping LTR safe zones with inward tails.",
+      "whenToUse": "Use after batch-adding bubbles or when `comic.validate` reports `bubbleOverlap` or `outOfBounds`.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "Optional 1-based panel index or panel ID; omit to tidy every panel on the page."
+      },
+      "returns": "{ pageId, updatedBubbleIds }"
+    },
+    "bubbles.select": {
+      "summary": "Select one or more bubbles in the editor UI.",
+      "whenToUse": "Use to highlight specific bubbles for the teacher.",
+      "params": {
+        "bubbleIds": "Array of bubble ID strings (empty array clears selection)."
+      },
+      "returns": "{ selectedBubbleIds }"
+    },
+    "characters.list": {
+      "summary": "List all CharacterSheet entries defined in the document.",
+      "whenToUse": "Use before generating panel prompts to reference consistent character descriptions and palettes.",
+      "params": {},
+      "returns": "{ characters: CharacterSheet[] }"
+    },
+    "characters.upsert": {
+      "summary": "Create or update a CharacterSheet by id (or name).",
+      "whenToUse": "Call at the start of comic authoring to lock in character visual traits, clothing palette, and reference image URLs.",
+      "params": {
+        "id": "Optional character ID (generated if omitted).",
+        "name": "Character display name.",
+        "aliases": "Optional alternate names or nicknames.",
+        "description": "Concise visual description (age, hair, outfit, accessories) for illustration consistency.",
+        "referenceImageUrl": "Optional reference sheet image URL.",
+        "palette": "Optional array of hex color swatches.",
+        "notes": "Optional pedagogical or personality notes."
+      },
+      "returns": "{ character }"
+    },
+    "characters.delete": {
+      "summary": "Delete a CharacterSheet by ID and unlink it from panels.",
+      "whenToUse": "Use when removing an unused character from the cast.",
+      "params": {
+        "characterId": "Character ID string."
+      },
+      "returns": "{ deletedCharacterId }"
+    },
+    "stickers.list": {
+      "summary": "List all stickers and callout badges on a page.",
+      "whenToUse": "Use to inspect existing vector annotations on a page.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID."
+      },
+      "returns": "{ pageId, stickers: ComicSticker[] }"
+    },
+    "stickers.create": {
+      "summary": "Place a new educational sticker or callout badge on a page or inside a panel.",
+      "whenToUse": "Use to add directional arrows, stars, checkmarks, or step-number badges.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "panelRef": "Optional 1-based panel index or panel ID.",
+        "kind": "Sticker kind identifier (e.g. 'star', 'arrow-right', 'bulb', 'badge', 'check').",
+        "x": "Optional X coordinate in page pixels.",
+        "y": "Optional Y coordinate in page pixels.",
+        "width": "Optional width in px.",
+        "height": "Optional height in px.",
+        "color": "Optional CSS color.",
+        "label": "Optional short text label."
+      },
+      "returns": "{ pageId, stickerId, sticker }"
+    },
+    "stickers.update": {
+      "summary": "Patch position, size, rotation, color, kind, or label of an existing sticker.",
+      "whenToUse": "Use to adjust a sticker's placement or text label.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "stickerId": "Sticker ID string.",
+        "patch": "Partial<Omit<ComicSticker, 'id'>>."
+      },
+      "returns": "{ pageId, stickerId }"
+    },
+    "stickers.delete": {
+      "summary": "Remove a sticker from a page by ID.",
+      "whenToUse": "Use to clean up unwanted stickers.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "stickerId": "Sticker ID string."
+      },
+      "returns": "{ pageId, deletedStickerId }"
+    },
+    "recipes.catalog": {
+      "summary": "Return the catalog of 10 BSP layout recipes and 6 high-level educational comic composition recipes.",
+      "whenToUse": "Use to inspect available layoutIds, composition recipeIds, panel counts, and recommended formats.",
+      "params": {},
+      "returns": "{ layouts, comicRecipes }"
+    },
+    "recipes.themes": {
+      "summary": "Return all supported visual ComicThemeId presets and their color/typography defaults.",
+      "whenToUse": "Use to pick the best theme for print, classroom projection, dyslexia contrast, or coloring books.",
+      "params": {},
+      "returns": "{ themes }"
+    },
+    "recipes.formats": {
+      "summary": "Return all supported PageFormatSpec entries with pixel and millimeter dimensions.",
+      "whenToUse": "Use to inspect exact canvas width/height and aspect ratios for A4, Letter, 16:9, 4:3, and square strips.",
+      "params": {},
+      "returns": "{ formats }"
+    },
+    "history.undo": {
+      "summary": "Undo the most recent committed mutation (or N steps) using Immer inverse patches.",
+      "whenToUse": "Use to revert an edit without losing subsequent redo capability.",
+      "params": {
+        "steps": "Optional positive integer count of undo steps (default 1)."
+      },
+      "returns": "{ undone, canUndo, canRedo }"
+    },
+    "history.redo": {
+      "summary": "Redo the most recently undone mutation (or N steps).",
+      "whenToUse": "Use to restore an undone change.",
+      "params": {
+        "steps": "Optional positive integer count of redo steps (default 1)."
+      },
+      "returns": "{ redone, canUndo, canRedo }"
+    },
+    "history.commit": {
+      "summary": "Explicitly finalize any open coalesced edit group into a single named undo checkpoint.",
+      "whenToUse": "Use after a series of `meta.commit: false` incremental updates.",
+      "params": {
+        "label": "Optional human-readable checkpoint label."
+      },
+      "returns": "{ committed, historyLength }"
+    },
+    "history.status": {
+      "summary": "Inspect infinite undo/redo stack depth and availability.",
+      "whenToUse": "Use to check whether undo or redo operations are available.",
+      "params": {},
+      "returns": "{ canUndo, canRedo, undoCount, redoCount, documentVersion }"
+    },
+    "view.setLocale": {
+      "summary": "Switch the embedded editor UI locale ('cs' | 'sk' | 'en' | 'pl') asynchronously.",
+      "whenToUse": "Use to align Bubla's UI chrome with the host application's language.",
+      "params": {
+        "locale": "BublaLocale ('cs' | 'sk' | 'en' | 'pl')."
+      },
+      "returns": "{ locale }"
+    },
+    "view.goToPage": {
+      "summary": "Navigate the viewport to a specific 1-based page number or page ID.",
+      "whenToUse": "Use to focus a specific page in multi-page comics.",
+      "params": {
+        "pageRef": "1-based page number or page ID."
+      },
+      "returns": "{ pageId, pageIndex }"
+    },
+    "view.nextPage": {
+      "summary": "Navigate to the next page if one exists.",
+      "whenToUse": "Use for sequential page stepping.",
+      "params": {},
+      "returns": "{ pageId, pageIndex, moved }"
+    },
+    "view.previousPage": {
+      "summary": "Navigate to the previous page if one exists.",
+      "whenToUse": "Use for backward page stepping.",
+      "params": {},
+      "returns": "{ pageId, pageIndex, moved }"
+    },
+    "view.setZoom": {
+      "summary": "Set the canvas zoom scale (clamped to safe viewport bounds, e.g. 0.25..3).",
+      "whenToUse": "Use to zoom into a panel detail or reset to 1.0 fit.",
+      "params": {
+        "scale": "Numeric zoom factor (0.25..3.0)."
+      },
+      "returns": "{ zoom }"
+    },
+    "view.setTool": {
+      "summary": "Switch the active interactive canvas tool.",
+      "whenToUse": "Use to activate select, pan, bubble, thought, shout, caption, sfx, blank-fill, knife, ink, or sticker tool.",
+      "params": {
+        "tool": "EditorTool string."
+      },
+      "returns": "{ activeTool }"
+    },
+    "view.setReadOnly": {
+      "summary": "Toggle host read-only mode on the editor canvas.",
+      "whenToUse": "Use when presenting a finished comic to students while still permitting `source: 'agent'` host mutations.",
+      "params": {
+        "readOnly": "Boolean."
+      },
+      "returns": "{ readOnly }"
+    },
+    "view.screenshot": {
+      "summary": "Render the active (or specified) page to a PNG or WebP data URL for visual QA inspection.",
+      "whenToUse": "Call after populating panel artwork and bubbles to visually verify composition, overlap, and legibility.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID (defaults to active page).",
+        "mimeType": "Optional 'image/png' | 'image/webp' (default 'image/png').",
+        "scale": "Optional render scale multiplier (default 1)."
+      },
+      "returns": "{ mimeType, dataUrl, width, height, pageId }"
+    },
+    "playback.open": {
+      "summary": "Enter live Classroom Drawing Playback mode for the active (or specified) page.",
+      "whenToUse": "Use to launch beat-by-beat ink tracing, color wash, and pre-dialogue discussion pauses.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID."
+      },
+      "returns": "{ active: true, pageId }"
+    },
+    "playback.close": {
+      "summary": "Exit Classroom Drawing Playback mode and return to the editor or viewer.",
+      "whenToUse": "Use to leave playback mode.",
+      "params": {},
+      "returns": "{ active: false }"
+    },
+    "playback.play": {
+      "summary": "Start or resume drawing playback from the current timeline position.",
+      "whenToUse": "Use to advance through panel ink, color, and dialogue beats.",
+      "params": {},
+      "returns": "{ playing: true, currentMs }"
+    },
+    "playback.pause": {
+      "summary": "Pause drawing playback at the current beat or timestamp.",
+      "whenToUse": "Use during classroom discussion before revealing speech bubbles.",
+      "params": {},
+      "returns": "{ playing: false, currentMs }"
+    },
+    "playback.seek": {
+      "summary": "Seek playback to a specific timestamp (ms), beat index, or 1-based panel number.",
+      "whenToUse": "Use to jump directly to a particular panel beat during a lesson.",
+      "params": {
+        "timeMs": "Optional target time in milliseconds.",
+        "panelRef": "Optional 1-based panel number or panel ID.",
+        "beatIndex": "Optional 0-based beat index."
+      },
+      "returns": "{ currentMs, totalDurationMs }"
+    },
+    "playback.setOptions": {
+      "summary": "Configure playback options: teacherDiscussionMode, spotlightZoom, speed, reducedMotion, showPenCursor.",
+      "whenToUse": "Use to enable pre-dialogue discussion pauses, spotlight panel zoom, or accessible step mode.",
+      "params": {
+        "options": "Partial<PlaybackOptions>."
+      },
+      "returns": "{ options }"
+    },
+    "playback.status": {
+      "summary": "Read current playback state, options, active beat, and timeline duration.",
+      "whenToUse": "Use to inspect playback progress.",
+      "params": {},
+      "returns": "{ active, playing, currentMs, totalDurationMs, options }"
+    },
+    "export.json": {
+      "summary": "Export the canonical BublaDocument serialized as JSON string.",
+      "whenToUse": "Use for portable saving, version control, or re-importing into Bubla.",
+      "params": {
+        "pretty": "Optional boolean for indented JSON output (default false)."
+      },
+      "returns": "{ mimeType: 'application/json', content, filename }"
+    },
+    "export.svg": {
+      "summary": "Export a page as crisp, resolution-independent SVG markup.",
+      "whenToUse": "Use for sharp vector embeds, slides, or high-resolution printing.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "includeBubbles": "Optional boolean (default true).",
+        "coloringMode": "Optional boolean to force B&W coloring output."
+      },
+      "returns": "{ mimeType: 'image/svg+xml', content, width, height, pageId }"
+    },
+    "export.png": {
+      "summary": "Render a page to a high-DPI PNG data URL.",
+      "whenToUse": "Use when exporting a raster image for presentations or LMS attachments.",
+      "params": {
+        "pageRef": "Optional 1-based page number or page ID.",
+        "scale": "Optional scale factor (default 2).",
+        "includeBubbles": "Optional boolean (default true).",
+        "coloringMode": "Optional boolean to force B&W coloring output."
+      },
+      "returns": "{ mimeType: 'image/png', dataUrl, width, height, pageId }"
+    },
+    "export.pdf": {
+      "summary": "Export the entire comic (all pages) as a print-ready PDF data URL.",
+      "whenToUse": "Use to produce printable A4/Letter handouts, coloring comics, or student fill-in worksheets.",
+      "params": {
+        "coloringMode": "Optional boolean to render all pages in B&W coloring mode.",
+        "includeBubbles": "Optional boolean (default true)."
+      },
+      "returns": "{ mimeType: 'application/pdf', dataUrl, pageCount, filename }"
+    }
+  },
+  "guides": [
+    {
+      "id": "educational-workflows",
+      "title": "4 First-Class Teacher Comic Workflows",
+      "summary": "How to author Western/European LTR educational comics for grades 1-9 across illustrated, wordless, coloring-page, and worksheet workflows.",
+      "tags": ["pedagogy", "workflows", "ltr", "teachers"],
+      "body": "Bubla is built for Czech, Slovak, Polish, and English teachers creating classroom materials. Always follow Western/Franco-Belgian comic conventions with strictly left-to-right (LTR), top-to-bottom reading order — never manga conventions or RTL layouts.\n\n1. Illustrated Educational Comic (`explainer-4`, `story-6`, `history-a4-8`): Combine clean text-free panel illustrations with crisp SVG speech bubbles and concise top captions.\n2. Wordless / Silent Comic (`wordless-sequence-4` or `styleOptions.wordlessMode: true`): Hide bubbles so students practice oral storytelling, foreign-language speaking, or sequencing (e.g. first-aid steps).\n3. Coloring-Page Comic (`coloring-story-4` or `styleOptions.coloringMode: true`): Convert color panels client-side into crisp printable B&W line art (`komiks k vybarvení`) for ages 5-8.\n4. Fill-in-the-Blanks Worksheet (`worksheet-fill-6` or `styleOptions.worksheetBlankBubbles: true`): Provide generous `blank-fill` bubbles or `worksheet-4-draw` frames so students write dialogue or draw endings by hand."
+    },
+    {
+      "id": "diacritics-and-typography",
+      "title": "Zero-Garbled-Diacritics Typography & Image Prompts",
+      "summary": "Keep Czech, Slovak, Polish, and English text crisp by separating text-free artwork from verified OFL SVG lettering.",
+      "tags": ["diacritics", "fonts", "czech", "slovak", "polish", "images"],
+      "body": "AI image generators routinely corrupt Central European diacritics (č, ř, š, ě, ů, ĺ, ľ, ô, ł, ą, ę, ź, ż). Always generate panel illustrations with `containsText: false` (explicitly requesting text-free scenes with no speech bubbles or signs) and place ALL dialogue, captions, and sound effects as Bubla SVG bubbles.\n\nAllowed verified OFL fonts:\n- Dialogue default: `Comic Relief`, `Balsamiq Sans`\n- Hand-lettered expressive: `Shantell Sans`, `Patrick Hand`\n- SFX / Shouts / Titles: `Bangers`\n- Clean captions / dyslexia-friendly: `Nunito`\n\nNEVER use `Comic Neue` or `Fredoka` — both drop Czech, Slovak, and Polish glyphs and fail `comic.validate` with `disallowedFont`. Keep font sizes at >= 13px (hard floor 12px) and WCAG AA contrast >= 4.5:1 (3.0:1 for large text)."
+    },
+    {
+      "id": "panel-layout-and-pacing",
+      "title": "Panel Count, Format & Visual Pacing by Grade Level",
+      "summary": "Match format and BSP layout recipes to student age and classroom delivery (print vs projection).",
+      "tags": ["layouts", "recipes", "pacing", "formats"],
+      "body": "Choose canvas format first: `a4-portrait` for printable handouts/worksheets (default for Czech/Slovak/Polish schools), `a4-landscape` for wide strips, and `classroom-16x9` for interactive board projection and Classroom Drawing Playback.\n\nRecommended panel counts by age:\n- Ages 5-8 (early readers / coloring): 1-4 panels (`coloring-single-splash`, `strip-3-horizontal`, `grid-2x2`, `worksheet-4-draw`).\n- Grades 3-6 (explainers & stories): 4-6 panels (`grid-2x2`, `splash-top-3-bottom`, `wide-intro-4-beats`, `grid-2x3`).\n- Grades 6-9 (history, literature, procedures): 6-8 panels (`grid-2x3`, `grid-2x4`).\n\nVary panel emphasis with `splash-top-3-bottom`, `feature-left-3-right`, or `panels.setSplitRatio` so key concepts get visual breathing room."
+    },
+    {
+      "id": "dialogue-and-bubble-craft",
+      "title": "Dialogue Budgeting, Safe Zones & Speaker Tails",
+      "summary": "Keep bubbles scannable, non-overlapping, and naturally readable left-to-right.",
+      "tags": ["bubbles", "dialogue", "tails", "qa"],
+      "body": "Follow these layout rules for classroom-grade readability:\n- Word budget: <= 24 words per speech/thought bubble (ideally 6-15 words) and <= 28 words per narration/caption box. Split longer explanations across two panels rather than cramming one panel.\n- Panel breathing room: Keep total bubble area under 48% of each panel's area so the artwork carries the story.\n- LTR stagger: Place the first speaker in the top-left safe zone and the responding speaker in the top-right safe zone (slightly lower), leaving top room whenever a top caption bar is present.\n- Speaker tails: Point tails inward toward the speaking character inside the same panel; never let tail tips cross outside the page or into unrelated panels. Use `bubbles.autoPlace` if overlaps appear."
+    },
+    {
+      "id": "character-consistency",
+      "title": "Character Sheets for Multi-Panel Consistency",
+      "summary": "Define reusable CharacterSheet entries before generating illustrations so characters look identical across every panel.",
+      "tags": ["characters", "consistency", "illustration"],
+      "body": "Before generating artwork for a multi-panel story, call `characters.upsert` (or pass `characters` in `comic.compose`) for every recurring character. Include concrete visual anchors in `description` (hair color/style, glasses, shirt color, backpack, age) and a 3-5 color `palette`. Reference each character's `id` in `panel.characterIds` and pass the character reference image path to image generation so clothing and proportions remain consistent from panel 1 to panel 8."
+    },
+    {
+      "id": "qa-and-atomic-authoring",
+      "title": "Atomic Authoring & Deterministic QA Loop",
+      "summary": "Fast, safe agent workflow: compose -> attach artwork -> validate -> inspect screenshot.",
+      "tags": ["agentic", "qa", "atomic", "workflow"],
+      "body": "1. Start with `comic.get` (never request raw base64 data) or `recipes.catalog` to orient.\n2. Create the initial structure in a single atomic `comic.compose` call (or batch edits in `comic.apply` with `runQa: true`). Every batch rolls back cleanly on error, and `meta.dryRun: true` lets you test mutations with zero side effects.\n3. Attach text-free illustrations via `panels.setImage` (or `comic.apply` `panelImage` ops) using 1-based `pageRef` and `panelRef`.\n4. Run `comic.validate` and resolve every `error` (and high-impact `warn` like `bubbleOverlap`, `bubbleOvercrowding`, `bubbleOverflow`, `outOfBounds`, `textTooSmall`, `disallowedFont`, `diacriticCorruption`).\n5. Finish with `view.screenshot` to visually confirm framing and readability before presenting the comic to the teacher."
+    }
+  ]
+}

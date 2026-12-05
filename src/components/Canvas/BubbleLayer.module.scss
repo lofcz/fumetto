@@ -1,0 +1,308 @@
+// Bubla Canvas Bubble & Sticker Overlay Styles
+// Note: variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+$tailAmber: #f59e0b;
+$tailAmberHover: #d97706;
+$tailAmberGlow: rgba(245, 158, 11, 0.24);
+
+.bubbleLayerSvg,
+.stickerLayerSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.placementSurface {
+  fill: transparent;
+  pointer-events: all;
+  cursor: crosshair;
+}
+
+.bubbleGroup {
+  pointer-events: auto;
+  cursor: grab;
+  outline: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible .selectionFrame {
+    stroke: $ink;
+  }
+}
+
+.bubbleGroupLocked {
+  cursor: default;
+
+  &:active {
+    cursor: default;
+  }
+}
+
+.bubbleGroupEditing {
+  cursor: text;
+
+  &:active {
+    cursor: text;
+  }
+}
+
+.bubbleGroupReadOnly {
+  cursor: default;
+  pointer-events: none;
+
+  &:active {
+    cursor: default;
+  }
+}
+
+.bubbleBody {
+  transition: filter $transitionDelayFast $inkEase;
+}
+
+.bubbleGroup:hover:not(.bubbleGroupReadOnly):not(.bubbleGroupEditing) .bubbleBody {
+  filter: drop-shadow(0 2px 6px rgba(24, 24, 27, 0.14));
+}
+
+.bubbleHitArea {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.bubbleText {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bubbleSfxText {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  paint-order: stroke fill;
+  stroke: $paper;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.guideLine {
+  pointer-events: none;
+  opacity: 0.42;
+}
+
+.selectionChrome {
+  pointer-events: none;
+}
+
+.selectionFrame {
+  fill: none;
+  stroke: $ink;
+  stroke-dasharray: 5 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.selectionFrameLocked {
+  fill: none;
+  stroke: $inkMuted;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.resizeHandle {
+  fill: $paper;
+  stroke: $ink;
+  vector-effect: non-scaling-stroke;
+  pointer-events: all;
+  transition:
+    fill $transitionDelayFast $inkEase,
+    stroke $transitionDelayFast $inkEase;
+
+  &:hover {
+    fill: $ink;
+    stroke: $paper;
+  }
+
+  &:focus-visible {
+    outline: none;
+    fill: $ink;
+    stroke: $tailAmber;
+  }
+}
+
+.cursorNwse {
+  cursor: nwse-resize;
+}
+
+.cursorNesw {
+  cursor: nesw-resize;
+}
+
+// Tail tip (amber) & curve bend midpoint (ink/amber) handles
+.tailHandleGroup {
+  pointer-events: none;
+}
+
+.tailGuideLine {
+  fill: none;
+  stroke: rgba(245, 158, 11, 0.72);
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.tailHandleInteractive {
+  pointer-events: all;
+  outline: none;
+
+  &:focus-visible .tailTipVisual,
+  &:focus-visible .tailBendVisual {
+    stroke: $ink;
+    filter: drop-shadow(0 0 0 3px $tailAmberGlow);
+  }
+}
+
+.tailHitTarget {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.tailTipVisual {
+  fill: $tailAmber;
+  stroke: $paper;
+  vector-effect: non-scaling-stroke;
+  cursor: move;
+  transition:
+    fill $transitionDelayFast $inkEase,
+    stroke $transitionDelayFast $inkEase;
+}
+
+.tailHandleInteractive:hover .tailTipVisual,
+.tailHandleDragging .tailTipVisual {
+  fill: $tailAmberHover;
+  stroke: $ink;
+}
+
+.tailBendVisual {
+  fill: $paper;
+  stroke: $ink;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+  transition:
+    fill $transitionDelayFast $inkEase,
+    stroke $transitionDelayFast $inkEase;
+}
+
+.tailHandleInteractive:hover .tailBendVisual,
+.tailHandleDragging .tailBendVisual {
+  fill: $ink;
+  stroke: $tailAmber;
+  cursor: grabbing;
+}
+
+// Inline editing textarea overlay rendered inside SVG foreignObject
+.inlineEditorForeignObject {
+  overflow: visible;
+  pointer-events: all;
+}
+
+.inlineEditorWrapper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 1.5px rgba(24, 24, 27, 0.35);
+}
+
+.inlineEditorTextarea {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 2px 3px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  caret-color: currentColor;
+  white-space: pre-wrap;
+  word-break: break-word;
+
+  &::placeholder {
+    color: currentColor;
+    opacity: 0.58;
+  }
+
+  &::selection {
+    background: rgba(245, 158, 11, 0.28);
+  }
+}
+
+.overflowBadge {
+  pointer-events: none;
+}
+
+.overflowBadgeCircle {
+  fill: $tailAmber;
+  stroke: $paper;
+  vector-effect: non-scaling-stroke;
+}
+
+.overflowBadgeMark {
+  fill: $paper;
+  font-family: $uiFont;
+  font-weight: 700;
+  pointer-events: none;
+  user-select: none;
+}
+
+// Sticker layer items
+.stickerGroup {
+  pointer-events: auto;
+  cursor: grab;
+  outline: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:hover:not(.stickerGroupReadOnly) .stickerGraphic {
+    filter: drop-shadow(0 2px 6px rgba(24, 24, 27, 0.16));
+  }
+}
+
+.stickerGroupReadOnly {
+  cursor: default;
+  pointer-events: none;
+
+  &:active {
+    cursor: default;
+  }
+}
+
+.stickerGraphic {
+  transition: filter $transitionDelayFast $inkEase;
+}
+
+.stickerLabel {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: $comicDialogueFont;
+  font-weight: 700;
+}

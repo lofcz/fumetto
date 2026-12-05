@@ -1,0 +1,1628 @@
+// Bubla Editor Shell — Fika Ink Design System
+// variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+.editorRoot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: $surface;
+  color: $textColor;
+  font-family: $uiFont;
+  user-select: none;
+}
+
+// ============================================================================
+// Floating Top Bar (48px)
+// ============================================================================
+
+.topBarHost {
+  flex-shrink: 0;
+  padding: $paneGap $paneGap 0 $paneGap;
+  z-index: 60;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: $topBarHeight;
+  padding: 4px 10px;
+  background-color: $paper;
+  border: 1px solid $borderColor;
+  border-radius: $paneRadius;
+  box-shadow: $paneShadow;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: thin;
+}
+
+.topBarSection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.topBarLeft {
+  min-width: 0;
+}
+
+.topBarRight {
+  justify-content: flex-end;
+}
+
+.topBarCenter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.topBarDivider {
+  width: 1px;
+  height: 20px;
+  background-color: $borderColor;
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+.brandMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background-color: $ink;
+  color: $paper;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+}
+
+.titleWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 180px;
+  min-width: 96px;
+}
+
+.titleButton {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: $borderRadius;
+  background: transparent;
+  color: $ink;
+  font-family: $uiFont;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: text;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase;
+  @include ellipsis-oneline;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: $surface;
+    border-color: $borderColor;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.titleInput {
+  @include ink-input;
+  height: 30px;
+  min-height: 30px;
+  padding: 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  width: 168px;
+}
+
+.undoRedoGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.iconBtn {
+  @include ink-icon-button(32px);
+  position: relative;
+}
+
+.stepBadge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background-color: $surfaceHover;
+  border: 1px solid $borderColor;
+  color: $ink;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.toolRail {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background-color: $surface;
+  border: 1px solid $borderColor;
+}
+
+.toolBtn {
+  @include ink-icon-button(30px);
+  border-radius: 7px;
+
+  &.toolBtnActive {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+
+    &:hover:not(:disabled) {
+      background-color: $inkHover;
+      color: $paper;
+    }
+  }
+}
+
+.toolGroupDivider {
+  width: 1px;
+  height: 16px;
+  background-color: $borderColor;
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.popoverAnchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.chipBtn {
+  @include ink-chip;
+  height: 30px;
+  padding: 0 9px;
+  background-color: $paper;
+  border-color: $borderColor;
+  color: $textColor;
+
+  &.chipBtnActive {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+
+    &:hover:not(:disabled) {
+      background-color: $inkHover;
+      border-color: $inkHover;
+      color: $paper;
+    }
+  }
+}
+
+.chipLabel {
+  @include ellipsis-oneline;
+}
+
+.chipCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background-color: $surfaceHover;
+  color: $ink;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.exportLabelOptional {
+  @include ellipsis-oneline;
+}
+
+.primaryBtn {
+  @include ink-button("primary");
+  min-height: 30px;
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.compactSelect {
+  height: 30px;
+  padding: 0 24px 0 9px;
+  border: 1px solid $borderColor;
+  border-radius: $borderRadius;
+  background-color: $paper;
+  color: $ink;
+  font-family: $uiFont;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  transition:
+    border-color $transitionDelayFast $inkEase,
+    background-color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: $surface;
+    border-color: $ring;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.localeSelect {
+  @extend .compactSelect;
+  min-width: 58px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.stickerPopover {
+  @include ink-popover;
+  position: fixed;
+  z-index: 120;
+  width: 248px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stickerPopoverTitle {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: $inkMuted;
+}
+
+.stickerGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.stickerOptionBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: $borderRadius;
+  border: 1px solid $borderColor;
+  background-color: $paper;
+  color: $textColor;
+  cursor: pointer;
+  transition:
+    border-color $transitionDelayFast $inkEase,
+    background-color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover {
+    background-color: $surface;
+    border-color: $ring;
+  }
+
+  &.stickerOptionActive {
+    border-color: $ink;
+    background-color: $surface;
+    box-shadow: inset 0 0 0 1px $ink;
+  }
+}
+
+// ============================================================================
+// Workspace (Left 156px Rail + Center Stage + Right 280px Inspector)
+// ============================================================================
+
+.workspace {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  gap: $paneGap;
+  padding: $paneGap;
+  overflow: hidden;
+}
+
+.leftRail {
+  width: 156px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: $paper;
+  border: 1px solid $borderColor;
+  border-radius: $paneRadius;
+  box-shadow: $paneShadow;
+  overflow: hidden;
+}
+
+.stageColumn {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: $paneRadius;
+  background-color: $surface;
+  overflow: hidden;
+}
+
+.rightDrawer {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: $paper;
+  border: 1px solid $borderColor;
+  border-radius: $paneRadius;
+  box-shadow: $paneShadow;
+  overflow: hidden;
+}
+
+// Floating Zoom HUD on bottom-right of canvas stage
+.zoomHud {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(6px);
+  border: 1px solid $borderColor;
+  border-radius: 10px;
+  box-shadow: $paneShadow;
+}
+
+.zoomBtn {
+  @include ink-icon-button(26px);
+  border-radius: 6px;
+}
+
+.zoomPercentBtn {
+  height: 26px;
+  min-width: 44px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: $ink;
+  font-family: $uiFont;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  @include ink-focus-ring;
+
+  &:hover {
+    background-color: $surfaceHover;
+  }
+}
+
+// ============================================================================
+// Left Page Thumbnail Rail
+// ============================================================================
+
+.railHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 10px 8px 12px;
+  border-bottom: 1px solid $borderColor;
+  flex-shrink: 0;
+}
+
+.railTitle {
+  font-size: 12px;
+  font-weight: 600;
+  color: $ink;
+  letter-spacing: -0.01em;
+}
+
+.railCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: $surface;
+  color: $inkMuted;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.railList {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  @include overflow-overlay;
+}
+
+.pageCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 10px;
+  border: 1.5px solid $borderColor;
+  background-color: $paper;
+  cursor: pointer;
+  transition:
+    border-color $transitionDelayFast $inkEase,
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover {
+    border-color: $ring;
+    background-color: #fafafa;
+
+    .pageCardActions {
+      opacity: 1;
+    }
+  }
+
+  &.pageCardActive {
+    border-color: $ink;
+    background-color: $surface;
+    box-shadow: 0 1px 4px rgba(24, 24, 27, 0.08);
+  }
+
+  &.pageCardDragging {
+    opacity: 0.72;
+    box-shadow: $boxShadow;
+    z-index: 20;
+  }
+}
+
+.pagePreviewWrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 6px;
+  background-color: $surface;
+  overflow: hidden;
+}
+
+.pagePreviewSvg {
+  display: block;
+  max-width: 100%;
+  max-height: 112px;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(24, 24, 27, 0.14);
+}
+
+.pageIndexPill {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: rgba(24, 24, 27, 0.78);
+  color: $paper;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.dragHandleBtn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background-color: rgba(255, 255, 255, 0.88);
+  border: 1px solid $borderColor;
+  color: $inkMuted;
+  cursor: grab;
+  opacity: 0.75;
+  transition: opacity $transitionDelayFast $inkEase, color $transitionDelayFast $inkEase;
+
+  &:hover {
+    opacity: 1;
+    color: $ink;
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.pageCardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pageCardMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pageCardLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: $ink;
+  line-height: 1.25;
+  @include ellipsis-oneline;
+}
+
+.pageCardSub {
+  font-size: 10.5px;
+  color: $inkMuted;
+  line-height: 1.25;
+  @include ellipsis-oneline;
+}
+
+.pageCardActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.72;
+  transition: opacity $transitionDelayFast $inkEase;
+  flex-shrink: 0;
+}
+
+.pageMiniBtn {
+  @include ink-icon-button(22px);
+  border-radius: 5px;
+
+  &.pageMiniBtnDanger:hover:not(:disabled) {
+    background-color: $dangerSurface;
+    color: $danger;
+  }
+}
+
+.railFooter {
+  padding: 8px;
+  border-top: 1px solid $borderColor;
+  flex-shrink: 0;
+}
+
+.addPageBtn {
+  @include ink-button("secondary");
+  width: 100%;
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+// ============================================================================
+// Right Context-Sensitive Ink Inspector (280px)
+// ============================================================================
+
+.inspectorHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid $borderColor;
+  flex-shrink: 0;
+}
+
+.inspectorHeadingWrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.inspectorTitle {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: $ink;
+  @include ellipsis-oneline;
+}
+
+.inspectorContextPill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background-color: $ink;
+  color: $paper;
+  font-size: 10.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.inspectorBackBtn {
+  @include ink-chip;
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11px;
+  background-color: $paper;
+}
+
+.inspectorBody {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  user-select: text;
+  @include overflow-overlay;
+}
+
+.inspectorSection {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid $borderColor;
+
+  &:last-child {
+    border-bottom: 0;
+    padding-bottom: 4px;
+  }
+}
+
+.sectionTitle {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: $inkMuted;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: $textColor;
+}
+
+.fieldValue {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: $ink;
+  font-variant-numeric: tabular-nums;
+}
+
+.textInput {
+  @include ink-input;
+  min-height: 30px;
+  padding: 5px 9px;
+  font-size: 12.5px;
+}
+
+.textArea {
+  @include ink-input;
+  min-height: 62px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+  resize: vertical;
+}
+
+.selectInput {
+  @extend .compactSelect;
+  width: 100%;
+  height: 30px;
+  font-size: 12.5px;
+}
+
+.rangeSlider {
+  width: 100%;
+  height: 4px;
+  accent-color: $ink;
+  cursor: pointer;
+}
+
+.segmentedGroup {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: $borderRadius;
+  background-color: $surface;
+  border: 1px solid $borderColor;
+}
+
+.segmentedBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: $inkMuted;
+  font-family: $uiFont;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    color: $ink;
+  }
+
+  &.segmentedBtnActive {
+    background-color: $ink;
+    color: $paper;
+    font-weight: 600;
+  }
+}
+
+.pillGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.pillBtn {
+  @include ink-chip;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  background-color: $paper;
+  justify-content: center;
+
+  &.pillBtnActive {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+  }
+}
+
+.colorFieldRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.colorPickerInput {
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid $borderColor;
+  border-radius: $borderRadius;
+  background-color: $paper;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.swatchRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.swatchBtn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid rgba(24, 24, 27, 0.22);
+  cursor: pointer;
+  transition: transform $transitionDelayFast $inkEase, box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover {
+    transform: scale(1.1);
+  }
+
+  &.swatchBtnActive {
+    box-shadow: 0 0 0 2px $paper, 0 0 0 3.5px $ink;
+  }
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.toggleLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: $textColor;
+}
+
+.togglePill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid $borderColor;
+  background-color: $surfaceHover;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &[aria-checked="true"] {
+    background-color: $ink;
+    border-color: $ink;
+
+    .toggleThumb {
+      transform: translateX(14px);
+    }
+  }
+}
+
+.toggleThumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background-color: $paper;
+  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.2);
+  transition: transform $transitionDelayFast $inkEase;
+}
+
+.themeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.themeCard {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: $borderRadius;
+  border: 1px solid $borderColor;
+  background-color: $paper;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color $transitionDelayFast $inkEase,
+    background-color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    border-color: $ring;
+    background-color: $surface;
+  }
+
+  &.themeCardActive {
+    border-color: $ink;
+    background-color: $surface;
+    box-shadow: inset 0 0 0 1px $ink;
+  }
+}
+
+.themeSwatches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.themeDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(24, 24, 27, 0.2);
+}
+
+.themeName {
+  font-size: 11px;
+  font-weight: 600;
+  color: $ink;
+  line-height: 1.25;
+  @include ellipsis-oneline;
+}
+
+.imagePreviewCard {
+  position: relative;
+  width: 100%;
+  height: 104px;
+  border-radius: $borderRadius;
+  border: 1px solid $borderColor;
+  background-color: $surface;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imagePreviewImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.urlApplyRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btnSecondary {
+  @include ink-button("secondary");
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.btnDanger {
+  @include ink-button("danger");
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.btnGhost {
+  @include ink-button("ghost");
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.buttonRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.buttonRowSpread {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.characterChipGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.characterChip {
+  @include ink-chip;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  background-color: $paper;
+
+  &.characterChipActive {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+  }
+}
+
+.charSwatchDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  flex-shrink: 0;
+}
+
+.hiddenFileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+// ============================================================================
+// Layout Picker Popover
+// ============================================================================
+
+.layoutPopover {
+  @include ink-popover;
+  position: fixed;
+  z-index: 120;
+  width: 392px;
+  max-width: calc(100vw - 24px);
+  max-height: min(560px, calc(100vh - 80px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.layoutPopoverHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 10px 14px;
+  border-bottom: 1px solid $borderColor;
+}
+
+.layoutPopoverTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: $ink;
+}
+
+.layoutCategoryTabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.layoutCategoryTab {
+  @include ink-chip;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  background-color: $paper;
+
+  &.layoutCategoryTabActive {
+    background-color: $ink;
+    border-color: $ink;
+    color: $paper;
+  }
+}
+
+.layoutGrid {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  @include overflow-overlay;
+}
+
+.layoutCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1.5px solid $borderColor;
+  background-color: $paper;
+  cursor: pointer;
+  text-align: center;
+  transition:
+    border-color $transitionDelayFast $inkEase,
+    background-color $transitionDelayFast $inkEase,
+    transform $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    border-color: $ring;
+    background-color: $surface;
+  }
+
+  &.layoutCardActive {
+    border-color: $ink;
+    background-color: $surface;
+    box-shadow: inset 0 0 0 1px $ink;
+  }
+}
+
+.layoutThumbSvg {
+  display: block;
+  width: 68px;
+  height: 54px;
+  flex-shrink: 0;
+}
+
+.layoutCardName {
+  font-size: 11px;
+  font-weight: 600;
+  color: $ink;
+  line-height: 1.25;
+  max-width: 100%;
+  @include ellipsis-multiline(2);
+}
+
+.layoutCardMeta {
+  font-size: 10px;
+  color: $inkMuted;
+  font-variant-numeric: tabular-nums;
+}
+
+.layoutPopoverFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid $borderColor;
+  background-color: $surface;
+}
+
+.checkboxLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: $ink;
+  cursor: pointer;
+
+  input[type="checkbox"] {
+    accent-color: $ink;
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+  }
+}
+
+// ============================================================================
+// Character Bible Modal
+// ============================================================================
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(24, 24, 27, 0.44);
+  backdrop-filter: blur(3px);
+}
+
+.modalDialog {
+  width: 100%;
+  max-width: 760px;
+  max-height: min(86vh, 680px);
+  display: flex;
+  flex-direction: column;
+  background-color: $paper;
+  color: $textColor;
+  border: 1px solid $borderColor;
+  border-radius: $paneRadius;
+  box-shadow: 0 20px 50px rgba(24, 24, 27, 0.16), 0 4px 12px rgba(24, 24, 27, 0.08);
+  overflow: hidden;
+  user-select: text;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid $borderColor;
+  flex-shrink: 0;
+}
+
+.modalTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.modalTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: $ink;
+  margin: 0;
+}
+
+.modalBodySplit {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.charListCol {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid $borderColor;
+  background-color: $surface;
+}
+
+.charList {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  @include overflow-overlay;
+}
+
+.charListItem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover {
+    background-color: $surfaceHover;
+  }
+
+  &.charListItemActive {
+    background-color: $paper;
+    border-color: $ink;
+    box-shadow: $paneShadow;
+  }
+}
+
+.charAvatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background-color: $ink;
+  color: $paper;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid $borderColor;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.charListMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.charListName {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: $ink;
+  @include ellipsis-oneline;
+}
+
+.charListSub {
+  font-size: 11px;
+  color: $inkMuted;
+  @include ellipsis-oneline;
+}
+
+.charListFooter {
+  padding: 10px;
+  border-top: 1px solid $borderColor;
+  background-color: $paper;
+}
+
+.charFormCol {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  @include overflow-overlay;
+}
+
+.charEmptyState {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 24px;
+  text-align: center;
+  color: $inkMuted;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.refImageRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.refImageBox {
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  border: 1px dashed $ring;
+  background-color: $surface;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: $inkMuted;
+  flex-shrink: 0;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.refImageControls {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.paletteList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.paletteChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 7px 0 5px;
+  border-radius: 999px;
+  border: 1px solid $borderColor;
+  background-color: $surface;
+  font-size: 11px;
+  font-weight: 500;
+  color: $ink;
+}
+
+.paletteSwatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(24, 24, 27, 0.2);
+}
+
+.paletteRemoveBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  color: $inkMuted;
+  cursor: pointer;
+
+  &:hover {
+    background-color: $surfaceActive;
+    color: $ink;
+  }
+}
+
+.modalFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid $borderColor;
+  background-color: $surface;
+  flex-shrink: 0;
+}
+
+// ============================================================================
+// Responsive Narrow-Viewport Behavior
+// ============================================================================
+
+@media (max-width: 1680px) {
+  .chipLabelOptional {
+    display: none;
+  }
+
+  .chipBtn {
+    min-width: 30px;
+    padding: 0 7px;
+    justify-content: center;
+  }
+
+  .compactSelect {
+    max-width: 132px;
+  }
+
+  .titleWrap {
+    max-width: 152px;
+    min-width: 84px;
+  }
+}
+
+@media (max-width: 1260px) {
+  .topBar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 6px 8px;
+    overflow-x: visible;
+  }
+
+  .topBarLeft {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .topBarRight {
+    order: 2;
+    gap: 4px;
+  }
+
+  .topBarCenter {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: center;
+    padding-top: 5px;
+    border-top: 1px solid $borderColor;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+}
+
+@media (max-width: 1120px) {
+  .rightDrawer {
+    position: absolute;
+    top: $paneGap;
+    right: $paneGap;
+    bottom: $paneGap;
+    max-width: calc(100% - #{$paneGap * 2});
+    z-index: 55;
+    box-shadow: $boxShadow;
+  }
+}
+
+@media (max-width: 820px) {
+  .leftRail {
+    position: absolute;
+    top: $paneGap;
+    left: $paneGap;
+    bottom: $paneGap;
+    max-width: calc(100% - #{$paneGap * 2});
+    z-index: 55;
+    box-shadow: $boxShadow;
+  }
+
+  .titleWrap {
+    max-width: 120px;
+    min-width: 64px;
+  }
+
+  .modalBodySplit {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 150px minmax(0, 1fr);
+  }
+
+  .charListCol {
+    border-right: 0;
+    border-bottom: 1px solid $borderColor;
+  }
+}
+
+@media (max-width: 600px) {
+  .brandMark {
+    display: none;
+  }
+
+  .exportLabelOptional {
+    display: none;
+  }
+
+  .primaryBtn {
+    padding: 0 8px;
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react"],
+  "ignorePatterns": [
+    "dist/**",
+    "src/i18n/i18n-*.ts",
+    "src/i18n/i18n-*.tsx"
+  ],
+  "rules": {
+    "no-unused-vars": "warn"
+  }
+}

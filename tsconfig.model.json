@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "declaration": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "rootDir": "src",
+    "outDir": "dist/model",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src/types/comic.ts",
+    "src/types/playback.ts",
+    "src/model/**/*",
+    "src/geometry/frameTree.ts",
+    "src/geometry/polygon.ts",
+    "src/geometry/gutters.ts"
+  ]
+}

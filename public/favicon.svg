@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Bubla">
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#18181b" />
+  <path
+    d="M32 13C19.85 13 10 20.62 10 30.02c0 4.58 2.34 8.74 6.14 11.79-.55 3.63-2.29 6.72-4.64 9.02-.38.37-.15 1.02.38 1.04 5.21.2 10.3-1.41 13.79-4.18 2.02.45 4.14.69 6.33.69 12.15 0 22-7.62 22-17.02S44.15 13 32 13Z"
+    fill="#ffffff"
+  />
+  <rect x="21" y="24.5" width="22" height="4" rx="2" fill="#18181b" />
+  <rect x="21" y="32" width="14.5" height="4" rx="2" fill="#18181b" />
+</svg>

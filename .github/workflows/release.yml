@@ -1,0 +1,119 @@
+name: Release and Publish to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: Release type
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify release branch and git push access
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "Releases must be triggered from refs/heads/main (got ${GITHUB_REF})" >&2
+            exit 1
+          fi
+          git push --dry-run origin HEAD:main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          # Omit registry-url so setup-node does not write an empty _authToken
+          # that would block npm OIDC trusted publishing.
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Ensure npm supports OIDC trusted publishing
+        run: |
+          npm install -g npm@latest
+          node -e '
+            const [major, minor, patch] = require("node:child_process")
+              .execSync("npm --version", { encoding: "utf8" })
+              .trim()
+              .split(".")
+              .map(Number);
+            if (!(major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1))))) {
+              throw new Error(`npm >= 11.5.1 required for OIDC trusted publishing, got ${major}.${minor}.${patch}`);
+            }
+          '
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify i18n, types, lint, tests, and embed build
+        run: |
+          bun run i18n:build
+          bun run typecheck
+          bun run lint
+          bun run test
+          bun run test:release
+
+      - name: Bump package version
+        id: version
+        run: |
+          NPM="$(dirname "$(command -v node)")/npm"
+          "${NPM}" version "${{ github.event.inputs.release_type }}" --no-git-tag-version
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Build embed package
+        run: bun run build:embed
+
+      - name: Pack embed tarball
+        id: pack
+        run: |
+          NPM="$(dirname "$(command -v node)")/npm"
+          DEST="${RUNNER_TEMP}/bubla-pack"
+          mkdir -p "${DEST}"
+          "${NPM}" pack --pack-destination "${DEST}" --ignore-scripts
+          TARBALL="$(find "${DEST}" -maxdepth 1 -name '*.tgz' -print -quit)"
+          echo "tarball=${TARBALL}" >> "${GITHUB_OUTPUT}"
+
+      - name: Verify package contents
+        run: node scripts/verify-embed-pack.mjs --tarball "${{ steps.pack.outputs.tarball }}"
+
+      - name: Commit release version and create tag
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add package.json
+          git commit -m "chore: release v${{ steps.version.outputs.version }}"
+          git tag -a "v${{ steps.version.outputs.version }}" -m "Release v${{ steps.version.outputs.version }}"
+
+      - name: Push release commit and tag before publishing
+        run: git push --follow-tags
+
+      - name: Publish to npm
+        env:
+          NPM_CONFIG_PROVENANCE: "true"
+        run: |
+          NPM="$(dirname "$(command -v node)")/npm"
+          "${NPM}" publish "${{ steps.pack.outputs.tarball }}" --provenance --access public --ignore-scripts
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          files: ${{ steps.pack.outputs.tarball }}

@@ -1,0 +1,143 @@
+{
+  "name": "bubla",
+  "version": "0.1.0",
+  "description": "Educational comic strip & page editor for teachers — Ink UI, SVG speech bubbles, panel split-tree layouts, live ink drawing playback, and typed agentic bridge.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Matěj \"lofcz\" Štágl",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lofcz/bubla.git"
+  },
+  "homepage": "https://lofcz.github.io/bubla/",
+  "bugs": {
+    "url": "https://github.com/lofcz/bubla/issues"
+  },
+  "keywords": [
+    "comic",
+    "comic-editor",
+    "education",
+    "teachers",
+    "speech-bubbles",
+    "svg",
+    "ink-ui",
+    "drawing-playback",
+    "agentic-bridge",
+    "react",
+    "zustand"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "sideEffects": [
+    "*.css",
+    "*.scss",
+    "dist/embed/bubla-embed.css"
+  ],
+  "files": [
+    "dist/embed",
+    "dist/types",
+    "dist/model",
+    "docs/EMBED.md",
+    "docs/AGENTIC_BRIDGE.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/embed/bubla-embed.js",
+  "module": "./dist/embed/bubla-embed.js",
+  "types": "./dist/types/embed/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/embed/index.d.ts",
+      "import": "./dist/embed/bubla-embed.js",
+      "default": "./dist/embed/bubla-embed.js"
+    },
+    "./embed": {
+      "types": "./dist/types/embed/index.d.ts",
+      "import": "./dist/embed/bubla-embed.js",
+      "default": "./dist/embed/bubla-embed.js"
+    },
+    "./embed.css": "./dist/embed/bubla-embed.css",
+    "./agentic-manifest.json": "./dist/embed/agentic-manifest.json",
+    "./model": {
+      "types": "./dist/model/model/index.d.ts",
+      "import": "./dist/model/model/index.js",
+      "default": "./dist/model/model/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "dev": "rsbuild dev",
+    "preview": "rsbuild preview",
+    "build": "bun run i18n:build && bun run typecheck && rsbuild build",
+    "build:model": "tsc -p tsconfig.model.json",
+    "build:types": "node scripts/build-types.mjs",
+    "build:embed": "node scripts/run-i18n.mjs --no-watch && bun run build:model && bun run build:types && rsbuild build --config rsbuild.config.embed.ts && node scripts/rewrite-embed-base-uri.mjs && node scripts/merge-embed-css.mjs && node scripts/scope-embed-css.mjs && node scripts/generate-agentic-manifest.mjs",
+    "agentic:manifest": "node scripts/generate-agentic-manifest.mjs",
+    "agentic:manifest:check": "node scripts/generate-agentic-manifest.mjs --check",
+    "i18n": "node scripts/run-i18n.mjs",
+    "i18n:build": "node scripts/run-i18n.mjs --no-watch",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "lint": "oxlint",
+    "test": "rstest run",
+    "test:release": "node --test tests/release-workflow.test.mjs",
+    "pack:verify": "node scripts/verify-embed-pack.mjs --tarball",
+    "prepack": "node scripts/verify-embed-pack.mjs",
+    "prepublishOnly": "bun run build:embed && node scripts/verify-embed-pack.mjs --tarball"
+  },
+  "peerDependencies": {
+    "react": ">=19.0.0",
+    "react-dom": ">=19.0.0"
+  },
+  "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@chenglou/pretext": "^1.0.0",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@fontsource-variable/nunito": "^5.2.5",
+    "@fontsource-variable/shantell-sans": "^5.2.5",
+    "@fontsource/balsamiq-sans": "^5.2.5",
+    "@fontsource/bangers": "^5.2.5",
+    "@fontsource/comic-relief": "^5.2.5",
+    "@fontsource/patrick-hand": "^5.2.5",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "@use-gesture/react": "^10.3.1",
+    "@velipso/polybool": "^2.0.11",
+    "@zumer/snapdom": "^3.9.0",
+    "dexie": "^4.4.4",
+    "fast-equals": "^6.0.2",
+    "fit-curve": "^0.2.0",
+    "immer": "^11.1.18",
+    "lucide-react": "^1.33.0",
+    "nanoid": "^5.1.5",
+    "perfect-freehand": "^1.2.3",
+    "polygon-offset": "^0.3.2",
+    "roughjs": "^4.6.6",
+    "simplify-js": "^1.2.4",
+    "skeleton-tracing-js": "^1.0.4",
+    "svg-path-properties": "^2.2.0",
+    "zod": "^3.24.2",
+    "zustand": "^5.0.15"
+  },
+  "devDependencies": {
+    "@rsbuild/core": "^2.1.0",
+    "@rsbuild/plugin-react": "^2.1.0",
+    "@rsbuild/plugin-sass": "^2.0.1",
+    "@rstest/core": "^0.11.8",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "oxlint": "^1.79.0",
+    "postcss": "^8.5.26",
+    "postcss-selector-parser": "^7.1.5",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "sass": "^1.87.0",
+    "typesafe-i18n": "npm:@lofcz/typesafe-i18n@5.27.4",
+    "typescript": "^5.8.3"
+  }
+}

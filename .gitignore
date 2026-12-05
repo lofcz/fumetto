@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.rsbuild/
+*.tgz
+*.tsbuildinfo
+.DS_Store
+src/i18n/i18n-types.ts
+src/i18n/i18n-util.ts
+src/i18n/i18n-util.async.ts
+src/i18n/i18n-util.sync.ts
+src/i18n/i18n-react.tsx
