@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it } from "@rstest/core";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PanelMediaSlot } from "@/components/Canvas/PanelMediaSlot";
+import panelMediaSlotStyles from "@/components/Canvas/PanelMediaSlot.module.scss";
 import { PanelView } from "@/components/Canvas/PanelView";
-import { renderPageToCanvas } from "@/export/exportImage";
+import { exportPageSvg, renderPageToCanvas } from "@/export/exportImage";
 import { getLL } from "@/i18n/getLL";
 import { createBlankDocument } from "@/model/presets";
 import {
@@ -41,7 +42,7 @@ function makePanel(overrides?: Partial<ComicPanel>): ComicPanel {
 }
 
 describe("PanelMediaSlot component", () => {
-  it("renders Fika-parity pending shimmer skeleton with accessible status attributes", () => {
+  it("renders Fika-parity pending shimmer skeleton with accessible status attributes and zero icon/emblem/visible text", () => {
     const html = renderToStaticMarkup(
       React.createElement(PanelMediaSlot, {
         status: "pending",
@@ -55,13 +56,36 @@ describe("PanelMediaSlot component", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('aria-label="Generating illustration…"');
-    expect(html).toContain("Generating illustration…");
-    // Landscape image SVG emblem (rect + circle + mountain path)
-    expect(html).toContain('x="3" y="3" width="18" height="18"');
-    expect(html).not.toContain('x1="2" y1="2" x2="22" y2="22"');
+    expect(html).toContain(panelMediaSlotStyles.skeleton);
+    expect(html).not.toContain(panelMediaSlotStyles.static);
+    expect(html).not.toContain("<svg");
+    expect(html).not.toContain("emblem");
+    expect(html).not.toContain("<span");
+    expect(html).toMatch(/>\s*<\/div>$/);
   });
 
-  it("renders error state with broken-image icon, hint, role=img, and no shimmer", () => {
+  it("renders Fika-parity loading shimmer skeleton with zero icon/emblem/visible text", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(PanelMediaSlot, {
+        status: "loading",
+        label: "Loading image…",
+      }),
+    );
+
+    expect(html).toContain('data-fumetto-panel-media-status="loading"');
+    expect(html).toContain('data-fumetto-ui-chrome="true"');
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('aria-label="Loading image…"');
+    expect(html).toContain(panelMediaSlotStyles.skeleton);
+    expect(html).not.toContain("<svg");
+    expect(html).not.toContain("emblem");
+    expect(html).not.toContain("<span");
+    expect(html).toMatch(/>\s*<\/div>$/);
+  });
+
+  it("renders error state with error styling, caption, hint, role=img, and no svg icon", () => {
     const html = renderToStaticMarkup(
       React.createElement(PanelMediaSlot, {
         status: "error",
@@ -73,15 +97,18 @@ describe("PanelMediaSlot component", () => {
     expect(html).toContain('data-fumetto-panel-media-status="error"');
     expect(html).toContain('data-fumetto-ui-chrome="true"');
     expect(html).toContain('role="img"');
+    expect(html).toContain('aria-label="Could not load image"');
+    expect(html).toContain(panelMediaSlotStyles.error);
+    expect(html).not.toContain(panelMediaSlotStyles.skeleton);
     expect(html).not.toContain("aria-busy");
     expect(html).not.toContain("aria-live");
-    expect(html).toContain("Could not load image");
-    expect(html).toContain("Retry generation");
-    // Broken-image slash line
-    expect(html).toContain('x1="2" y1="2" x2="22" y2="22"');
+    expect(html).toContain(">Could not load image</span>");
+    expect(html).toContain(">Retry generation</span>");
+    expect(html).not.toContain("<svg");
+    expect(html).not.toContain("emblem");
   });
 
-  it("omits shimmer layer when staticSurface is true", () => {
+  it("applies the static class with zero animation when staticSurface is true", () => {
     const shimmerHtml = renderToStaticMarkup(
       React.createElement(PanelMediaSlot, {
         status: "pending",
@@ -96,9 +123,12 @@ describe("PanelMediaSlot component", () => {
       }),
     );
 
-    const shimmerDivCount = (shimmerHtml.match(/<div\b/g) ?? []).length;
-    const staticDivCount = (staticHtml.match(/<div\b/g) ?? []).length;
-    expect(shimmerDivCount).toBe(staticDivCount + 1);
+    expect(shimmerHtml).toContain(panelMediaSlotStyles.skeleton);
+    expect(shimmerHtml).not.toContain(panelMediaSlotStyles.static);
+    expect(staticHtml).toContain(panelMediaSlotStyles.skeleton);
+    expect(staticHtml).toContain(panelMediaSlotStyles.static);
+    expect(staticHtml).not.toContain("<svg");
+    expect(staticHtml).not.toContain("<span");
   });
 });
 
@@ -122,7 +152,8 @@ describe("PanelView mediaState & loading integration", () => {
     );
 
     expect(html).toContain('data-fumetto-panel-media-status="pending"');
-    expect(html).toContain("Generating illustration…");
+    expect(html).toContain('aria-label="Generating illustration…"');
+    expect(html).not.toContain(">Generating illustration…</span>");
     expect(html).toContain("Narrator caption stays on top");
     expect(html).not.toContain("Drop an image here");
     expect(html).not.toContain("data-fumetto-panel-upload");
@@ -174,7 +205,8 @@ describe("PanelView mediaState & loading integration", () => {
           locale,
         }),
       );
-      expect(pendingHtml).toContain(expectations[locale].pending);
+      expect(pendingHtml).toContain(`aria-label="${expectations[locale].pending}"`);
+      expect(pendingHtml).not.toContain(`>${expectations[locale].pending}</span>`);
 
       const errorHtml = renderToStaticMarkup(
         React.createElement(PanelView, {
@@ -187,8 +219,8 @@ describe("PanelView mediaState & loading integration", () => {
           locale,
         }),
       );
-      expect(errorHtml).toContain(expectations[locale].error);
-      expect(errorHtml).toContain("Try again");
+      expect(errorHtml).toContain(`>${expectations[locale].error}</span>`);
+      expect(errorHtml).toContain(">Try again</span>");
     }
 
     const customHtml = renderToStaticMarkup(
@@ -202,7 +234,7 @@ describe("PanelView mediaState & loading integration", () => {
         locale: "en",
       }),
     );
-    expect(customHtml).toContain("Drawing frame 1…");
+    expect(customHtml).toContain('aria-label="Drawing frame 1…"');
     expect(customHtml).not.toContain("Generating illustration…");
   });
 
@@ -236,7 +268,8 @@ describe("PanelView mediaState & loading integration", () => {
     );
 
     expect(html).toContain('data-fumetto-panel-media-status="loading"');
-    expect(html).toContain("Načítáme obrázek…");
+    expect(html).toContain('aria-label="Načítáme obrázek…"');
+    expect(html).not.toContain(">Načítáme obrázek…</span>");
     expect(html).not.toContain("data-ink-skeleton");
   });
 });
@@ -434,7 +467,7 @@ describe("renderPageToCanvas panel media skeleton thumbnails", () => {
     return { fills, strokes };
   }
 
-  it("paints calm slate & rose skeletons with centered emblem rect for pending/error panels", async () => {
+  it("paints pure Fika-parity slate & rose skeletons with zero white emblem squares for pending/error panels", async () => {
     const { fills, strokes } = installMockCanvasDom();
     const doc = createBlankDocument({
       title: "Thumbnail Skeleton Test",
@@ -451,42 +484,41 @@ describe("renderPageToCanvas panel media skeleton thumbnails", () => {
       preferSnapdom: false,
     });
 
-    // Pending panel slate skeleton fill
+    // Pending panel pure Fika skeleton fill
     expect(
       fills.some(
         (entry) =>
           entry.op === "fillRect" &&
-          entry.fillStyle === "rgba(148, 163, 184, 0.16)",
+          entry.fillStyle === "rgba(30, 41, 59, 0.09)",
       ),
     ).toBe(true);
-    // Error panel rose skeleton fill
+    // Error panel rose skeleton fill + 1px stroke
     expect(
       fills.some(
         (entry) =>
           entry.op === "fillRect" &&
-          entry.fillStyle === "rgba(225, 29, 72, 0.1)",
-      ),
-    ).toBe(true);
-    // Centered white-frosted emblem rect painted for both pending & error panels
-    const emblemFills = fills.filter(
-      (entry) =>
-        entry.op === "fill" && entry.fillStyle === "rgba(255, 255, 255, 0.65)",
-    );
-    expect(emblemFills.length).toBe(2);
-    expect(
-      strokes.some(
-        (entry) =>
-          entry.op === "stroke" &&
-          entry.strokeStyle === "rgba(148, 163, 184, 0.28)",
+          entry.fillStyle === "rgba(225, 29, 72, 0.08)",
       ),
     ).toBe(true);
     expect(
       strokes.some(
         (entry) =>
-          entry.op === "stroke" &&
+          entry.op === "strokeRect" &&
           entry.strokeStyle === "rgba(225, 29, 72, 0.24)",
       ),
     ).toBe(true);
+    // ZERO white emblem squares and ZERO legacy slate-148 fills/strokes
+    expect(
+      fills.some((entry) => entry.fillStyle === "rgba(255, 255, 255, 0.65)"),
+    ).toBe(false);
+    expect(
+      fills.some((entry) => entry.fillStyle === "rgba(148, 163, 184, 0.16)"),
+    ).toBe(false);
+    expect(
+      strokes.some(
+        (entry) => entry.strokeStyle === "rgba(148, 163, 184, 0.28)",
+      ),
+    ).toBe(false);
   });
 
   it("omits media skeletons when showPlaceholders is false", async () => {
@@ -504,10 +536,40 @@ describe("renderPageToCanvas panel media skeleton thumbnails", () => {
     });
 
     expect(
-      fills.some((entry) => entry.fillStyle === "rgba(148, 163, 184, 0.16)"),
+      fills.some((entry) => entry.fillStyle === "rgba(30, 41, 59, 0.09)"),
     ).toBe(false);
     expect(
       fills.some((entry) => entry.fillStyle === "rgba(255, 255, 255, 0.65)"),
     ).toBe(false);
+  });
+
+  it("emits Fika-parity skeleton rects in SVG exports when showPlaceholders is enabled", async () => {
+    const doc = createBlankDocument({
+      title: "SVG Skeleton Test",
+      layoutId: "four-grid",
+    });
+    const page = doc.pages[0];
+    const panelIds = Object.keys(page.panels);
+    page.panels[panelIds[0]].mediaState = { status: "pending" };
+    page.panels[panelIds[1]].mediaState = { status: "error" };
+
+    const { svg } = await exportPageSvg(page, doc, { embedImages: false });
+
+    expect(svg).toContain(
+      `data-panel-media-skeleton="${panelIds[0]}" data-media-status="pending"`,
+    );
+    expect(svg).toContain('fill="rgba(30, 41, 59, 0.09)"');
+    expect(svg).toContain(
+      `data-panel-media-skeleton="${panelIds[1]}" data-media-status="error"`,
+    );
+    expect(svg).toContain(
+      'fill="rgba(225, 29, 72, 0.08)" stroke="rgba(225, 29, 72, 0.24)" stroke-width="1"',
+    );
+
+    const hidden = await exportPageSvg(page, doc, {
+      embedImages: false,
+      showPlaceholders: false,
+    });
+    expect(hidden.svg).not.toContain("data-panel-media-skeleton");
   });
 });

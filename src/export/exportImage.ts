@@ -914,25 +914,19 @@ function drawPanelMediaSkeletonOnCanvas(
 
   ctx.save();
   ctx.fillStyle = isError
-    ? "rgba(225, 29, 72, 0.1)"
-    : "rgba(148, 163, 184, 0.16)";
+    ? "rgba(225, 29, 72, 0.08)"
+    : "rgba(30, 41, 59, 0.09)";
   ctx.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
 
-  const minEdge = Math.min(bounds.width, bounds.height);
-  if (minEdge >= 16) {
-    const emblemSize = clamp(minEdge * 0.24, 18, 48);
-    const radius = clamp(minEdge * 0.06, 5, 14);
-    const ex = bounds.x + (bounds.width - emblemSize) / 2;
-    const ey = bounds.y + (bounds.height - emblemSize) / 2;
-
-    traceRoundedRectOnCanvas(ctx, ex, ey, emblemSize, emblemSize, radius);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-    ctx.fill();
-    ctx.strokeStyle = isError
-      ? "rgba(225, 29, 72, 0.24)"
-      : "rgba(148, 163, 184, 0.28)";
+  if (isError) {
+    ctx.strokeStyle = "rgba(225, 29, 72, 0.24)";
     ctx.lineWidth = 1;
-    ctx.stroke();
+    ctx.strokeRect(
+      bounds.x + 0.5,
+      bounds.y + 0.5,
+      Math.max(0, bounds.width - 1),
+      Math.max(0, bounds.height - 1),
+    );
   }
   ctx.restore();
 }
@@ -2426,6 +2420,21 @@ function buildSvgCaptionMarkup(
   ].join("");
 }
 
+function buildSvgPanelMediaSkeletonMarkup(
+  panel: ComicPanel,
+  bounds: Rect2D,
+): string {
+  const status = panel.mediaState?.status;
+  if (!status) return "";
+  const isError = status === "error";
+  const fill = isError ? "rgba(225, 29, 72, 0.08)" : "rgba(30, 41, 59, 0.09)";
+  const strokeAttrs = isError
+    ? ` stroke="rgba(225, 29, 72, 0.24)" stroke-width="1"`
+    : "";
+
+  return `<rect data-panel-media-skeleton="${escapeXml(panel.id)}" data-media-status="${escapeXml(status)}" x="${roundCoord(bounds.x)}" y="${roundCoord(bounds.y)}" width="${roundCoord(bounds.width)}" height="${roundCoord(bounds.height)}" fill="${fill}"${strokeAttrs} />`;
+}
+
 function buildSvgPlaceholderMarkup(
   panel: ComicPanel,
   bounds: Rect2D,
@@ -2846,6 +2855,10 @@ export async function exportPageSvg(
       innerParts.push(
         `<image href="${escapeXml(href)}" x="${roundCoord(geom.bounds.x)}" y="${roundCoord(geom.bounds.y)}" width="${roundCoord(geom.bounds.width)}" height="${roundCoord(geom.bounds.height)}" preserveAspectRatio="xMidYMid slice"${tfAttr}${filterAttr} />`,
       );
+    } else if (panel && !panel.imageUrl && panel.mediaState) {
+      if (style.showPlaceholders) {
+        innerParts.push(buildSvgPanelMediaSkeletonMarkup(panel, geom.bounds));
+      }
     } else if (panel && style.showPlaceholders) {
       innerParts.push(buildSvgPlaceholderMarkup(panel, geom.bounds, style));
     }
