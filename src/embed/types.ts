@@ -4,8 +4,15 @@ import type {
   ExportWireframeOptions,
   ExportWireframeResult,
 } from "@/export/exportWireframe";
-import type { FumettoDocument, FumettoLocale } from "@/types/comic";
+import type {
+  FumettoDocument,
+  FumettoLocale,
+  PanelMediaState,
+  PanelMediaStatus,
+} from "@/types/comic";
 import type { FumettoAgentApi, FumettoPageRef } from "./agentic/types";
+
+export type { PanelMediaState, PanelMediaStatus };
 
 export interface FumettoMediaUploadContext {
   panelId?: string;

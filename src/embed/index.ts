@@ -175,6 +175,8 @@ export type {
   FumettoMountResult,
   FumettoPageImageResult,
   FumettoRenderPageImageOptions,
+  PanelMediaState,
+  PanelMediaStatus,
 } from "./types";
 
 export type {

@@ -903,6 +903,40 @@ function drawCaptionOnCanvas(
   ctx.restore();
 }
 
+function drawPanelMediaSkeletonOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  panel: ComicPanel,
+  bounds: Rect2D,
+): void {
+  const status = panel.mediaState?.status;
+  if (!status) return;
+  const isError = status === "error";
+
+  ctx.save();
+  ctx.fillStyle = isError
+    ? "rgba(225, 29, 72, 0.1)"
+    : "rgba(148, 163, 184, 0.16)";
+  ctx.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+
+  const minEdge = Math.min(bounds.width, bounds.height);
+  if (minEdge >= 16) {
+    const emblemSize = clamp(minEdge * 0.24, 18, 48);
+    const radius = clamp(minEdge * 0.06, 5, 14);
+    const ex = bounds.x + (bounds.width - emblemSize) / 2;
+    const ey = bounds.y + (bounds.height - emblemSize) / 2;
+
+    traceRoundedRectOnCanvas(ctx, ex, ey, emblemSize, emblemSize, radius);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.fill();
+    ctx.strokeStyle = isError
+      ? "rgba(225, 29, 72, 0.24)"
+      : "rgba(148, 163, 184, 0.28)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawPlaceholderOnCanvas(
   ctx: CanvasRenderingContext2D,
   panel: ComicPanel,
@@ -2131,7 +2165,11 @@ export async function renderPageToCanvas(
             `Skipped external image on panel "${geom.panelId}" because CORS headers blocked canvas export.`,
           );
         }
-        if (style.showPlaceholders) {
+        if (!panel.imageUrl && panel.mediaState) {
+          if (style.showPlaceholders) {
+            drawPanelMediaSkeletonOnCanvas(ctx, panel, geom.bounds);
+          }
+        } else if (style.showPlaceholders) {
           drawPlaceholderOnCanvas(ctx, panel, geom.bounds, style);
         }
       }

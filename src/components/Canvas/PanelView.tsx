@@ -3,6 +3,7 @@ import { ImagePlus, Upload } from "lucide-react";
 import { nanoid } from "nanoid";
 import rough from "roughjs";
 import { InkSkeleton } from "@/components/ui/InkSkeleton";
+import { PanelMediaSlot } from "./PanelMediaSlot";
 import { resolveComicFontStack } from "@/configs/fonts";
 import { getComicTheme } from "@/configs/themes";
 import { polygonToPointsAttr } from "@/geometry/polygon";
@@ -687,7 +688,15 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
   const imageTransformAttr = `translate(${cx + effectiveTransform.x} ${cy + effectiveTransform.y}) rotate(${effectiveTransform.rotation}) scale(${effectiveTransform.scale}) translate(${-cx} ${-cy})`;
 
   const captionPosition = panel.captionPosition ?? "top";
-  const showUploadAffordance = !readOnly && !imageUrl;
+  const mediaState = !imageUrl ? panel.mediaState : undefined;
+  const defaultMediaLabel = mediaState
+    ? mediaState.status === "error"
+      ? LL.stage.imageError()
+      : mediaState.status === "loading"
+        ? LL.stage.imageLoading()
+        : LL.stage.imagePending()
+    : "";
+  const showUploadAffordance = !readOnly && !imageUrl && !mediaState;
   const isCompactPanel = bounds.width < 150 || bounds.height < 120;
 
   return (
@@ -965,12 +974,19 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
           </g>
         </svg>
 
-        {/* Calm Ink shimmer skeleton while panel image decodes or FDoG coloring computes */}
-        {isImageLoading ? (
-          <InkSkeleton
-            variant="panel"
+        {/* Fika-parity PanelMediaSlot while panel image generates/loads/errors, or InkSkeleton while FDoG coloring computes */}
+        {mediaState ? (
+          <PanelMediaSlot
+            status={mediaState.status}
+            label={mediaState.label || defaultMediaLabel}
+            hint={mediaState.hint}
             className={styles.panelImageSkeleton}
-            data-fumetto-ui-chrome="true"
+          />
+        ) : imageUrl && isImageLoading ? (
+          <PanelMediaSlot
+            status="loading"
+            label={LL.stage.imageLoading()}
+            className={styles.panelImageSkeleton}
           />
         ) : isColoringComputing ? (
           <InkSkeleton
@@ -981,7 +997,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
         ) : null}
 
         {/* Empty / Worksheet state */}
-        {!imageUrl ? (
+        {!imageUrl && !mediaState ? (
           <div
             className={styles.panelEmptyState}
             data-fumetto-ui-chrome="true"

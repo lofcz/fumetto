@@ -87,6 +87,9 @@ const cs = {
   stage: {
     emptyPanelHint: "Přetáhněte sem obrázek",
     dropImageHint: "Pusťte obrázek pro vložení",
+    imagePending: "Vytváříme ilustraci…",
+    imageLoading: "Načítáme obrázek…",
+    imageError: "Obrázek se nepodařilo načíst",
     knifeHint: "Kliknutím rozdělíte panel",
     knifeShiftHint: "Shift změní směr · Alt nakloní řez",
     inkHint: "Kreslete přímo na stránku",

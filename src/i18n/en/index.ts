@@ -87,6 +87,9 @@ const en = {
   stage: {
     emptyPanelHint: "Drop an image here",
     dropImageHint: "Drop image to add it here",
+    imagePending: "Generating illustration…",
+    imageLoading: "Loading image…",
+    imageError: "Could not load image",
     knifeHint: "Click a panel to split it",
     knifeShiftHint: "Shift flips cut · Alt tilts",
     inkHint: "Draw directly on the page",

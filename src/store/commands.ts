@@ -49,6 +49,7 @@ import type {
   PanelBleed,
   PanelEffectKind,
   PanelFilterKind,
+  PanelMediaStatus,
   PanelToneKind,
 } from "../types/comic";
 import {
@@ -597,6 +598,12 @@ const VALID_PANEL_EFFECTS: ReadonlySet<PanelEffectKind> = new Set([
   "motion-h",
   "sparkle",
   "vignette",
+]);
+
+const VALID_PANEL_MEDIA_STATUSES: ReadonlySet<PanelMediaStatus> = new Set([
+  "pending",
+  "loading",
+  "error",
 ]);
 
 const VALID_INK_BRUSHES: ReadonlySet<InkBrushKind> = new Set([
@@ -1656,6 +1663,30 @@ function applyCommandToDraft(
           );
         }
       }
+      if ("mediaState" in patch) {
+        if (patch.mediaState === undefined) {
+          delete panel.mediaState;
+        } else {
+          if (
+            !patch.mediaState ||
+            typeof patch.mediaState !== "object" ||
+            !VALID_PANEL_MEDIA_STATUSES.has(patch.mediaState.status)
+          ) {
+            throw new CommandError(
+              `Invalid panel mediaState status "${String(patch.mediaState?.status)}"`,
+            );
+          }
+          panel.mediaState = {
+            status: patch.mediaState.status,
+            ...(typeof patch.mediaState.label === "string"
+              ? { label: patch.mediaState.label }
+              : {}),
+            ...(typeof patch.mediaState.hint === "string"
+              ? { hint: patch.mediaState.hint }
+              : {}),
+          };
+        }
+      }
       if ("bleed" in patch) {
         page.frameTree = updateLeafBleed(
           page.frameTree as FrameNode,
@@ -1684,6 +1715,7 @@ function applyCommandToDraft(
       const page = requirePage(draft, payload.pageId);
       const panel = requirePanel(page, payload.panelId);
       panel.imageUrl = payload.imageUrl;
+      delete panel.mediaState;
       if (payload.imagePrompt !== undefined) {
         panel.imagePrompt = payload.imagePrompt;
       }

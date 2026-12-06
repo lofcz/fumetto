@@ -24,6 +24,8 @@ import type {
   PanelBorderStyle,
   PanelEffectKind,
   PanelFilterKind,
+  PanelMediaState,
+  PanelMediaStatus,
   PanelToneKind,
 } from "../types/comic";
 
@@ -190,6 +192,18 @@ export const ImageTransformSchema: z.ZodType<ImageTransform> = z.object({
   rotation: z.number().finite(),
 });
 
+export const PanelMediaStatusSchema: z.ZodType<PanelMediaStatus> = z.enum([
+  "pending",
+  "loading",
+  "error",
+]);
+
+export const PanelMediaStateSchema: z.ZodType<PanelMediaState> = z.object({
+  status: PanelMediaStatusSchema,
+  label: z.string().optional(),
+  hint: z.string().optional(),
+});
+
 export const ComicPanelSchema: z.ZodType<ComicPanel> = z.object({
   id: z.string().min(1),
   imageUrl: z.string().optional(),
@@ -206,6 +220,7 @@ export const ComicPanelSchema: z.ZodType<ComicPanel> = z.object({
   toneOpacity: z.number().finite().min(0).max(1).optional(),
   effect: PanelEffectKindSchema.optional(),
   effectOpacity: z.number().finite().min(0).max(1).optional(),
+  mediaState: PanelMediaStateSchema.optional(),
 });
 
 export const PanelBleedSchema: z.ZodType<PanelBleed> = z.object({
@@ -661,6 +676,19 @@ function migratePanel(id: string, rawPanel: unknown): ComicPanel {
     Number.isFinite(src.effectOpacity)
   ) {
     panel.effectOpacity = Math.min(0.9, Math.max(0.1, src.effectOpacity));
+  }
+  if (isRecord(src.mediaState)) {
+    const statusResult = PanelMediaStatusSchema.safeParse(src.mediaState.status);
+    if (statusResult.success) {
+      const mediaState: PanelMediaState = { status: statusResult.data };
+      if (typeof src.mediaState.label === "string") {
+        mediaState.label = src.mediaState.label;
+      }
+      if (typeof src.mediaState.hint === "string") {
+        mediaState.hint = src.mediaState.hint;
+      }
+      panel.mediaState = mediaState;
+    }
   }
 
   return panel;

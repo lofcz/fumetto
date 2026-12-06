@@ -87,6 +87,9 @@ const sk = {
   stage: {
     emptyPanelHint: "Pretiahnite sem obrázok",
     dropImageHint: "Pustite obrázok na vloženie",
+    imagePending: "Vytvárame ilustráciu…",
+    imageLoading: "Načítame obrázok…",
+    imageError: "Obrázok sa nepodarilo načítať",
     knifeHint: "Kliknutím rozdelíte panel",
     knifeShiftHint: "Shift zmení smer · Alt nakloní rez",
     inkHint: "Kreslite priamo na stranu",

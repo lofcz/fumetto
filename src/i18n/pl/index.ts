@@ -87,6 +87,9 @@ const pl = {
   stage: {
     emptyPanelHint: "Upuść tutaj obraz",
     dropImageHint: "Upuść obraz, aby go dodać",
+    imagePending: "Tworzymy ilustrację…",
+    imageLoading: "Ładujemy obraz…",
+    imageError: "Nie udało się załadować obrazu",
     knifeHint: "Kliknij kadr, aby go podzielić",
     knifeShiftHint: "Shift zmienia kierunek · Alt pochyla cięcie",
     inkHint: "Rysuj bezpośrednio na stronie",

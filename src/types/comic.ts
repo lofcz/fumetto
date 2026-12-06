@@ -106,6 +106,14 @@ export interface ImageTransform {
   rotation: number;
 }
 
+export type PanelMediaStatus = "pending" | "loading" | "error";
+
+export interface PanelMediaState {
+  status: PanelMediaStatus;
+  label?: string;
+  hint?: string;
+}
+
 export interface ComicPanel {
   id: string;
   imageUrl?: string;
@@ -122,6 +130,7 @@ export interface ComicPanel {
   toneOpacity?: number;
   effect?: PanelEffectKind;
   effectOpacity?: number;
+  mediaState?: PanelMediaState;
 }
 
 export interface PanelBleed {
