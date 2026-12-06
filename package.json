@@ -1,17 +1,17 @@
 {
-  "name": "bubla",
+  "name": "fumetto",
   "version": "0.1.0",
-  "description": "Educational comic strip & page editor for teachers — Ink UI, SVG speech bubbles, panel split-tree layouts, live ink drawing playback, and typed agentic bridge.",
+  "description": "Educational comic strip and page editor for React.",
   "type": "module",
   "license": "MIT",
   "author": "Matěj \"lofcz\" Štágl",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lofcz/bubla.git"
+    "url": "git+https://github.com/lofcz/fumetto.git"
   },
-  "homepage": "https://lofcz.github.io/bubla/",
+  "homepage": "https://lofcz.github.io/fumetto/",
   "bugs": {
-    "url": "https://github.com/lofcz/bubla/issues"
+    "url": "https://github.com/lofcz/fumetto/issues"
   },
   "keywords": [
     "comic",
@@ -36,7 +36,7 @@
   "sideEffects": [
     "*.css",
     "*.scss",
-    "dist/embed/bubla-embed.css"
+    "dist/embed/fumetto-embed.css"
   ],
   "files": [
     "dist/embed",
@@ -47,21 +47,21 @@
     "README.md",
     "LICENSE"
   ],
-  "main": "./dist/embed/bubla-embed.js",
-  "module": "./dist/embed/bubla-embed.js",
+  "main": "./dist/embed/fumetto-embed.js",
+  "module": "./dist/embed/fumetto-embed.js",
   "types": "./dist/types/embed/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/types/embed/index.d.ts",
-      "import": "./dist/embed/bubla-embed.js",
-      "default": "./dist/embed/bubla-embed.js"
+      "import": "./dist/embed/fumetto-embed.js",
+      "default": "./dist/embed/fumetto-embed.js"
     },
     "./embed": {
       "types": "./dist/types/embed/index.d.ts",
-      "import": "./dist/embed/bubla-embed.js",
-      "default": "./dist/embed/bubla-embed.js"
+      "import": "./dist/embed/fumetto-embed.js",
+      "default": "./dist/embed/fumetto-embed.js"
     },
-    "./embed.css": "./dist/embed/bubla-embed.css",
+    "./embed.css": "./dist/embed/fumetto-embed.css",
     "./agentic-manifest.json": "./dist/embed/agentic-manifest.json",
     "./model": {
       "types": "./dist/model/model/index.d.ts",
@@ -121,6 +121,7 @@
     "simplify-js": "^1.2.4",
     "skeleton-tracing-js": "^1.0.4",
     "svg-path-properties": "^2.2.0",
+    "tippy.js": "^6.3.7",
     "zod": "^3.24.2",
     "zustand": "^5.0.15"
   },

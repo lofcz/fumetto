@@ -3,8 +3,8 @@ import { resolveFrameTree } from "@/geometry/frameTree";
 import {
   BubbleTailSchema,
   BubbleVariantSchema,
-  BublaDocumentSchema,
-  BublaLocaleSchema,
+  FumettoDocumentSchema,
+  FumettoLocaleSchema,
   CharacterSheetSchema,
   ComicThemeIdSchema,
   PageFormatIdSchema,
@@ -13,8 +13,8 @@ import {
   PanelFilterKindSchema,
 } from "@/model/serialization";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   ComicPage,
   ComicPanel,
   EditorTool,
@@ -23,12 +23,12 @@ import type {
   ResolvedPanelGeometry,
 } from "@/types/comic";
 import type {
-  BublaBubbleAnchor,
-  BublaCommandErrorCode,
-  BublaCommandIssue,
-  BublaKnownCommandType,
-  BublaPageRef,
-  BublaPanelRef,
+  FumettoBubbleAnchor,
+  FumettoCommandErrorCode,
+  FumettoCommandIssue,
+  FumettoKnownCommandType,
+  FumettoPageRef,
+  FumettoPanelRef,
 } from "./types";
 
 export const EDITOR_TOOLS: readonly EditorTool[] = [
@@ -45,7 +45,7 @@ export const EDITOR_TOOLS: readonly EditorTool[] = [
   "sticker",
 ];
 
-export const BUBBLE_ANCHORS: readonly BublaBubbleAnchor[] = [
+export const BUBBLE_ANCHORS: readonly FumettoBubbleAnchor[] = [
   "top-left",
   "top-center",
   "top-right",
@@ -56,11 +56,11 @@ export const BUBBLE_ANCHORS: readonly BublaBubbleAnchor[] = [
 ];
 
 export function createIssue(
-  code: BublaCommandErrorCode,
+  code: FumettoCommandErrorCode,
   message: string,
   path?: string,
   recoverable = true,
-): BublaCommandIssue {
+): FumettoCommandIssue {
   return {
     code,
     message,
@@ -70,9 +70,9 @@ export function createIssue(
 }
 
 export class AgenticCommandError extends Error {
-  readonly issues: BublaCommandIssue[];
+  readonly issues: FumettoCommandIssue[];
 
-  constructor(issues: BublaCommandIssue | BublaCommandIssue[]) {
+  constructor(issues: FumettoCommandIssue | FumettoCommandIssue[]) {
     const list = Array.isArray(issues) ? issues : [issues];
     super(list[0]?.message ?? "Agentic command failed");
     this.name = "AgenticCommandError";
@@ -158,8 +158,8 @@ export function resolveInsertIndex1(
  * Resolve a 1-based pageRef (`1..pages.length` or page ID string) to its page & 0/1-based indices.
  */
 export function resolvePageRef(
-  doc: BublaDocument,
-  pageRef: BublaPageRef | undefined,
+  doc: FumettoDocument,
+  pageRef: FumettoPageRef | undefined,
   activePageIndex0: number,
 ): { page: ComicPage; index0: number; index1: number } {
   const count = doc.pages.length;
@@ -242,7 +242,7 @@ export function resolvePagePanelsLtr(
 export function resolvePanelRef(
   page: ComicPage,
   format: PageFormatSpec,
-  panelRef: BublaPanelRef,
+  panelRef: FumettoPanelRef,
 ): {
   panel: ComicPanel;
   geometry: ResolvedPanelGeometry;
@@ -486,7 +486,7 @@ const ComicOperationSchema = z.discriminatedUnion("op", [
     description: z.string().optional(),
     subject: z.string().optional(),
     gradeLevel: z.string().optional(),
-    locale: BublaLocaleSchema.optional(),
+    locale: FumettoLocaleSchema.optional(),
     format: PageFormatIdSchema.optional(),
     themeId: ComicThemeIdSchema.optional(),
   }),
@@ -585,7 +585,7 @@ const ComicOperationSchema = z.discriminatedUnion("op", [
 
 const EmptyPayloadSchema = z.union([z.undefined(), z.object({}).passthrough()]);
 
-const COMMAND_PAYLOAD_SCHEMAS: Record<BublaKnownCommandType, z.ZodTypeAny> = {
+const COMMAND_PAYLOAD_SCHEMAS: Record<FumettoKnownCommandType, z.ZodTypeAny> = {
   "comic.get": z
     .object({
       pageRef: PageRefSchema.optional(),
@@ -601,14 +601,14 @@ const COMMAND_PAYLOAD_SCHEMAS: Record<BublaKnownCommandType, z.ZodTypeAny> = {
   }),
   "comic.getDocument": EmptyPayloadSchema,
   "comic.setDocument": z.object({
-    document: BublaDocumentSchema,
+    document: FumettoDocumentSchema,
   }),
   "comic.setMeta": z.object({
     title: z.string().optional(),
     description: z.string().optional(),
     subject: z.string().optional(),
     gradeLevel: z.string().optional(),
-    locale: BublaLocaleSchema.optional(),
+    locale: FumettoLocaleSchema.optional(),
   }),
   "comic.setStyle": z.object({
     patch: StyleOptionsPatchSchema,
@@ -625,7 +625,7 @@ const COMMAND_PAYLOAD_SCHEMAS: Record<BublaKnownCommandType, z.ZodTypeAny> = {
     description: z.string().optional(),
     subject: z.string().optional(),
     gradeLevel: z.string().optional(),
-    locale: BublaLocaleSchema.optional(),
+    locale: FumettoLocaleSchema.optional(),
     format: PageFormatIdSchema.optional(),
     themeId: ComicThemeIdSchema.optional(),
     layoutId: z.string().min(1).optional(),
@@ -897,7 +897,7 @@ const COMMAND_PAYLOAD_SCHEMAS: Record<BublaKnownCommandType, z.ZodTypeAny> = {
     .optional(),
   "history.status": EmptyPayloadSchema,
   "view.setLocale": z.object({
-    locale: BublaLocaleSchema,
+    locale: FumettoLocaleSchema,
   }),
   "view.goToPage": z.object({
     pageRef: PageRefSchema,
@@ -981,10 +981,10 @@ const COMMAND_PAYLOAD_SCHEMAS: Record<BublaKnownCommandType, z.ZodTypeAny> = {
     .optional(),
 };
 
-export function validateCommandPayload<TType extends BublaKnownCommandType>(
+export function validateCommandPayload<TType extends FumettoKnownCommandType>(
   type: TType,
   payload: unknown,
-): { ok: true; value: unknown } | { ok: false; issues: BublaCommandIssue[] } {
+): { ok: true; value: unknown } | { ok: false; issues: FumettoCommandIssue[] } {
   const schema = COMMAND_PAYLOAD_SCHEMAS[type];
   if (!schema) {
     return {
@@ -998,7 +998,7 @@ export function validateCommandPayload<TType extends BublaKnownCommandType>(
     return { ok: true, value: parsed.data };
   }
 
-  const issues: BublaCommandIssue[] = parsed.error.issues.map((issue) =>
+  const issues: FumettoCommandIssue[] = parsed.error.issues.map((issue) =>
     createIssue(
       "INVALID_PAYLOAD",
       issue.message,
@@ -1009,8 +1009,8 @@ export function validateCommandPayload<TType extends BublaKnownCommandType>(
   return { ok: false, issues };
 }
 
-export function isValidLocale(value: unknown): value is BublaLocale {
-  return BublaLocaleSchema.safeParse(value).success;
+export function isValidLocale(value: unknown): value is FumettoLocale {
+  return FumettoLocaleSchema.safeParse(value).success;
 }
 
 export function isValidPageFormat(value: unknown): value is PageFormatId {

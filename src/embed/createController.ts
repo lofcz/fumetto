@@ -15,19 +15,19 @@ import { createBlankDocument } from "@/model/presets";
 import { cloneDocument } from "@/model/serialization";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import { useUiStore, type UiStore } from "@/store/uiStore";
-import type { BublaDocument, BublaLocale, ComicPage } from "@/types/comic";
+import type { FumettoDocument, FumettoLocale, ComicPage } from "@/types/comic";
 import {
   createAgenticApi,
-  type BublaExportAdapter,
-  type BublaPlaybackAdapter,
+  type FumettoExportAdapter,
+  type FumettoPlaybackAdapter,
 } from "./agentic/createAgenticApi";
-import type { BublaPageRef } from "./agentic/types";
+import type { FumettoPageRef } from "./agentic/types";
 import { resolvePageRef } from "./agentic/validators";
 import { applyEmbedLocale, normalizeEmbedLocale } from "./localeBridge";
 import type {
-  BublaController,
-  BublaPageImageResult,
-  BublaRenderPageImageOptions,
+  FumettoController,
+  FumettoPageImageResult,
+  FumettoRenderPageImageOptions,
 } from "./types";
 
 export const DEFAULT_ON_CHANGE_DEBOUNCE_MS = 400;
@@ -35,11 +35,11 @@ export const DEFAULT_ON_CHANGE_DEBOUNCE_MS = 400;
 const HEADLESS_PNG_1X1_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6i8AAAAASUVORK5CYII=";
 
-export interface CreateBublaControllerOptions {
+export interface CreateFumettoControllerOptions {
   /** Initial canonical Western/European LTR comic document. */
-  initialDocument?: BublaDocument;
+  initialDocument?: FumettoDocument;
   /** Initial editor UI locale (`en`, `cs`, `sk`, `pl`). */
-  initialLocale?: BublaLocale;
+  initialLocale?: FumettoLocale;
   /** Initial read-only flag for direct teacher UI editing. */
   initialReadOnly?: boolean;
   /** Comic Zustand store (defaults to shared `useComicStore`). */
@@ -47,18 +47,18 @@ export interface CreateBublaControllerOptions {
   /** UI Zustand store (defaults to shared `useUiStore`). */
   uiStore?: StoreApi<UiStore>;
   /** Debounced document change callback (suppressed for host `setDocument`). */
-  onChange?: (document: BublaDocument) => void;
+  onChange?: (document: FumettoDocument) => void;
   /** Debounce interval in milliseconds (default: 400ms). */
   onChangeDebounceMs?: number;
   /** Optional accessor for the live comic sheet DOM element (for SnapDOM capture). */
   getStageElement?: () => Element | null;
   /** Optional custom playback adapter for agentic `playback.*` commands. */
-  playbackAdapter?: BublaPlaybackAdapter;
+  playbackAdapter?: FumettoPlaybackAdapter;
   /** Optional teardown hook invoked when `controller.destroy()` runs. */
   onDestroy?: () => void;
 }
 
-function normalizeHostDocument(doc: BublaDocument): BublaDocument {
+function normalizeHostDocument(doc: FumettoDocument): FumettoDocument {
   const cloned = cloneDocument(doc);
   return {
     ...cloned,
@@ -75,13 +75,13 @@ function isBrowserDomAvailable(): boolean {
 
 /**
  * Composes the typed 73-command Agentic Bridge (`createAgenticApi`) with imperative
- * `BublaController` host methods, live Zustand store bindings, and a debounced
+ * `FumettoController` host methods, live Zustand store bindings, and a debounced
  * `onChange` watcher (400ms default) with deterministic echo suppression on host
  * `setDocument(...)`.
  */
-export function createBublaController(
-  options: CreateBublaControllerOptions = {},
-): BublaController {
+export function createFumettoController(
+  options: CreateFumettoControllerOptions = {},
+): FumettoController {
   const comicStore: StoreApi<ComicStore> = options.comicStore ?? useComicStore;
   const uiStore: StoreApi<UiStore> = options.uiStore ?? useUiStore;
   const debounceMs =
@@ -99,7 +99,7 @@ export function createBublaController(
   let destroyed = false;
   let suppressEchoDepth = 0;
   let pendingChangeTimer: ReturnType<typeof setTimeout> | null = null;
-  let pendingChangeDoc: BublaDocument | null = null;
+  let pendingChangeDoc: FumettoDocument | null = null;
 
   function clearPendingOnChange(): void {
     if (pendingChangeTimer !== null) {
@@ -109,7 +109,7 @@ export function createBublaController(
     pendingChangeDoc = null;
   }
 
-  function flushOnChange(doc: BublaDocument): void {
+  function flushOnChange(doc: FumettoDocument): void {
     if (destroyed || !options.onChange) return;
     try {
       options.onChange(cloneDocument(doc));
@@ -118,7 +118,7 @@ export function createBublaController(
     }
   }
 
-  function scheduleOnChange(doc: BublaDocument): void {
+  function scheduleOnChange(doc: FumettoDocument): void {
     if (destroyed || !options.onChange) return;
     if (debounceMs === 0) {
       clearPendingOnChange();
@@ -139,7 +139,7 @@ export function createBublaController(
     }, debounceMs);
   }
 
-  function syncUiActivePageForDoc(doc: BublaDocument): void {
+  function syncUiActivePageForDoc(doc: FumettoDocument): void {
     const ui = uiStore.getState();
     const currentId = ui.activePageId;
     if (currentId) {
@@ -176,7 +176,7 @@ export function createBublaController(
     suppressEchoDepth -= 1;
   }
 
-  let lastObservedDoc: BublaDocument = comicStore.getState().document;
+  let lastObservedDoc: FumettoDocument = comicStore.getState().document;
 
   function getActivePageIndex0(): number {
     const doc = comicStore.getState().document;
@@ -191,8 +191,8 @@ export function createBublaController(
     );
   }
 
-  function resolveTargetPage(pageRef?: BublaPageRef): {
-    doc: BublaDocument;
+  function resolveTargetPage(pageRef?: FumettoPageRef): {
+    doc: FumettoDocument;
     page: ComicPage;
   } {
     const doc = comicStore.getState().document;
@@ -200,7 +200,7 @@ export function createBublaController(
     return { doc, page: resolved.page };
   }
 
-  const exportAdapter: BublaExportAdapter = {
+  const exportAdapter: FumettoExportAdapter = {
     screenshot: async (page, opts) => {
       const doc = comicStore.getState().document;
       if (!isBrowserDomAvailable()) {
@@ -312,11 +312,11 @@ export function createBublaController(
     scheduleOnChange(state.document);
   });
 
-  function getDocument(): BublaDocument {
+  function getDocument(): FumettoDocument {
     return cloneDocument(comicStore.getState().document);
   }
 
-  function setDocument(nextDoc: BublaDocument): void {
+  function setDocument(nextDoc: FumettoDocument): void {
     if (destroyed) return;
     clearPendingOnChange();
     suppressEchoDepth += 1;
@@ -330,7 +330,7 @@ export function createBublaController(
     }
   }
 
-  function setLocale(locale: BublaLocale): void {
+  function setLocale(locale: FumettoLocale): void {
     if (destroyed) return;
     applyEmbedLocale(locale, { uiStore });
   }
@@ -345,9 +345,9 @@ export function createBublaController(
   }
 
   async function renderPageImage(
-    pageRef?: BublaPageRef,
-    renderOptions?: BublaRenderPageImageOptions,
-  ): Promise<BublaPageImageResult> {
+    pageRef?: FumettoPageRef,
+    renderOptions?: FumettoRenderPageImageOptions,
+  ): Promise<FumettoPageImageResult> {
     const { doc, page } = resolveTargetPage(pageRef);
     const rendered = await exportPagePng(page, doc, {
       ...renderOptions,
@@ -370,14 +370,14 @@ export function createBublaController(
   }
 
   async function exportWireframe(
-    pageRef?: BublaPageRef,
+    pageRef?: FumettoPageRef,
     wireframeOptions?: ExportWireframeOptions,
   ): Promise<ExportWireframeResult> {
     const { doc, page } = resolveTargetPage(pageRef);
     return exportWireframeBlob(page, doc.format, wireframeOptions);
   }
 
-  async function openPlayback(pageRef?: BublaPageRef): Promise<void> {
+  async function openPlayback(pageRef?: FumettoPageRef): Promise<void> {
     if (destroyed) return;
     const res = await agentApi.playback.open(
       pageRef !== undefined ? { pageRef } : undefined,

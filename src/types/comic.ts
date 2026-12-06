@@ -1,4 +1,4 @@
-export type BublaLocale = "en" | "cs" | "sk" | "pl";
+export type FumettoLocale = "en" | "cs" | "sk" | "pl";
 
 export type PageFormatId =
   | "a4-portrait"
@@ -198,8 +198,11 @@ export type ComicThemeId =
   | "coloring-book"
   | "chalkboard";
 
+export type ColoringStyle = "coloring" | "comic-halftone";
+
 export interface ComicStyleOptions {
   coloringMode: boolean;
+  coloringStyle?: ColoringStyle;
   wordlessMode: boolean;
   worksheetBlankBubbles: boolean;
   borderStyle: PanelBorderStyle;
@@ -210,14 +213,14 @@ export interface ComicStyleOptions {
   defaultFontSize: number;
 }
 
-export interface BublaDocument {
+export interface FumettoDocument {
   version: 1;
   id: string;
   title: string;
   description?: string;
   subject?: string;
   gradeLevel?: string;
-  locale: BublaLocale;
+  locale: FumettoLocale;
   format: PageFormatId;
   themeId: ComicThemeId;
   readingDirection: "ltr";

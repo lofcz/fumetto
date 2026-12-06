@@ -19,7 +19,7 @@ import {
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
 import { getPanelStartTimes } from "@/playback/timeline";
-import type { BublaLocale } from "@/types/comic";
+import type { FumettoLocale } from "@/types/comic";
 import type { PlaybackOptions, PlaybackTimeline } from "@/types/playback";
 import styles from "./PlaybackModal.module.scss";
 
@@ -38,8 +38,8 @@ export interface TransportBarProps {
   analyzedRatio?: number;
   /** Surface tone of the floating frosted transport bar. Default: "dark". */
   surfaceTheme?: PlaybackSurfaceTheme;
-  /** Active locale fallback when rendered outside BublaI18nProvider. */
-  locale?: BublaLocale;
+  /** Active locale fallback when rendered outside FumettoI18nProvider. */
+  locale?: FumettoLocale;
   /** Export WebM busy state & normalized progress [0..1]. */
   isExportingWebm?: boolean;
   webmExportProgress?: number;
@@ -79,7 +79,7 @@ interface TransportMicroCopy {
   webmUnsupported: string;
 }
 
-const TRANSPORT_MICRO_COPY: Readonly<Record<BublaLocale, TransportMicroCopy>> = {
+const TRANSPORT_MICRO_COPY: Readonly<Record<FumettoLocale, TransportMicroCopy>> = {
   en: {
     replay: "Replay",
     fullscreen: "Fullscreen",
@@ -147,12 +147,12 @@ export function formatPlaybackTime(ms: number): string {
   return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
 }
 
-function useSafeLL(locale: BublaLocale) {
+function useSafeLL(locale: FumettoLocale) {
   const ctx = useI18nContext();
   if (ctx?.LL?.playback) {
     return {
       LL: ctx.LL,
-      resolvedLocale: (ctx.locale as BublaLocale) ?? locale,
+      resolvedLocale: (ctx.locale as FumettoLocale) ?? locale,
     };
   }
   return {
@@ -423,7 +423,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className={styles.iconBtn}
             onClick={onStepPrevPanel}
             disabled={controlsDisabled}
-            title={`${micro.prevPanel} (Shift+←)`}
+            data-tooltip={`${micro.prevPanel} (Shift+←)`}
+            data-tooltip-placement="top"
             aria-label={`${micro.prevPanel} (Shift+←)`}
           >
             <SkipBack size={15} />
@@ -434,7 +435,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className={styles.iconBtn}
             onClick={onStepPrevBeat}
             disabled={controlsDisabled}
-            title={`${LL.playback.stepPrev()} (←)`}
+            data-tooltip={`${LL.playback.stepPrev()} (←)`}
+            data-tooltip-placement="top"
             aria-label={`${LL.playback.stepPrev()} (←)`}
           >
             <ChevronLeft size={16} />
@@ -445,13 +447,14 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className={styles.playButton}
             onClick={isComplete && !isPlaying ? onReplay : onTogglePlay}
             disabled={controlsDisabled}
-            title={
+            data-tooltip={
               isPlaying
                 ? `${LL.playback.pause()} (Space)`
                 : isComplete
                   ? `${micro.replay} (Space / R)`
                   : `${LL.playback.play()} (Space)`
             }
+            data-tooltip-placement="top"
             aria-label={
               isPlaying
                 ? LL.playback.pause()
@@ -474,7 +477,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className={styles.iconBtn}
             onClick={onStepNextBeat}
             disabled={controlsDisabled}
-            title={`${LL.playback.stepNext()} (→)`}
+            data-tooltip={`${LL.playback.stepNext()} (→)`}
+            data-tooltip-placement="top"
             aria-label={`${LL.playback.stepNext()} (→)`}
           >
             <ChevronRight size={16} />
@@ -485,7 +489,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className={styles.iconBtn}
             onClick={onStepNextPanel}
             disabled={controlsDisabled}
-            title={`${micro.nextPanel} (Shift+→)`}
+            data-tooltip={`${micro.nextPanel} (Shift+→)`}
+            data-tooltip-placement="top"
             aria-label={`${micro.nextPanel} (Shift+→)`}
           >
             <SkipForward size={15} />
@@ -496,7 +501,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className={styles.iconBtn}
             onClick={onReplay}
             disabled={controlsDisabled}
-            title={`${micro.replay} (R)`}
+            data-tooltip={`${micro.replay} (R)`}
+            data-tooltip-placement="top"
             aria-label={`${micro.replay} (R)`}
           >
             <RotateCcw size={14} />
@@ -520,7 +526,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
                   aria-pressed={active}
                   data-active={active ? "true" : "false"}
                   onClick={() => onChangeSpeed(spd)}
-                  title={`${LL.playback.speed()}: ${spd}×`}
+                  data-tooltip={`${LL.playback.speed()}: ${spd}×`}
+                  data-tooltip-placement="top"
                 >
                   {spd}×
                 </button>
@@ -537,7 +544,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             aria-pressed={options.teacherDiscussionMode}
             data-active={options.teacherDiscussionMode ? "true" : "false"}
             onClick={onToggleTeacherMode}
-            title={`${LL.playback.teacherMode()} (D)`}
+            data-tooltip={`${LL.playback.teacherMode()} (D)`}
+            data-tooltip-placement="top"
           >
             <MessageSquare size={14} />
             <span className={styles.chipLabel}>{micro.teacherShort}</span>
@@ -549,7 +557,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             aria-pressed={options.spotlightZoom}
             data-active={options.spotlightZoom ? "true" : "false"}
             onClick={onToggleSpotlightZoom}
-            title={`${LL.playback.spotlightZoom()} (Z)`}
+            data-tooltip={`${LL.playback.spotlightZoom()} (Z)`}
+            data-tooltip-placement="top"
           >
             <Focus size={14} />
             <span className={styles.chipLabel}>{micro.spotlightShort}</span>
@@ -562,7 +571,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
               aria-pressed={options.showPenCursor}
               data-active={options.showPenCursor ? "true" : "false"}
               onClick={onTogglePenCursor}
-              title={LL.playback.penCursor()}
+              data-tooltip={LL.playback.penCursor()}
+              data-tooltip-placement="top"
               aria-label={LL.playback.penCursor()}
             >
               <PenTool size={14} />
@@ -576,11 +586,12 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className={styles.exportBtn}
             onClick={onExportWebm}
             disabled={controlsDisabled || exportBusy || !webmSupported}
-            title={
+            data-tooltip={
               webmSupported
                 ? LL.playback.exportWebm()
                 : micro.webmUnsupported
             }
+            data-tooltip-placement="top"
             aria-label={LL.playback.exportWebm()}
           >
             {isExportingWebm ? (
@@ -603,7 +614,8 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             className={styles.exportBtn}
             onClick={onExportSlidesPdf}
             disabled={controlsDisabled || exportBusy}
-            title={LL.playback.exportSlidesPdf()}
+            data-tooltip={LL.playback.exportSlidesPdf()}
+            data-tooltip-placement="top"
             aria-label={LL.playback.exportSlidesPdf()}
           >
             {isExportingSlidesPdf ? (
@@ -625,11 +637,12 @@ export const TransportBar: React.FC<TransportBarProps> = ({
             type="button"
             className={styles.iconBtn}
             onClick={onToggleFullscreen}
-            title={
+            data-tooltip={
               isFullscreen
                 ? `${micro.exitFullscreen} (F)`
                 : `${micro.fullscreen} (F)`
             }
+            data-tooltip-placement="top"
             aria-label={isFullscreen ? micro.exitFullscreen : micro.fullscreen}
             aria-pressed={isFullscreen}
           >

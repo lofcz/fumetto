@@ -1,6 +1,6 @@
 /**
  * Merges any split CSS chunks emitted under `dist/embed/` into the single
- * published stylesheet `dist/embed/bubla-embed.css`.
+ * published stylesheet `dist/embed/fumetto-embed.css`.
  *
  * Asynchronous CSS chunks inside subdirectories (e.g. `dist/embed/chunks/*.css`)
  * are replaced with a stub comment so lazy chunk loaders still receive a valid
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const defaultEmbedDir = join(root, "dist/embed");
-const ENTRY_NAME = "bubla-embed.css";
+const ENTRY_NAME = "fumetto-embed.css";
 
 function listExtraCssFiles(dir, entryPath) {
   if (!existsSync(dir)) return [];

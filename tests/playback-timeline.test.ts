@@ -17,7 +17,7 @@ import {
   rearmDiscussionPausesForSeek,
 } from "@/playback/timeline";
 import type {
-  BublaDocument,
+  FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicPanel,
@@ -95,7 +95,7 @@ function makePanelPlan(
   };
 }
 
-function makeEducationalFixture(styleOverrides?: Partial<BublaDocument["styleOptions"]>) {
+function makeEducationalFixture(styleOverrides?: Partial<FumettoDocument["styleOptions"]>) {
   // 2x2 Western/European LTR classroom 16:9 layout (1280x720)
   const boundsTL: Rect2D = { x: 40, y: 40, width: 580, height: 300 };
   const boundsTR: Rect2D = { x: 660, y: 40, width: 580, height: 300 };
@@ -204,7 +204,7 @@ function makeEducationalFixture(styleOverrides?: Partial<BublaDocument["styleOpt
     inkStrokes: [],
   };
 
-  const doc: BublaDocument = {
+  const doc: FumettoDocument = {
     version: 1,
     id: "doc-water-cycle",
     title: "Koloběh vody",

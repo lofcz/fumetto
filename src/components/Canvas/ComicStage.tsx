@@ -28,7 +28,7 @@ import {
   type UiStore,
 } from "@/store/uiStore";
 import type {
-  BublaDocument,
+  FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicSticker,
@@ -46,7 +46,7 @@ import { StickerLayer, type StickerMutationMeta } from "./StickerLayer";
 import styles from "./ComicStage.module.scss";
 
 export interface ComicStageLayerContext {
-  document: BublaDocument;
+  document: FumettoDocument;
   page: ComicPage;
   pageWidth: number;
   pageHeight: number;
@@ -58,7 +58,7 @@ export interface ComicStageLayerContext {
 
 export interface ComicStageProps {
   /** Optional explicit document; defaults to live `document` from `comicStore`. */
-  document?: BublaDocument;
+  document?: FumettoDocument;
   /** Optional explicit page; defaults to activePageId/activePageIndex from `uiStore`. */
   page?: ComicPage;
   /** Optional isolated comic store instance (defaults to shared `useComicStore`). */
@@ -277,7 +277,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const internalSheetRef = useRef<HTMLDivElement | null>(null);
   const gutterSvgRef = useRef<SVGSVGElement | null>(null);
-  const [stageId] = useState(() => `bubla-stage-${++stageInstanceSeq}`);
+  const [stageId] = useState(() => `fumetto-stage-${++stageInstanceSeq}`);
 
   const [spacePanActive, setSpacePanActive] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
@@ -577,7 +577,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
         }
         const targetEl = resolveDeepElement(e);
         const insideInlineBubbleEditor = Boolean(
-          targetEl?.closest("[data-bubla-inline-editor]"),
+          targetEl?.closest("[data-fumetto-inline-editor]"),
         );
         if (isEditableEventTarget(e, null) && !insideInlineBubbleEditor) {
           return;
@@ -1285,7 +1285,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       }
       role="region"
       aria-label={LL.a11y.canvasRegion()}
-      data-bubla-stage="true"
+      data-fumetto-stage="true"
       data-tool={activeTool}
       data-show-grid={showGrid ? "true" : undefined}
       data-space-pan={spacePanActive ? "true" : undefined}
@@ -1309,7 +1309,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
         <div
           ref={handleSheetRef}
           className={styles.comicSheet}
-          data-bubla-sheet="true"
+          data-fumetto-sheet="true"
           data-page-id={activePage.id}
           style={{
             width: pageWidth,
@@ -1357,7 +1357,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
               viewBox={`0 0 ${pageWidth} ${pageHeight}`}
               width={pageWidth}
               height={pageHeight}
-              data-bubla-ui-chrome="true"
+              data-fumetto-ui-chrome="true"
               aria-hidden="true"
             >
               {gutterHandles.map((handle) => {
@@ -1448,7 +1448,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
 
       {/* Contextual Ink HUD hint bar for Knife and Ink tools */}
       {!readOnly && activeTool === "knife" ? (
-        <div className={styles.stageHudPill} data-bubla-ui-chrome="true">
+        <div className={styles.stageHudPill} data-fumetto-ui-chrome="true">
           <span>{LL.stage.knifeHint()}</span>
           <span className={styles.stageHudDivider} aria-hidden="true" />
           <kbd className={styles.stageHudKbd}>Shift</kbd>
@@ -1458,7 +1458,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       ) : null}
 
       {!readOnly && activeTool === "ink" ? (
-        <div className={styles.stageHudPill} data-bubla-ui-chrome="true">
+        <div className={styles.stageHudPill} data-fumetto-ui-chrome="true">
           <span>{LL.stage.inkHint()}</span>
         </div>
       ) : null}

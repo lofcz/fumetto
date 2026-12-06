@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "summary": "Bubla Agentic Bridge v1 — typed, serialized, atomic command API for composing, editing, validating, playing back, and exporting Western/European educational comics for teachers.",
+  "summary": "Fumetto Agentic Bridge v1 — typed, serialized, atomic command API for composing, editing, validating, playing back, and exporting Western/European educational comics for teachers.",
   "designSystem": {
-    "summary": "Ink Design System (Fika parity) scoped under .bubla-embed-root. Western/Franco-Belgian educational comic aesthetic with strictly left-to-right (LTR) reading order and zero-garbled-diacritics SVG lettering.",
+    "summary": "Ink Design System (Fika parity) scoped under .fumetto-embed-root. Western/Franco-Belgian educational comic aesthetic with strictly left-to-right (LTR) reading order and zero-garbled-diacritics SVG lettering.",
     "coordinateSystem": "Page-space CSS pixels at 96 DPI with origin (0, 0) at top-left, +X right, +Y down. Page and panel numeric references are 1-based (1..N); 0 is invalid. Reading order is always strictly left-to-right, top-to-bottom (LTR).",
     "fonts": {
       "allowed": [
@@ -99,17 +99,17 @@
         "limit": "Optional max items returned per slice (clamped 1..100, default 40).",
         "textLimit": "Optional max characters per text snippet (clamped 1..500, default 200)."
       },
-      "returns": "BublaComicSummary with metadata, character list, page index, activePage panels/bubbles/stickers, and QA issues.",
+      "returns": "FumettoComicSummary with metadata, character list, page index, activePage panels/bubbles/stickers, and QA issues.",
       "example": { "pageRef": 1, "textLimit": 200 },
       "notes": [
         "Never returns base64 data: payloads; data-URI panel images report hasImage: true, imageKind: 'data' with imageUrl omitted."
       ]
     },
     "comic.apply": {
-      "summary": "Execute an ordered list of declarative BublaComicOperation mutations inside one atomic transaction.",
+      "summary": "Execute an ordered list of declarative FumettoComicOperation mutations inside one atomic transaction.",
       "whenToUse": "Prefer over many individual execute() round-trips when editing metadata, characters, layout, images, bubbles, and stickers together.",
       "params": {
-        "operations": "Array of BublaComicOperation objects (meta, style, character, page, layout, panelImage, panelPatch, bubble, bubblePatch, bubbleDelete, sticker, clearPage).",
+        "operations": "Array of FumettoComicOperation objects (meta, style, character, page, layout, panelImage, panelPatch, bubble, bubblePatch, bubbleDelete, sticker, clearPage).",
         "runQa": "Optional boolean; when true, runs validateDocument after applying operations and attaches qa report."
       },
       "returns": "{ applied, changedPageIds, createdIds, qa? }",
@@ -125,16 +125,16 @@
       ]
     },
     "comic.getDocument": {
-      "summary": "Return the full raw BublaDocument object.",
+      "summary": "Return the full raw FumettoDocument object.",
       "whenToUse": "Use only for host persistence or full serialization; prefer `comic.get` for agent reasoning.",
       "params": {},
-      "returns": "Full BublaDocument (version 1)."
+      "returns": "Full FumettoDocument (version 1)."
     },
     "comic.setDocument": {
-      "summary": "Replace the entire active BublaDocument with a validated document payload.",
-      "whenToUse": "Use when loading a saved comic or resetting the workspace to a freshly built BublaDocument.",
+      "summary": "Replace the entire active FumettoDocument with a validated document payload.",
+      "whenToUse": "Use when loading a saved comic or resetting the workspace to a freshly built FumettoDocument.",
       "params": {
-        "document": "Complete BublaDocument object (version: 1, readingDirection: 'ltr')."
+        "document": "Complete FumettoDocument object (version: 1, readingDirection: 'ltr')."
       },
       "returns": "{ id, pageCount }",
       "notes": [
@@ -149,7 +149,7 @@
         "description": "Optional short teacher summary.",
         "subject": "Optional school subject (e.g. Přírodopis, Dějepis).",
         "gradeLevel": "Optional grade range (e.g. '5.-6. ročník').",
-        "locale": "Optional BublaLocale ('cs' | 'sk' | 'en' | 'pl')."
+        "locale": "Optional FumettoLocale ('cs' | 'sk' | 'en' | 'pl')."
       },
       "returns": "{ title, locale, subject?, gradeLevel? }"
     },
@@ -182,12 +182,12 @@
       "summary": "Compose a complete, QA-validated educational comic from a high-level teacher recipe in one atomic call.",
       "whenToUse": "Primary creation command for agents: sets layout, panels, captions, non-overlapping safe-zone speech bubbles with inward tails, and runs deterministic QA.",
       "params": {
-        "recipeId": "ComicRecipeId ('explainer-4' | 'story-6' | 'history-a4-8' | 'wordless-sequence-4' | 'coloring-story-4' | 'worksheet-fill-6') or BublaLayoutRecipe ID.",
+        "recipeId": "ComicRecipeId ('explainer-4' | 'story-6' | 'history-a4-8' | 'wordless-sequence-4' | 'coloring-story-4' | 'worksheet-fill-6') or FumettoLayoutRecipe ID.",
         "title": "Comic title.",
         "description": "Optional summary.",
         "subject": "Optional school subject.",
         "gradeLevel": "Optional grade level.",
-        "locale": "Optional BublaLocale ('cs' | 'sk' | 'en' | 'pl').",
+        "locale": "Optional FumettoLocale ('cs' | 'sk' | 'en' | 'pl').",
         "format": "Optional PageFormatId override.",
         "themeId": "Optional ComicThemeId override.",
         "styleOptions": "Optional Partial<ComicStyleOptions> override.",
@@ -283,7 +283,7 @@
       "whenToUse": "Use to switch a page's panel grid (e.g. from 4 panels to 6 panels) cleanly.",
       "params": {
         "pageRef": "Optional 1-based page number or page ID (defaults to active page).",
-        "recipeId": "BublaLayoutRecipe ID from `recipes.catalog`.",
+        "recipeId": "FumettoLayoutRecipe ID from `recipes.catalog`.",
         "preservePanels": "Optional boolean (default true) mapping existing LTR panels into the new layout slots."
       },
       "returns": "{ pageId, recipeId, panelIds }"
@@ -636,9 +636,9 @@
     },
     "view.setLocale": {
       "summary": "Switch the embedded editor UI locale ('cs' | 'sk' | 'en' | 'pl') asynchronously.",
-      "whenToUse": "Use to align Bubla's UI chrome with the host application's language.",
+      "whenToUse": "Use to align Fumetto's UI chrome with the host application's language.",
       "params": {
-        "locale": "BublaLocale ('cs' | 'sk' | 'en' | 'pl')."
+        "locale": "FumettoLocale ('cs' | 'sk' | 'en' | 'pl')."
       },
       "returns": "{ locale }"
     },
@@ -747,8 +747,8 @@
       "returns": "{ active, playing, currentMs, totalDurationMs, options }"
     },
     "export.json": {
-      "summary": "Export the canonical BublaDocument serialized as JSON string.",
-      "whenToUse": "Use for portable saving, version control, or re-importing into Bubla.",
+      "summary": "Export the canonical FumettoDocument serialized as JSON string.",
+      "whenToUse": "Use for portable saving, version control, or re-importing into Fumetto.",
       "params": {
         "pretty": "Optional boolean for indented JSON output (default false)."
       },
@@ -791,14 +791,14 @@
       "title": "4 First-Class Teacher Comic Workflows",
       "summary": "How to author Western/European LTR educational comics for grades 1-9 across illustrated, wordless, coloring-page, and worksheet workflows.",
       "tags": ["pedagogy", "workflows", "ltr", "teachers"],
-      "body": "Bubla is built for Czech, Slovak, Polish, and English teachers creating classroom materials. Always follow Western/Franco-Belgian comic conventions with strictly left-to-right (LTR), top-to-bottom reading order — never manga conventions or RTL layouts.\n\n1. Illustrated Educational Comic (`explainer-4`, `story-6`, `history-a4-8`): Combine clean text-free panel illustrations with crisp SVG speech bubbles and concise top captions.\n2. Wordless / Silent Comic (`wordless-sequence-4` or `styleOptions.wordlessMode: true`): Hide bubbles so students practice oral storytelling, foreign-language speaking, or sequencing (e.g. first-aid steps).\n3. Coloring-Page Comic (`coloring-story-4` or `styleOptions.coloringMode: true`): Convert color panels client-side into crisp printable B&W line art (`komiks k vybarvení`) for ages 5-8.\n4. Fill-in-the-Blanks Worksheet (`worksheet-fill-6` or `styleOptions.worksheetBlankBubbles: true`): Provide generous `blank-fill` bubbles or `worksheet-4-draw` frames so students write dialogue or draw endings by hand."
+      "body": "Fumetto is built for Czech, Slovak, Polish, and English teachers creating classroom materials. Always follow Western/Franco-Belgian comic conventions with strictly left-to-right (LTR), top-to-bottom reading order — never manga conventions or RTL layouts.\n\n1. Illustrated Educational Comic (`explainer-4`, `story-6`, `history-a4-8`): Combine clean text-free panel illustrations with crisp SVG speech bubbles and concise top captions.\n2. Wordless / Silent Comic (`wordless-sequence-4` or `styleOptions.wordlessMode: true`): Hide bubbles so students practice oral storytelling, foreign-language speaking, or sequencing (e.g. first-aid steps).\n3. Coloring-Page Comic (`coloring-story-4` or `styleOptions.coloringMode: true`): Convert color panels client-side into crisp printable B&W line art (`komiks k vybarvení`) for ages 5-8.\n4. Fill-in-the-Blanks Worksheet (`worksheet-fill-6` or `styleOptions.worksheetBlankBubbles: true`): Provide generous `blank-fill` bubbles or `worksheet-4-draw` frames so students write dialogue or draw endings by hand."
     },
     {
       "id": "diacritics-and-typography",
       "title": "Zero-Garbled-Diacritics Typography & Image Prompts",
       "summary": "Keep Czech, Slovak, Polish, and English text crisp by separating text-free artwork from verified OFL SVG lettering.",
       "tags": ["diacritics", "fonts", "czech", "slovak", "polish", "images"],
-      "body": "AI image generators routinely corrupt Central European diacritics (č, ř, š, ě, ů, ĺ, ľ, ô, ł, ą, ę, ź, ż). Always generate panel illustrations with `containsText: false` (explicitly requesting text-free scenes with no speech bubbles or signs) and place ALL dialogue, captions, and sound effects as Bubla SVG bubbles.\n\nAllowed verified OFL fonts:\n- Dialogue default: `Comic Relief`, `Balsamiq Sans`\n- Hand-lettered expressive: `Shantell Sans`, `Patrick Hand`\n- SFX / Shouts / Titles: `Bangers`\n- Clean captions / dyslexia-friendly: `Nunito`\n\nNEVER use `Comic Neue` or `Fredoka` — both drop Czech, Slovak, and Polish glyphs and fail `comic.validate` with `disallowedFont`. Keep font sizes at >= 13px (hard floor 12px) and WCAG AA contrast >= 4.5:1 (3.0:1 for large text)."
+      "body": "AI image generators routinely corrupt Central European diacritics (č, ř, š, ě, ů, ĺ, ľ, ô, ł, ą, ę, ź, ż). Always generate panel illustrations with `containsText: false` (explicitly requesting text-free scenes with no speech bubbles or signs) and place ALL dialogue, captions, and sound effects as Fumetto SVG bubbles.\n\nAllowed verified OFL fonts:\n- Dialogue default: `Comic Relief`, `Balsamiq Sans`\n- Hand-lettered expressive: `Shantell Sans`, `Patrick Hand`\n- SFX / Shouts / Titles: `Bangers`\n- Clean captions / dyslexia-friendly: `Nunito`\n\nNEVER use `Comic Neue` or `Fredoka` — both drop Czech, Slovak, and Polish glyphs and fail `comic.validate` with `disallowedFont`. Keep font sizes at >= 13px (hard floor 12px) and WCAG AA contrast >= 4.5:1 (3.0:1 for large text)."
     },
     {
       "id": "panel-layout-and-pacing",

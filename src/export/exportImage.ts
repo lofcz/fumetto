@@ -12,7 +12,7 @@ import {
   renderColoringCanvas,
 } from "@/playback/coloringFilter";
 import type {
-  BublaDocument,
+  FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicPanel,
@@ -96,7 +96,7 @@ export interface EffectiveExportStyle {
   worksheetBlankBubbles: boolean;
   includeBleed: boolean;
   bleedPx: number;
-  borderStyle: BublaDocument["styleOptions"]["borderStyle"];
+  borderStyle: FumettoDocument["styleOptions"]["borderStyle"];
   borderWidth: number;
   borderColor: string;
   roughSeed: number;
@@ -104,9 +104,10 @@ export interface EffectiveExportStyle {
   panelBackground: string;
   captionFill: string;
   captionTextColor: string;
-  themeId: BublaDocument["themeId"];
+  themeId: FumettoDocument["themeId"];
   defaultFontFamily: string;
   defaultFontSize: number;
+  coloringStyle: "coloring" | "comic-halftone";
   coloringSensitivity: number;
   showPanelOrder: boolean;
   showPlaceholders: boolean;
@@ -262,7 +263,7 @@ function resolveExportScale(opts?: RenderPageToCanvasOptions): number {
 
 export function resolveEffectiveExportStyle(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: ExportStyleOverrides,
 ): EffectiveExportStyle {
   const theme = getComicTheme(doc.themeId);
@@ -308,6 +309,10 @@ export function resolveEffectiveExportStyle(
     themeId: coloringMode ? "coloring-book" : doc.themeId,
     defaultFontFamily: doc.styleOptions.defaultFontFamily || theme.defaultFontFamily,
     defaultFontSize: doc.styleOptions.defaultFontSize || theme.defaultFontSize,
+    coloringStyle:
+      doc.styleOptions.coloringStyle === "comic-halftone"
+        ? "comic-halftone"
+        : "coloring",
     coloringSensitivity: clamp(opts?.coloringSensitivity ?? 0.52, 0, 1),
     showPanelOrder: Boolean(opts?.showPanelOrder),
     showPlaceholders: opts?.showPlaceholders !== false,
@@ -315,7 +320,7 @@ export function resolveEffectiveExportStyle(
 }
 
 function hasLiveStageOverrideMismatch(
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: RenderPageToCanvasOptions,
 ): boolean {
   if (!opts) return false;
@@ -1746,7 +1751,7 @@ export async function captureStageElement(
  */
 export async function renderPageToCanvas(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: RenderPageToCanvasOptions,
 ): Promise<HTMLCanvasElement> {
   if (typeof document === "undefined") {
@@ -1859,6 +1864,7 @@ export async function renderPageToCanvas(
               2400,
             );
             drawableSource = renderColoringCanvas(imgSource, {
+              style: style.coloringStyle,
               sensitivity: style.coloringSensitivity,
               maxDimension: maxDim,
               cacheKey: panel.imageUrl,
@@ -2009,7 +2015,7 @@ function canvasToBlob(
  */
 export async function exportPagePng(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: ExportPagePngOptions,
 ): Promise<ExportPagePngResult> {
   const mimeType = opts?.mimeType ?? "image/png";
@@ -2360,7 +2366,7 @@ function buildSvgBubbleMarkup(
  */
 export async function exportPageSvg(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: ExportPageSvgOptions,
 ): Promise<ExportPageSvgResult> {
   const format = getPageFormat(doc.format);
@@ -2391,6 +2397,7 @@ export async function exportPageSvg(
         try {
           if (loaded.source) {
             const coloringCanvas = renderColoringCanvas(loaded.source, {
+              style: style.coloringStyle,
               sensitivity: style.coloringSensitivity,
               maxDimension: 1600,
               cacheKey: panel.imageUrl,
@@ -2405,6 +2412,7 @@ export async function exportPageSvg(
         }
         try {
           const coloringUrl = await imageUrlToColoringDataUrl(panel.imageUrl, 1600, {
+            style: style.coloringStyle,
             sensitivity: style.coloringSensitivity,
           });
           panelImageHrefMap.set(geom.panelId, coloringUrl);
@@ -2423,16 +2431,16 @@ export async function exportPageSvg(
   );
 
   const defs: string[] = [
-    `<filter id="bubla-sepia"><feColorMatrix type="matrix" values="0.393 0.769 0.189 0 0 0.349 0.686 0.168 0 0 0.272 0.534 0.131 0 0 0 0 0 1 0" /></filter>`,
-    `<filter id="bubla-grayscale"><feColorMatrix type="saturate" values="0" /></filter>`,
-    `<filter id="bubla-coloring-fallback"><feColorMatrix type="saturate" values="0" /><feComponentTransfer><feFuncR type="linear" slope="2.2" intercept="-0.5" /><feFuncG type="linear" slope="2.2" intercept="-0.5" /><feFuncB type="linear" slope="2.2" intercept="-0.5" /></feComponentTransfer></filter>`,
+    `<filter id="fumetto-sepia"><feColorMatrix type="matrix" values="0.393 0.769 0.189 0 0 0.349 0.686 0.168 0 0 0.272 0.534 0.131 0 0 0 0 0 1 0" /></filter>`,
+    `<filter id="fumetto-grayscale"><feColorMatrix type="saturate" values="0" /></filter>`,
+    `<filter id="fumetto-coloring-fallback"><feColorMatrix type="saturate" values="0" /><feComponentTransfer><feFuncR type="linear" slope="2.2" intercept="-0.5" /><feFuncG type="linear" slope="2.2" intercept="-0.5" /><feFuncB type="linear" slope="2.2" intercept="-0.5" /></feComponentTransfer></filter>`,
   ];
 
   const panelElements: string[] = [];
 
   for (const geom of resolvedPanels) {
     const panel = page.panels[geom.panelId];
-    const clipId = `bubla-panel-clip-${geom.readingOrder}-${escapeXml(geom.panelId.replace(/[^a-zA-Z0-9_-]/g, "_"))}`;
+    const clipId = `fumetto-panel-clip-${geom.readingOrder}-${escapeXml(geom.panelId.replace(/[^a-zA-Z0-9_-]/g, "_"))}`;
     const polyPath = polygonToSvgPath(geom.polygon);
     defs.push(`<clipPath id="${clipId}"><path d="${polyPath}" /></clipPath>`);
 
@@ -2466,11 +2474,11 @@ export async function exportPageSvg(
       const needsColoring = style.coloringMode || panel.filter === "coloring";
       let filterAttr = "";
       if (needsColoring && href === panel.imageUrl) {
-        filterAttr = ` filter="url(#bubla-coloring-fallback)"`;
+        filterAttr = ` filter="url(#fumetto-coloring-fallback)"`;
       } else if (!needsColoring && panel.filter === "sepia") {
-        filterAttr = ` filter="url(#bubla-sepia)"`;
+        filterAttr = ` filter="url(#fumetto-sepia)"`;
       } else if (!needsColoring && panel.filter === "grayscale") {
-        filterAttr = ` filter="url(#bubla-grayscale)"`;
+        filterAttr = ` filter="url(#fumetto-grayscale)"`;
       }
 
       innerParts.push(
@@ -2626,7 +2634,7 @@ export function buildExportFilename(
   extension: string,
   suffix?: string,
 ): string {
-  const raw = (title || "bubla-comic").trim();
+  const raw = (title || "fumetto-comic").trim();
   const mapped = raw.replace(/[łŁđĐøØßæÆœŒ]/g, (ch) => FILENAME_CHAR_MAP[ch] ?? ch);
   const normalized = mapped
     .normalize("NFD")
@@ -2634,7 +2642,7 @@ export function buildExportFilename(
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  const base = normalized.length > 0 ? normalized.slice(0, 64) : "bubla-comic";
+  const base = normalized.length > 0 ? normalized.slice(0, 64) : "fumetto-comic";
   const cleanExt = extension.replace(/^\./, "");
   return suffix ? `${base}-${suffix}.${cleanExt}` : `${base}.${cleanExt}`;
 }

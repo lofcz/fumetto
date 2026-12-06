@@ -1,24 +1,24 @@
 import rawDocs from "./docs.json";
 
-export interface BublaDesignSystemFonts {
+export interface FumettoDesignSystemFonts {
   allowed: string[];
   forbidden: string[];
 }
 
-export interface BublaDesignSystem {
+export interface FumettoDesignSystem {
   summary: string;
   coordinateSystem: string;
-  fonts: BublaDesignSystemFonts;
+  fonts: FumettoDesignSystemFonts;
   tokens: Record<string, string>;
 }
 
-export interface BublaDomainDoc {
+export interface FumettoDomainDoc {
   title: string;
   summary: string;
   whenToUse?: string;
 }
 
-export interface BublaCommandDoc {
+export interface FumettoCommandDoc {
   summary: string;
   whenToUse?: string;
   params?: Record<string, string>;
@@ -27,7 +27,7 @@ export interface BublaCommandDoc {
   notes?: string[];
 }
 
-export interface BublaDesignGuide {
+export interface FumettoDesignGuide {
   id: string;
   title: string;
   summary: string;
@@ -35,24 +35,24 @@ export interface BublaDesignGuide {
   body: string;
 }
 
-export interface BublaAgenticDocs {
+export interface FumettoAgenticDocs {
   version: 1;
   summary: string;
-  designSystem: BublaDesignSystem;
-  domains: Record<string, BublaDomainDoc>;
-  commands: Record<string, BublaCommandDoc>;
-  guides: BublaDesignGuide[];
+  designSystem: FumettoDesignSystem;
+  domains: Record<string, FumettoDomainDoc>;
+  commands: Record<string, FumettoCommandDoc>;
+  guides: FumettoDesignGuide[];
 }
 
-export interface BublaCommandRegistryEntry {
+export interface FumettoCommandRegistryEntry {
   readonly mutates: boolean;
 }
 
-export type BublaCommandRegistryView =
-  | ReadonlyMap<string, BublaCommandRegistryEntry>
-  | Readonly<Record<string, BublaCommandRegistryEntry>>;
+export type FumettoCommandRegistryView =
+  | ReadonlyMap<string, FumettoCommandRegistryEntry>
+  | Readonly<Record<string, FumettoCommandRegistryEntry>>;
 
-export interface BublaCommandDescription {
+export interface FumettoCommandDescription {
   name: string;
   domain: string;
   mutates: boolean;
@@ -64,7 +64,7 @@ export interface BublaCommandDescription {
   notes?: string[];
 }
 
-export interface BublaDomainSummary {
+export interface FumettoDomainSummary {
   id: string;
   title: string;
   summary: string;
@@ -73,11 +73,11 @@ export interface BublaDomainSummary {
   commands: string[];
 }
 
-export const AGENTIC_DOCS: BublaAgenticDocs = rawDocs as BublaAgenticDocs;
+export const AGENTIC_DOCS: FumettoAgenticDocs = rawDocs as FumettoAgenticDocs;
 
 function toEntries(
-  registry: BublaCommandRegistryView,
-): Array<[string, BublaCommandRegistryEntry]> {
+  registry: FumettoCommandRegistryView,
+): Array<[string, FumettoCommandRegistryEntry]> {
   if (registry instanceof Map) {
     return Array.from(registry.entries());
   }
@@ -85,14 +85,14 @@ function toEntries(
 }
 
 function getEntry(
-  registry: BublaCommandRegistryView,
+  registry: FumettoCommandRegistryView,
   commandType: string,
-): BublaCommandRegistryEntry | undefined {
+): FumettoCommandRegistryEntry | undefined {
   if (registry instanceof Map) {
     return registry.get(commandType);
   }
   return Object.prototype.hasOwnProperty.call(registry, commandType)
-    ? (registry as Readonly<Record<string, BublaCommandRegistryEntry>>)[commandType]
+    ? (registry as Readonly<Record<string, FumettoCommandRegistryEntry>>)[commandType]
     : undefined;
 }
 
@@ -104,7 +104,7 @@ function extractDomain(commandType: string): string {
 /**
  * Lists all active command domains from the live command registry, enriched with docs.json metadata.
  */
-export function listAgenticDomains(registry: BublaCommandRegistryView): BublaDomainSummary[] {
+export function listAgenticDomains(registry: FumettoCommandRegistryView): FumettoDomainSummary[] {
   const entries = toEntries(registry);
   const grouped = new Map<string, string[]>();
 
@@ -141,21 +141,21 @@ export function listAgenticDomains(registry: BublaCommandRegistryView): BublaDom
  * Describes a specific registered command, or lists all domains when `commandType` is omitted.
  */
 export function describeAgenticCommand(
-  registry: BublaCommandRegistryView,
+  registry: FumettoCommandRegistryView,
   commandType: string,
-): BublaCommandDescription | null;
+): FumettoCommandDescription | null;
 export function describeAgenticCommand(
-  registry: BublaCommandRegistryView,
+  registry: FumettoCommandRegistryView,
   commandType?: undefined,
-): BublaDomainSummary[];
+): FumettoDomainSummary[];
 export function describeAgenticCommand(
-  registry: BublaCommandRegistryView,
+  registry: FumettoCommandRegistryView,
   commandType?: string,
-): BublaCommandDescription | BublaDomainSummary[] | null;
+): FumettoCommandDescription | FumettoDomainSummary[] | null;
 export function describeAgenticCommand(
-  registry: BublaCommandRegistryView,
+  registry: FumettoCommandRegistryView,
   commandType?: string,
-): BublaCommandDescription | BublaDomainSummary[] | null {
+): FumettoCommandDescription | FumettoDomainSummary[] | null {
   if (!commandType) {
     return listAgenticDomains(registry);
   }
@@ -184,7 +184,7 @@ export function describeAgenticCommand(
 /**
  * Returns all pedagogical authoring guides, or a specific guide by id (null if unknown id).
  */
-export function getAgenticGuide(id?: string): BublaDesignGuide | BublaDesignGuide[] | null {
+export function getAgenticGuide(id?: string): FumettoDesignGuide | FumettoDesignGuide[] | null {
   if (!id) {
     return AGENTIC_DOCS.guides;
   }

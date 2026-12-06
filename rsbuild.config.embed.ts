@@ -39,7 +39,7 @@ export default defineConfig({
   resolve: sharedResolve,
   source: {
     entry: {
-      "bubla-embed": "./src/embed/index.ts",
+      "fumetto-embed": "./src/embed/index.ts",
     },
   },
   output: {

@@ -109,19 +109,19 @@ describe("deploy.yml and CSS scoping verification checks (P2 #12, #17)", () => {
 
   it("scope-embed-css rejects unscoped non-html selectors and strips/flags leaked Sass @use", () => {
     const leakyCss = `
-      @use "/run/media/dev/bubla/src/assets/styles/variables.scss" as *;
+      @use "/run/media/dev/fumetto/src/assets/styles/variables.scss" as *;
       * { box-sizing: border-box; }
       button { color: red; }
       .ring { outline: 1px solid blue; }
-      body .bubla-embed-root { margin: 0; }
-      .bubla-embed-root .ok { color: green; }
+      body .fumetto-embed-root { margin: 0; }
+      .fumetto-embed-root .ok { color: green; }
     `;
     const unscoped = findUnscopedGlobalSelectors(leakyCss);
     assert.ok(unscoped.includes("*"), "must flag bare * selector");
     assert.ok(unscoped.includes("button"), "must flag bare button selector");
     assert.ok(unscoped.includes(".ring"), "must flag bare .ring selector");
-    assert.ok(unscoped.includes("body .bubla-embed-root"), "must flag non-leading .bubla-embed-root");
-    assert.ok(!unscoped.includes(".bubla-embed-root .ok"), "must allow properly scoped selectors");
+    assert.ok(unscoped.includes("body .fumetto-embed-root"), "must flag non-leading .fumetto-embed-root");
+    assert.ok(!unscoped.includes(".fumetto-embed-root .ok"), "must allow properly scoped selectors");
 
     const forbidden = findForbiddenCssDirectives(leakyCss);
     assert.ok(forbidden.length >= 2, "must detect leaked @use and local machine path");
@@ -133,8 +133,8 @@ describe("deploy.yml and CSS scoping verification checks (P2 #12, #17)", () => {
 });
 
 describe("bootstrap-publish-and-trust.sh regression checks", () => {
-  it("uses --provenance=false for the first local publish and configures npm trust github bubla", () => {
-    assert.equal(pkg.name, "bubla");
+  it("uses --provenance=false for the first local publish and configures npm trust github fumetto", () => {
+    assert.equal(pkg.name, "fumetto");
     assert.match(
       bootstrapScript,
       /npm publish\b[^\n]*--provenance=false/,
@@ -142,8 +142,8 @@ describe("bootstrap-publish-and-trust.sh regression checks", () => {
     );
     assert.match(
       bootstrapScript,
-      /REPO_SLUG="lofcz\/bubla"/,
-      "Bootstrap script must target lofcz/bubla repository",
+      /REPO_SLUG="lofcz\/fumetto"/,
+      "Bootstrap script must target lofcz/fumetto repository",
     );
     assert.match(
       bootstrapScript,
@@ -153,7 +153,7 @@ describe("bootstrap-publish-and-trust.sh regression checks", () => {
     assert.match(
       bootstrapScript,
       /npm trust github\s+"\$PKG_NAME"\s+--repo\s+"\$REPO_SLUG"\s+--file\s+"\$WORKFLOW_FILE"/,
-      "Bootstrap script must invoke npm trust github for bubla",
+      "Bootstrap script must invoke npm trust github for fumetto",
     );
 
     // Dry-run execution verifies the concrete resolved command lines without network or TTY
@@ -174,8 +174,8 @@ describe("bootstrap-publish-and-trust.sh regression checks", () => {
     );
     assert.match(
       dryRunOutput,
-      /npm trust github bubla --repo lofcz\/bubla --file release\.yml --allow-publish --yes/,
-      "Dry-run output must show npm trust github bubla",
+      /npm trust github fumetto --repo lofcz\/fumetto --file release\.yml --allow-publish --yes/,
+      "Dry-run output must show npm trust github fumetto",
     );
   });
 });

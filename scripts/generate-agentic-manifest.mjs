@@ -1,13 +1,13 @@
 /**
  * Generates `dist/embed/agentic-manifest.json` (schema v2) — a lean, canonical
- * description of Bubla's agentic command surface, layout recipes, batch comic
+ * description of Fumetto's agentic command surface, layout recipes, batch comic
  * operations, design guides, and transitive helper/model TypeScript types.
  *
  * Canonical sources:
  *  - `src/embed/agentic/createAgenticApi.ts` — authoritative `register('x.y', handler, { mutates })` list
  *  - `dist/types/embed/agentic/types.d.ts` (fallback: `src/embed/agentic/types.ts`) — command maps & helper types
  *  - `dist/types/types/comic.d.ts` & `dist/types/types/playback.d.ts` (fallback: `src/types/*.ts`) — model types
- *  - `src/embed/agentic/recipes.ts` — `BUBLA_LAYOUT_RECIPES` cheatsheet
+ *  - `src/embed/agentic/recipes.ts` — `FUMETTO_LAYOUT_RECIPES` cheatsheet
  *  - `src/embed/agentic/helpers.ts` — `comicOperationCommand` switch parity
  *  - `src/embed/agentic/docs.json` — domain/command docs, design system & guides
  *
@@ -438,7 +438,7 @@ function addMember(map, raw) {
 
 function extractResultData(returnText) {
   const text = returnText.replace(/;\s*$/, "").trim();
-  const marker = "BublaCommandResult<";
+  const marker = "FumettoCommandResult<";
   const at = text.indexOf(marker);
   if (at >= 0) return readBalancedAngle(text, at + marker.length - 1) || null;
   const promise = "Promise<";
@@ -452,7 +452,7 @@ function extractResultData(returnText) {
 
 function resolveFluentReturns(stripped) {
   const map = new Map();
-  const reIface = /interface\s+BublaAgent([A-Za-z]+)Api\b/g;
+  const reIface = /interface\s+FumettoAgent([A-Za-z]+)Api\b/g;
   let m;
   while ((m = reIface.exec(stripped))) {
     const domain = m[1].toLowerCase();
@@ -474,11 +474,11 @@ function resolveFluentReturns(stripped) {
   return map;
 }
 
-/** Extract ordered unique `op` literal names from `BublaComicOperation` declaration text. */
+/** Extract ordered unique `op` literal names from `FumettoComicOperation` declaration text. */
 export function extractComicOperations(agenticDts) {
   const stripped = stripComments(agenticDts);
   const decls = extractDecls(stripped);
-  const opDecl = decls.get("BublaComicOperation") ?? "";
+  const opDecl = decls.get("FumettoComicOperation") ?? "";
   const seen = new Set();
   const ops = [];
   for (const m of opDecl.matchAll(/\bop\s*:\s*['"]([^'"]+)['"]/g)) {
@@ -523,12 +523,12 @@ function extractStringArrayProp(block, propName) {
 }
 
 /**
- * Extract `recipeCheatsheet` entries from `BUBLA_LAYOUT_RECIPES` in
+ * Extract `recipeCheatsheet` entries from `FUMETTO_LAYOUT_RECIPES` in
  * `src/embed/agentic/recipes.ts`.
  */
 export function extractRecipeCheatsheet(recipesSrc) {
   const clean = stripComments(recipesSrc).replace(/\r\n?/g, "\n");
-  const declIdx = clean.indexOf("BUBLA_LAYOUT_RECIPES");
+  const declIdx = clean.indexOf("FUMETTO_LAYOUT_RECIPES");
   if (declIdx < 0) return [];
   const eqIdx = clean.indexOf("=", declIdx);
   if (eqIdx < 0) return [];
@@ -587,11 +587,11 @@ function extractExplicitCommandUnionLiterals(agenticStripped, typeName) {
 
 /**
  * 3-Way Parity Check:
- *  1. Registered commands in `manifest.commands` === keys of `BublaCommandPayloadMap`
- *     === keys of `BublaCommandResultDataMap` === keys of `docs.json.commands`
- *     (and explicit command union literals if declared on `BublaCommandType`/`BublaKnownCommandType`).
- *  2. `BublaComicOperation` `op` literals in `types.d.ts` === `switch (op.op)` cases
- *     in `helpers.ts` === `manifest.comicOperations` (and `manifest.helperTypes.BublaComicOperation`).
+ *  1. Registered commands in `manifest.commands` === keys of `FumettoCommandPayloadMap`
+ *     === keys of `FumettoCommandResultDataMap` === keys of `docs.json.commands`
+ *     (and explicit command union literals if declared on `FumettoCommandType`/`FumettoKnownCommandType`).
+ *  2. `FumettoComicOperation` `op` literals in `types.d.ts` === `switch (op.op)` cases
+ *     in `helpers.ts` === `manifest.comicOperations` (and `manifest.helperTypes.FumettoComicOperation`).
  *  3. `recipeCheatsheet.length > 0`, every command has `doc`, `payload`, `returns`,
  *     and transitive helper/model types & domain counts resolve cleanly.
  */
@@ -618,28 +618,28 @@ export function validateManifestParity(manifest, agenticDts, helpersSrc, docsJso
   }
 
   const agenticStripped = stripComments(agenticDts ?? "");
-  const payloadKeys = [...parseMapInterface(agenticStripped, "BublaCommandPayloadMap").keys()];
-  const resultKeys = [...parseMapInterface(agenticStripped, "BublaCommandResultDataMap").keys()];
+  const payloadKeys = [...parseMapInterface(agenticStripped, "FumettoCommandPayloadMap").keys()];
+  const resultKeys = [...parseMapInterface(agenticStripped, "FumettoCommandResultDataMap").keys()];
 
   if (payloadKeys.length === 0) {
-    errors.push("BublaCommandPayloadMap has 0 keys in agentic types");
+    errors.push("FumettoCommandPayloadMap has 0 keys in agentic types");
   } else {
     const payloadDiff = diffSets(payloadKeys, uniqueCommandNames);
     if (!payloadDiff.equal) {
-      errors.push(formatDiff("registered commands vs BublaCommandPayloadMap", payloadDiff));
+      errors.push(formatDiff("registered commands vs FumettoCommandPayloadMap", payloadDiff));
     }
   }
 
   if (resultKeys.length === 0) {
-    errors.push("BublaCommandResultDataMap has 0 keys in agentic types");
+    errors.push("FumettoCommandResultDataMap has 0 keys in agentic types");
   } else {
     const resultDiff = diffSets(resultKeys, uniqueCommandNames);
     if (!resultDiff.equal) {
-      errors.push(formatDiff("registered commands vs BublaCommandResultDataMap", resultDiff));
+      errors.push(formatDiff("registered commands vs FumettoCommandResultDataMap", resultDiff));
     }
   }
 
-  for (const unionName of ["BublaKnownCommandType", "BublaCommandType"]) {
+  for (const unionName of ["FumettoKnownCommandType", "FumettoCommandType"]) {
     const literals = extractExplicitCommandUnionLiterals(agenticStripped, unionName);
     if (literals) {
       const unionDiff = diffSets(literals, uniqueCommandNames);
@@ -670,29 +670,29 @@ export function validateManifestParity(manifest, agenticDts, helpersSrc, docsJso
     errors.push(`commands missing payload/returns type strings: [${badTypes.join(", ")}]`);
   }
 
-  // Axis 2: BublaComicOperation parity
+  // Axis 2: FumettoComicOperation parity
   const dtsOps = extractComicOperations(agenticDts ?? "");
   const manifestOps = Array.isArray(manifest.comicOperations) ? manifest.comicOperations : [];
   if (dtsOps.length === 0) {
-    errors.push("BublaComicOperation has 0 `op` literals in agentic types");
+    errors.push("FumettoComicOperation has 0 `op` literals in agentic types");
   } else {
     const manifestOpsDiff = diffSets(dtsOps, manifestOps);
     if (!manifestOpsDiff.equal) {
-      errors.push(formatDiff("manifest.comicOperations vs BublaComicOperation", manifestOpsDiff));
+      errors.push(formatDiff("manifest.comicOperations vs FumettoComicOperation", manifestOpsDiff));
     }
-    const helperOpDecl = manifest.helperTypes?.BublaComicOperation ?? "";
+    const helperOpDecl = manifest.helperTypes?.FumettoComicOperation ?? "";
     const helperOps = [...new Set([...helperOpDecl.matchAll(/\bop\s*:\s*['"]([^'"]+)['"]/g)].map((m) => m[1]))];
     const helperOpsDiff = diffSets(dtsOps, helperOps);
     if (!helperOpsDiff.equal) {
       errors.push(
-        formatDiff("manifest.helperTypes.BublaComicOperation vs BublaComicOperation", helperOpsDiff),
+        formatDiff("manifest.helperTypes.FumettoComicOperation vs FumettoComicOperation", helperOpsDiff),
       );
     }
     if (typeof helpersSrc === "string") {
       const switchOps = extractHelperSwitchOperations(helpersSrc);
       const switchDiff = diffSets(dtsOps, switchOps);
       if (!switchDiff.equal) {
-        errors.push(formatDiff("helpers.ts switch(op.op) vs BublaComicOperation", switchDiff));
+        errors.push(formatDiff("helpers.ts switch(op.op) vs FumettoComicOperation", switchDiff));
       }
     }
   }
@@ -784,8 +784,8 @@ export function buildManifest({ generatedAt = new Date().toISOString() } = {}) {
   const agenticStripped = stripComments(agenticDts);
 
   const registers = extractRegisters(apiSrc);
-  const payloadMap = parseMapInterface(agenticStripped, "BublaCommandPayloadMap");
-  const resultMap = parseMapInterface(agenticStripped, "BublaCommandResultDataMap");
+  const payloadMap = parseMapInterface(agenticStripped, "FumettoCommandPayloadMap");
+  const resultMap = parseMapInterface(agenticStripped, "FumettoCommandResultDataMap");
   const fluentReturns = resolveFluentReturns(agenticStripped);
 
   const declIndex = new Map();
@@ -850,8 +850,8 @@ export function buildManifest({ generatedAt = new Date().toISOString() } = {}) {
       queue.push(id);
     }
   }
-  if (declIndex.has("BublaComicOperation")) {
-    queue.push("BublaComicOperation");
+  if (declIndex.has("FumettoComicOperation")) {
+    queue.push("FumettoComicOperation");
   }
   while (queue.length > 0) {
     const name = queue.shift();

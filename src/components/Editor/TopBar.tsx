@@ -1,8 +1,12 @@
 import {
   AlignLeft,
+  Check,
+  ChevronDown,
   ClipboardList,
   Cloud,
   Download,
+  FilePlus2,
+  FolderOpen,
   Hand,
   LayoutGrid,
   MessageCircle,
@@ -10,8 +14,6 @@ import {
   MessageSquareOff,
   MousePointer2,
   Palette,
-  PanelLeft,
-  PanelRight,
   PenTool,
   Play,
   Redo2,
@@ -19,18 +21,24 @@ import {
   Sparkles,
   Sticker,
   Undo2,
+  Upload,
   Users,
   Zap,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore, type StoreApi, type UseBoundStore } from "zustand";
 import {
   EDUCATIONAL_STICKERS,
   renderStickerGraphic,
 } from "@/components/Canvas/StickerLayer";
+import {
+  DEMO_STARTER_IDS,
+  getDemoStarterMeta,
+  type DemoStarterId,
+} from "@/demo/DemoGallery";
 import { getLL } from "@/i18n/getLL";
-import { BUBLA_LOCALES } from "@/i18n/locale";
+import { FUMETTO_LOCALES } from "@/i18n/locale";
 import { useI18nContext } from "@/i18n/useI18n";
 import { PAGE_FORMAT_IDS } from "@/model/pageFormats";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
@@ -41,7 +49,7 @@ import type {
 } from "@/store/commands";
 import { useUiStore, type UiStore } from "@/store/uiStore";
 import type {
-  BublaLocale,
+  FumettoLocale,
   ComicPage,
   EditorTool,
   PageFormatId,
@@ -60,8 +68,11 @@ export interface TopBarProps {
   comicStore?: UseBoundStore<StoreApi<ComicStore>>;
   uiStore?: UseBoundStore<StoreApi<UiStore>>;
   activePage?: ComicPage;
+  activeStarterId?: DemoStarterId | null;
   activeStickerKind?: string;
   onSelectStickerKind?: (kind: string) => void;
+  onSelectStarter?: (id: DemoStarterId) => void;
+  onOpenImport?: () => void;
   onExecuteCommand?: <T extends ComicCommandType>(
     command: ComicCommandEnvelope<T>,
   ) => unknown;
@@ -71,9 +82,49 @@ export interface TopBarProps {
   ) => unknown;
   onUndo?: () => unknown;
   onRedo?: () => unknown;
-  onLocaleChange?: (locale: BublaLocale) => void;
+  onLocaleChange?: (locale: FumettoLocale) => void;
+  /** @deprecated Sidebar toggles are now Fika edge chevron pills; kept for caller compatibility. */
   hideSidebarToggles?: boolean;
 }
+
+interface FileMenuCopy {
+  tooltip: string;
+  examplesHeading: string;
+  newBlank: string;
+  importJson: string;
+  beesLabel: string;
+}
+
+const FILE_MENU_COPY: Readonly<Record<FumettoLocale, FileMenuCopy>> = {
+  en: {
+    tooltip: "File & examples",
+    examplesHeading: "Examples",
+    newBlank: "New blank comic",
+    importJson: "Import JSON…",
+    beesLabel: "Honeybees Worksheet",
+  },
+  cs: {
+    tooltip: "Soubor a ukázky",
+    examplesHeading: "Ukázky",
+    newBlank: "Nový prázdný komiks",
+    importJson: "Importovat JSON…",
+    beesLabel: "Včely (pracovní list)",
+  },
+  sk: {
+    tooltip: "Súbor a ukážky",
+    examplesHeading: "Ukážky",
+    newBlank: "Nový prázdny komiks",
+    importJson: "Importovať JSON…",
+    beesLabel: "Včely (pracovný list)",
+  },
+  pl: {
+    tooltip: "Plik i przykłady",
+    examplesHeading: "Przykłady",
+    newBlank: "Nowy pusty komiks",
+    importJson: "Importuj JSON…",
+    beesLabel: "Pszczoły (karta pracy)",
+  },
+};
 
 const FORMAT_I18N_KEY: Record<
   PageFormatId,
@@ -116,14 +167,16 @@ export const TopBar: React.FC<TopBarProps> = ({
   comicStore = useComicStore,
   uiStore = useUiStore,
   activePage,
+  activeStarterId = null,
   activeStickerKind = "star",
   onSelectStickerKind,
+  onSelectStarter,
+  onOpenImport,
   onExecuteCommand,
   onExecuteBatch,
   onUndo,
   onRedo,
   onLocaleChange,
-  hideSidebarToggles = false,
 }) => {
   const doc = useStore(comicStore, (s) => s.document);
   const canUndo = useStore(comicStore, (s) => s.canUndo);
@@ -134,11 +187,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   const activeTool = useStore(uiStore, (s) => s.activeTool);
   const locale = useStore(uiStore, (s) => s.locale);
   const readOnly = useStore(uiStore, (s) => s.readOnly);
-  const leftSidebarOpen = useStore(uiStore, (s) => s.leftSidebarOpen);
-  const rightSidebarOpen = useStore(uiStore, (s) => s.rightSidebarOpen);
   const setActiveTool = useStore(uiStore, (s) => s.setActiveTool);
   const setLocale = useStore(uiStore, (s) => s.setLocale);
-  const setPreference = useStore(uiStore, (s) => s.setPreference);
   const setPlaybackOpen = useStore(uiStore, (s) => s.setPlaybackOpen);
   const setExportModalOpen = useStore(uiStore, (s) => s.setExportModalOpen);
   const setCharacterBibleOpen = useStore(uiStore, (s) => s.setCharacterBibleOpen);
@@ -146,10 +196,36 @@ export const TopBar: React.FC<TopBarProps> = ({
   const i18nCtx = useI18nContext();
   const effectiveLocale = locale ?? doc.locale;
   const LL = i18nCtx?.LL?.topBar ? i18nCtx.LL : getLL(effectiveLocale);
+  const fileMenuCopy = FILE_MENU_COPY[effectiveLocale] ?? FILE_MENU_COPY.en;
 
-  const [editingTitle, setEditingTitle] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(doc.title);
+  const exampleItems = useMemo(
+    () =>
+      DEMO_STARTER_IDS.map((id) => {
+        const meta = getDemoStarterMeta(id, effectiveLocale);
+        return {
+          ...meta,
+          menuLabel:
+            id === "bees-worksheet" ? fileMenuCopy.beesLabel : meta.shortLabel,
+        };
+      }),
+    [effectiveLocale, fileMenuCopy.beesLabel],
+  );
+
+  // Clean Fika HeaderTitle inline-grid auto-sizing title input
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const editingTitle = titleDraft !== null;
+  const titleValue = titleDraft ?? doc.title;
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const commitTitleOnBlurRef = useRef(true);
+  const titleActivatedByPointerRef = useRef(false);
+
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const fileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const fileMenuPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [fileMenuPos, setFileMenuPos] = useState<{ top: number; left: number }>({
+    top: 56,
+    left: 12,
+  });
 
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [layoutAnchorEl, setLayoutAnchorEl] = useState<HTMLButtonElement | null>(null);
@@ -162,13 +238,47 @@ export const TopBar: React.FC<TopBarProps> = ({
     left: 240,
   });
 
+  // File / Examples popover positioning & dismiss
   useEffect(() => {
-    if (editingTitle) {
-      titleInputRef.current?.focus();
-      titleInputRef.current?.select();
-    }
-  }, [editingTitle]);
+    if (!fileMenuOpen || !fileMenuBtnRef.current) return;
+    const update = () => {
+      const rect = fileMenuBtnRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+      setFileMenuPos({
+        top: rect.bottom + 8,
+        left: Math.max(12, Math.min(rect.left, vw - 248)),
+      });
+    };
+    update();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        fileMenuPopoverRef.current?.contains(target) ||
+        fileMenuBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setFileMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setFileMenuOpen(false);
+        fileMenuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", update);
+    };
+  }, [fileMenuOpen]);
 
+  // Sticker popover positioning & dismiss
   useEffect(() => {
     if (!stickerMenuOpen || !stickerBtnRef.current) return;
     const update = () => {
@@ -220,21 +330,42 @@ export const TopBar: React.FC<TopBarProps> = ({
     [onExecuteBatch, comicStore],
   );
 
+  const startEditTitle = useCallback(() => {
+    if (readOnly) return;
+    const byPointer = titleActivatedByPointerRef.current;
+    titleActivatedByPointerRef.current = false;
+    if (editingTitle) return;
+    setTitleDraft(doc.title);
+    commitTitleOnBlurRef.current = true;
+    if (byPointer) return;
+    Promise.resolve().then(() => {
+      const input = titleInputRef.current;
+      if (!input) return;
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    });
+  }, [editingTitle, readOnly, doc.title]);
+
   const commitTitle = useCallback(() => {
-    setEditingTitle(false);
-    const trimmed = titleDraft.trim();
-    if (!trimmed) {
-      setTitleDraft(doc.title);
-      return;
+    if (commitTitleOnBlurRef.current && titleDraft !== null) {
+      const trimmed = titleDraft.trim();
+      if (trimmed && trimmed !== doc.title) {
+        dispatchCommand({
+          type: "comic.setTitle",
+          payload: { title: trimmed },
+          meta: { source: "ui", label: "Rename comic", commit: true },
+        });
+      }
     }
-    if (trimmed !== doc.title) {
-      dispatchCommand({
-        type: "comic.setTitle",
-        payload: { title: trimmed },
-        meta: { source: "ui", label: "Rename comic", commit: true },
-      });
-    }
+    commitTitleOnBlurRef.current = true;
+    setTitleDraft(null);
   }, [titleDraft, doc.title, dispatchCommand]);
+
+  const cancelEditTitle = useCallback(() => {
+    commitTitleOnBlurRef.current = false;
+    setTitleDraft(null);
+    titleInputRef.current?.blur();
+  }, []);
 
   const handleUndo = useCallback(() => {
     if (readOnly || !canUndo) return;
@@ -269,7 +400,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const handleLocaleChange = useCallback(
     (event: React.ChangeEvent<HTMLSelectElement>) => {
-      const nextLocale = event.target.value as BublaLocale;
+      const nextLocale = event.target.value as FumettoLocale;
       applyTopBarLocaleChange({
         nextLocale,
         readOnly,
@@ -315,66 +446,61 @@ export const TopBar: React.FC<TopBarProps> = ({
   );
 
   const { coloringMode, wordlessMode, worksheetBlankBubbles } = doc.styleOptions;
+  const displayTitle = titleValue || LL.untitledComic();
+  const titleSizer = `${displayTitle}\u00a0`;
 
   return (
     <header className={styles.topBarHost}>
       <div className={styles.topBar} role="toolbar" aria-label={doc.title || LL.untitledComic()}>
-        {/* Left: Brand, Sidebar Toggle, Inline Title, Undo/Redo */}
+        {/* Left: File / Examples Dropdown, Editable Title, Undo/Redo */}
         <div className={`${styles.topBarSection} ${styles.topBarLeft}`}>
-          {!hideSidebarToggles && (
-            <button
-              type="button"
-              className={styles.iconBtn}
-              aria-pressed={leftSidebarOpen}
-              title={LL.pages.title()}
-              aria-label={LL.pages.title()}
-              onClick={() => setPreference("leftSidebarOpen", !leftSidebarOpen)}
-            >
-              <PanelLeft size={16} strokeWidth={2} />
-            </button>
-          )}
+          <button
+            ref={fileMenuBtnRef}
+            type="button"
+            className={styles.fileMenuBtn}
+            disabled={readOnly}
+            data-overlay-open={fileMenuOpen ? "" : undefined}
+            data-tooltip={fileMenuCopy.tooltip}
+            data-tooltip-placement="bottom"
+            aria-label={fileMenuCopy.tooltip}
+            aria-haspopup="menu"
+            aria-expanded={fileMenuOpen}
+            onClick={() => setFileMenuOpen((prev) => !prev)}
+          >
+            <FolderOpen size={15} strokeWidth={2} />
+            <ChevronDown size={12} strokeWidth={2.2} />
+          </button>
 
-          <span className={styles.brandMark} aria-hidden="true">
-            B
-          </span>
-
-          <div className={styles.titleWrap}>
-            {editingTitle && !readOnly ? (
-              <input
-                ref={titleInputRef}
-                type="text"
-                className={styles.titleInput}
-                value={titleDraft}
-                aria-label={LL.inspector.titleLabel()}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onBlur={commitTitle}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    commitTitle();
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    setTitleDraft(doc.title);
-                    setEditingTitle(false);
-                  }
-                }}
-              />
-            ) : (
-              <button
-                type="button"
-                className={styles.titleButton}
-                disabled={readOnly}
-                title={doc.title || LL.untitledComic()}
-                onClick={() => {
-                  if (!readOnly) {
-                    setTitleDraft(doc.title);
-                    setEditingTitle(true);
-                  }
-                }}
-              >
-                {doc.title || LL.untitledComic()}
-              </button>
-            )}
+          <div className={styles.titleWrap} data-value={titleSizer}>
+            <input
+              ref={titleInputRef}
+              type="text"
+              className={`${styles.titleField} ${
+                editingTitle ? styles.titleFieldEditing : ""
+              }`}
+              value={editingTitle ? titleValue : displayTitle}
+              readOnly={readOnly}
+              maxLength={200}
+              spellCheck={false}
+              data-tooltip={doc.title || LL.untitledComic()}
+              data-tooltip-placement="bottom"
+              aria-label={LL.inspector.titleLabel()}
+              onMouseDown={() => {
+                titleActivatedByPointerRef.current = true;
+              }}
+              onFocus={startEditTitle}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={commitTitle}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  titleInputRef.current?.blur();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelEditTitle();
+                }
+              }}
+            />
           </div>
 
           <div className={styles.topBarDivider} />
@@ -385,7 +511,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               className={styles.iconBtn}
               disabled={readOnly || !canUndo}
               onClick={handleUndo}
-              title={`${LL.topBar.undo()} (${undoCount})`}
+              data-tooltip={`${LL.topBar.undo()} (${undoCount})`}
+              data-tooltip-placement="bottom"
               aria-label={LL.topBar.undo()}
             >
               <Undo2 size={15} strokeWidth={2} />
@@ -400,7 +527,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               className={styles.iconBtn}
               disabled={readOnly || !canRedo}
               onClick={handleRedo}
-              title={`${LL.topBar.redo()} (${redoCount})`}
+              data-tooltip={`${LL.topBar.redo()} (${redoCount})`}
+              data-tooltip-placement="bottom"
               aria-label={LL.topBar.redo()}
             >
               <Redo2 size={15} strokeWidth={2} />
@@ -413,7 +541,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
         </div>
 
-        {/* Center: Complete Tool Rail */}
+        {/* Center: Complete Ink Tool Rail + Layout Picker + Format Selector */}
         <div className={styles.topBarCenter}>
           <div className={styles.toolRail} role="group" aria-label={LL.tools.select()}>
             {TOOL_SPECS.map((tool, index) => {
@@ -440,7 +568,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                     data-overlay-open={
                       tool.id === "sticker" && stickerMenuOpen ? "" : undefined
                     }
-                    title={label}
+                    data-tooltip={label}
+                    data-tooltip-placement="bottom"
                     aria-label={label}
                     onClick={() => {
                       setActiveTool(tool.id);
@@ -469,7 +598,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             data-overlay-open={layoutOpen ? "" : undefined}
             aria-expanded={layoutOpen}
             aria-label={LL.topBar.layout()}
-            title={LL.layouts.title()}
+            data-tooltip={LL.layouts.title()}
+            data-tooltip-placement="bottom"
             onClick={() => setLayoutOpen((prev) => !prev)}
           >
             <LayoutGrid size={14} strokeWidth={2} />
@@ -483,7 +613,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             value={doc.format}
             disabled={readOnly}
             aria-label={LL.topBar.format()}
-            title={LL.topBar.format()}
+            data-tooltip={LL.topBar.format()}
+            data-tooltip-placement="bottom"
             onChange={handleFormatChange}
           >
             {PAGE_FORMAT_IDS.map((formatId) => {
@@ -505,7 +636,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             disabled={readOnly}
             aria-pressed={coloringMode}
             aria-label={LL.topBar.coloringMode()}
-            title={LL.topBar.coloringMode()}
+            data-tooltip={LL.topBar.coloringMode()}
+            data-tooltip-placement="bottom"
             onClick={() =>
               dispatchCommand({
                 type: "comic.toggleColoringMode",
@@ -526,7 +658,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             disabled={readOnly}
             aria-pressed={wordlessMode}
             aria-label={LL.topBar.wordlessMode()}
-            title={LL.topBar.wordlessMode()}
+            data-tooltip={LL.topBar.wordlessMode()}
+            data-tooltip-placement="bottom"
             onClick={() =>
               dispatchCommand({
                 type: "comic.toggleWordlessMode",
@@ -549,7 +682,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             disabled={readOnly}
             aria-pressed={worksheetBlankBubbles}
             aria-label={LL.topBar.worksheetMode()}
-            title={LL.topBar.worksheetMode()}
+            data-tooltip={LL.topBar.worksheetMode()}
+            data-tooltip-placement="bottom"
             onClick={() =>
               dispatchCommand({
                 type: "comic.toggleWorksheetBlankBubbles",
@@ -570,7 +704,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             className={styles.chipBtn}
             aria-label={LL.topBar.playback()}
-            title={LL.topBar.playback()}
+            data-tooltip={LL.topBar.playback()}
+            data-tooltip-placement="bottom"
             onClick={() => setPlaybackOpen(true)}
           >
             <Play size={14} strokeWidth={2} />
@@ -583,7 +718,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             className={styles.chipBtn}
             aria-label={LL.topBar.characters()}
-            title={LL.topBar.characters()}
+            data-tooltip={LL.topBar.characters()}
+            data-tooltip-placement="bottom"
             onClick={() => setCharacterBibleOpen(true)}
           >
             <Users size={14} strokeWidth={2} />
@@ -601,7 +737,8 @@ export const TopBar: React.FC<TopBarProps> = ({
             type="button"
             className={styles.primaryBtn}
             aria-label={LL.topBar.export()}
-            title={LL.topBar.export()}
+            data-tooltip={LL.topBar.export()}
+            data-tooltip-placement="bottom"
             onClick={() => setExportModalOpen(true)}
           >
             <Download size={14} strokeWidth={2} />
@@ -612,30 +749,91 @@ export const TopBar: React.FC<TopBarProps> = ({
             className={styles.localeSelect}
             value={effectiveLocale}
             aria-label={LL.topBar.locale()}
-            title={LL.topBar.locale()}
+            data-tooltip={LL.topBar.locale()}
+            data-tooltip-placement="bottom"
             onChange={handleLocaleChange}
           >
-            {BUBLA_LOCALES.map((loc) => (
+            {FUMETTO_LOCALES.map((loc) => (
               <option key={loc} value={loc}>
                 {loc.toUpperCase()}
               </option>
             ))}
           </select>
-
-          {!hideSidebarToggles && (
-            <button
-              type="button"
-              className={styles.iconBtn}
-              aria-pressed={rightSidebarOpen}
-              title={LL.inspector.title()}
-              aria-label={LL.inspector.title()}
-              onClick={() => setPreference("rightSidebarOpen", !rightSidebarOpen)}
-            >
-              <PanelRight size={16} strokeWidth={2} />
-            </button>
-          )}
         </div>
       </div>
+
+      {/* File / Examples Ink Popover */}
+      {fileMenuOpen && (
+        <div
+          ref={fileMenuPopoverRef}
+          className={styles.fileMenuPopover}
+          role="menu"
+          aria-label={fileMenuCopy.tooltip}
+          style={{ top: fileMenuPos.top, left: fileMenuPos.left }}
+        >
+          <div className={styles.fileMenuSectionTitle}>
+            {fileMenuCopy.examplesHeading}
+          </div>
+          {exampleItems.map((starter) => {
+            const isActive = activeStarterId === starter.id;
+            return (
+              <button
+                key={starter.id}
+                type="button"
+                role="menuitem"
+                className={`${styles.fileMenuItem} ${
+                  isActive ? styles.fileMenuItemActive : ""
+                }`}
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onSelectStarter?.(starter.id);
+                }}
+              >
+                <span className={styles.fileMenuItemLabel}>
+                  {starter.menuLabel}
+                </span>
+                {isActive && <Check size={14} strokeWidth={2.2} aria-hidden="true" />}
+              </button>
+            );
+          })}
+
+          <div className={styles.fileMenuDivider} role="separator" />
+
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.fileMenuItem}
+            onClick={() => {
+              setFileMenuOpen(false);
+              onSelectStarter?.("blank");
+            }}
+          >
+            <span className={styles.fileMenuItemLead}>
+              <FilePlus2 size={14} strokeWidth={2} aria-hidden="true" />
+              <span className={styles.fileMenuItemLabel}>
+                {fileMenuCopy.newBlank}
+              </span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.fileMenuItem}
+            onClick={() => {
+              setFileMenuOpen(false);
+              onOpenImport?.();
+            }}
+          >
+            <span className={styles.fileMenuItemLead}>
+              <Upload size={14} strokeWidth={2} aria-hidden="true" />
+              <span className={styles.fileMenuItemLabel}>
+                {fileMenuCopy.importJson}
+              </span>
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Layout Picker Popover */}
       <LayoutPickerPopover
@@ -671,7 +869,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                   className={`${styles.stickerOptionBtn} ${
                     selected ? styles.stickerOptionActive : ""
                   }`}
-                  title={stickerLabel}
+                  data-tooltip={stickerLabel}
+                  data-tooltip-placement="top"
                   aria-label={stickerLabel}
                   aria-pressed={selected}
                   onClick={() => {

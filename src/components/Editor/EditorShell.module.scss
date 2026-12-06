@@ -1,7 +1,9 @@
-// Bubla Editor Shell — Fika Ink Design System
+// Fumetto Editor Shell — Fika Ink Design System
 // variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
 
 .editorRoot {
+  --left-pane-width: 176px;
+  --right-pane-width: 272px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -14,6 +16,7 @@
   color: $textColor;
   font-family: $uiFont;
   user-select: none;
+  container-type: inline-size;
 }
 
 // ============================================================================
@@ -72,68 +75,158 @@
   margin: 0 2px;
 }
 
-.brandMark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background-color: $ink;
-  color: $paper;
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: -0.02em;
+.fileMenuBtn {
+  @include ink-chip;
+  height: 30px;
+  padding: 0 7px;
+  gap: 4px;
+  background-color: $paper;
+  border-color: $borderColor;
+  color: $textColor;
   flex-shrink: 0;
 }
 
-.titleWrap {
-  position: relative;
+.fileMenuPopover {
+  @include ink-popover;
+  position: fixed;
+  z-index: 120;
+  min-width: 236px;
+  padding: 5px;
   display: flex;
-  align-items: center;
-  max-width: 180px;
-  min-width: 96px;
+  flex-direction: column;
+  gap: 1px;
 }
 
-.titleButton {
-  display: inline-flex;
+.fileMenuSectionTitle {
+  padding: 5px 10px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: $inkMuted;
+  user-select: none;
+}
+
+.fileMenuItem {
+  display: flex;
   align-items: center;
-  max-width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: $borderRadius;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
-  color: $ink;
+  color: $textColor;
   font-family: $uiFont;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 500;
   text-align: left;
-  cursor: text;
+  cursor: pointer;
   transition:
     background-color $transitionDelayFast $inkEase,
-    border-color $transitionDelayFast $inkEase;
-  @include ellipsis-oneline;
+    color $transitionDelayFast $inkEase;
   @include ink-focus-ring;
 
   &:hover:not(:disabled) {
+    background-color: $surfaceHover;
+    color: $ink;
+  }
+
+  &.fileMenuItemActive {
     background-color: $surface;
-    border-color: $borderColor;
+    color: $ink;
+    font-weight: 600;
   }
 
   &:disabled {
-    cursor: default;
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 }
 
-.titleInput {
-  @include ink-input;
-  height: 30px;
-  min-height: 30px;
-  padding: 2px 8px;
+.fileMenuItemLead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fileMenuItemLabel {
+  @include ellipsis-oneline;
+}
+
+.fileMenuDivider {
+  height: 1px;
+  margin: 4px 6px;
+  background-color: $borderColor;
+}
+
+.titleWrap {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
+  max-width: 220px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: $borderRadius;
   font-size: 13px;
   font-weight: 600;
-  width: 168px;
+  color: $ink;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &:hover:not(:focus-within) {
+    background: $surfaceHover;
+  }
+
+  &:focus-within {
+    background: $paper;
+    box-shadow: inset 0 0 0 1px $ring;
+  }
+
+  &::after {
+    content: attr(data-value);
+    grid-area: 1 / 1;
+    height: 32px;
+    padding: 0 10px;
+    white-space: pre;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+.titleField {
+  @include native-input-reset;
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 72px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: $borderRadius;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  line-height: 32px;
+  cursor: text;
+  user-select: text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &:focus,
+  &.titleFieldEditing {
+    text-overflow: clip;
+  }
+
+  &[readonly] {
+    cursor: default;
+  }
 }
 
 .undoRedoGroup {
@@ -352,7 +445,7 @@
 }
 
 // ============================================================================
-// Workspace (Left 156px Rail + Center Stage + Right 280px Inspector)
+// Workspace (1:1 Fika Collapsible & Drag-Resizable Left/Right Panels + Stage)
 // ============================================================================
 
 .workspace {
@@ -361,13 +454,149 @@
   min-width: 0;
   min-height: 0;
   display: flex;
-  gap: $paneGap;
+  gap: 0;
   padding: $paneGap;
   overflow: hidden;
 }
 
+.layoutSeparator {
+  position: relative;
+  z-index: 5;
+  width: $paneGap;
+  min-width: $paneGap;
+  flex: 0 0 $paneGap !important;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -2px;
+    width: calc(#{$paneGap} + 4px);
+    cursor: col-resize;
+  }
+
+  &:hover::after,
+  &.resizerActive::after {
+    content: "";
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: calc(#{$paneGap} / 2 - 1px);
+    width: 2px;
+    border-radius: 99px;
+    background: $ring;
+    pointer-events: none;
+  }
+}
+
+.leftPanelSlot {
+  display: block;
+  position: relative;
+  flex: 0 0 0;
+  width: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+  pointer-events: none;
+  transition:
+    width $inkMotion $inkEase,
+    flex-basis $inkMotion $inkEase,
+    margin-right $inkMotion $inkEase;
+
+  &.docked {
+    flex-basis: var(--left-pane-width);
+    width: var(--left-pane-width);
+    margin-right: $paneGap;
+  }
+
+  &.instant {
+    transition: none;
+
+    .toggleChevron {
+      transition: none;
+    }
+  }
+}
+
+.leftPanelResizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -#{$paneGap};
+  z-index: 5;
+  flex: none !important;
+  pointer-events: auto;
+  touch-action: none;
+
+  .leftPanelSlot:not(.docked) & {
+    display: none;
+  }
+}
+
+.leftPanelClip {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  pointer-events: none;
+
+  .leftRail {
+    width: var(--left-pane-width);
+    min-width: var(--left-pane-width);
+    max-width: var(--left-pane-width);
+    height: 100%;
+    pointer-events: auto;
+  }
+}
+
+.leftPanelToggle {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid $borderColor;
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  background: $paper;
+  color: $inkMuted;
+  box-shadow: $paneShadow;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate3d(100%, -50%, 0);
+  @include ink-focus-ring;
+
+  .toggleChevron {
+    display: block;
+    transition: transform $inkMotion $inkEase;
+  }
+
+  &:hover {
+    color: $ink;
+    background: $surfaceHover;
+  }
+
+  &.collapsed .toggleChevron {
+    transform: rotate(180deg);
+  }
+}
+
 .leftRail {
-  width: 156px;
+  width: var(--left-pane-width);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -391,8 +620,104 @@
   overflow: hidden;
 }
 
+.rightPanelSlot {
+  display: block;
+  position: relative;
+  flex: 0 0 0;
+  width: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+  pointer-events: none;
+  transition:
+    width $inkMotion $inkEase,
+    flex-basis $inkMotion $inkEase,
+    margin-left $inkMotion $inkEase;
+
+  &.docked {
+    flex-basis: var(--right-pane-width);
+    width: var(--right-pane-width);
+    margin-left: $paneGap;
+  }
+
+  &.instant {
+    transition: none;
+
+    .toggleChevron {
+      transition: none;
+    }
+  }
+}
+
+.rightPanelResizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -#{$paneGap};
+  z-index: 5;
+  flex: none !important;
+  pointer-events: auto;
+  touch-action: none;
+
+  .rightPanelSlot:not(.docked) & {
+    display: none;
+  }
+}
+
+.rightPanelClip {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+
+  .rightDrawer {
+    width: var(--right-pane-width);
+    min-width: var(--right-pane-width);
+    max-width: var(--right-pane-width);
+    height: 100%;
+    pointer-events: auto;
+  }
+}
+
+.rightPanelToggle {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid $borderColor;
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  background: $paper;
+  color: $inkMuted;
+  box-shadow: $paneShadow;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate3d(-100%, -50%, 0);
+  @include ink-focus-ring;
+
+  .toggleChevron {
+    display: block;
+    transition: transform $inkMotion $inkEase;
+  }
+
+  &:hover {
+    color: $ink;
+    background: $surfaceHover;
+  }
+
+  &.collapsed .toggleChevron {
+    transform: rotate(180deg);
+  }
+}
+
 .rightDrawer {
-  width: 280px;
+  width: var(--right-pane-width);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -831,7 +1156,7 @@
     color $transitionDelayFast $inkEase;
   @include ink-focus-ring;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not(.segmentedBtnActive) {
     color: $ink;
   }
 
@@ -839,6 +1164,10 @@
     background-color: $ink;
     color: $paper;
     font-weight: 600;
+
+    &:hover:not(:disabled) {
+      color: $paper;
+    }
   }
 }
 
@@ -1234,23 +1563,6 @@
   background-color: $surface;
 }
 
-.checkboxLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 500;
-  color: $ink;
-  cursor: pointer;
-
-  input[type="checkbox"] {
-    accent-color: $ink;
-    width: 14px;
-    height: 14px;
-    cursor: pointer;
-  }
-}
-
 // ============================================================================
 // Character Bible Modal
 // ============================================================================
@@ -1574,32 +1886,9 @@
   }
 }
 
-@media (max-width: 1120px) {
-  .rightDrawer {
-    position: absolute;
-    top: $paneGap;
-    right: $paneGap;
-    bottom: $paneGap;
-    max-width: calc(100% - #{$paneGap * 2});
-    z-index: 55;
-    box-shadow: $boxShadow;
-  }
-}
-
 @media (max-width: 820px) {
-  .leftRail {
-    position: absolute;
-    top: $paneGap;
-    left: $paneGap;
-    bottom: $paneGap;
-    max-width: calc(100% - #{$paneGap * 2});
-    z-index: 55;
-    box-shadow: $boxShadow;
-  }
-
   .titleWrap {
-    max-width: 120px;
-    min-width: 64px;
+    max-width: 140px;
   }
 
   .modalBodySplit {
@@ -1614,10 +1903,6 @@
 }
 
 @media (max-width: 600px) {
-  .brandMark {
-    display: none;
-  }
-
   .exportLabelOptional {
     display: none;
   }

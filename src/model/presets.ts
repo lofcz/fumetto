@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   ComicPage,
   ComicPanel,
   ComicStyleOptions,
@@ -39,7 +39,7 @@ export interface ComicFontSpec {
   family: string;
   cssFamily: string;
   role: "dialogue" | "expressive" | "sfx" | "caption";
-  supportsDiacritics: readonly BublaLocale[];
+  supportsDiacritics: readonly FumettoLocale[];
 }
 
 export interface ComicThemePreset {
@@ -62,7 +62,7 @@ export interface ComicThemePreset {
   accentColor: string;
 }
 
-const ALL_LOCALES: readonly BublaLocale[] = Object.freeze(["en", "cs", "sk", "pl"]);
+const ALL_LOCALES: readonly FumettoLocale[] = Object.freeze(["en", "cs", "sk", "pl"]);
 
 /**
  * Empirically CS/SK/PL diacritic-verified OFL fonts only.
@@ -634,7 +634,7 @@ export function createBlankPage(options?: {
 
 export const createEmptyPage = createBlankPage;
 
-const DEFAULT_UNTITLED_TITLES: Readonly<Record<BublaLocale, string>> = {
+const DEFAULT_UNTITLED_TITLES: Readonly<Record<FumettoLocale, string>> = {
   en: "Untitled Comic",
   cs: "Nový komiks",
   sk: "Nový komiks",
@@ -644,12 +644,12 @@ const DEFAULT_UNTITLED_TITLES: Readonly<Record<BublaLocale, string>> = {
 export function createBlankDocument(options?: {
   id?: string;
   title?: string;
-  locale?: BublaLocale;
+  locale?: FumettoLocale;
   format?: PageFormatId;
   themeId?: ComicThemeId;
   layoutId?: LayoutPresetId;
-}): BublaDocument {
-  const locale: BublaLocale = options?.locale ?? "en";
+}): FumettoDocument {
+  const locale: FumettoLocale = options?.locale ?? "en";
   const format: PageFormatId = options?.format ?? "a4-portrait";
   const themeId: ComicThemeId = options?.themeId ?? "classroom-clean";
   const layoutId: LayoutPresetId = resolveLayoutPresetId(options?.layoutId ?? "four-grid");

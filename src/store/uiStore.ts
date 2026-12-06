@@ -1,5 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
-import type { BublaLocale, EditorTool } from "../types/comic";
+import type { FumettoLocale, EditorTool } from "../types/comic";
 
 export type SelectionKind = "none" | "panel" | "bubble" | "sticker" | "gutter";
 
@@ -17,7 +17,7 @@ export interface ViewportState {
 }
 
 export interface UiPreferences {
-  locale: BublaLocale;
+  locale: FumettoLocale;
   showGrid: boolean;
   showReadingOrderBadges: boolean;
   snapToGuides: boolean;
@@ -67,7 +67,7 @@ export interface UiStoreActions {
   setReadOnly: (readOnly: boolean) => void;
   setShowGrid: (showGrid: boolean) => void;
   setInspectorTab: (tab: InspectorTab) => void;
-  setLocale: (locale: BublaLocale) => void;
+  setLocale: (locale: FumettoLocale) => void;
   setPreference: <K extends keyof UiPreferences>(
     key: K,
     value: UiPreferences[K],

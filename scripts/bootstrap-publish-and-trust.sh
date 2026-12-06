@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time publish of `bubla` to npm and GitHub OIDC trusted publisher setup.
+# One-time publish of `fumetto` to npm and GitHub OIDC trusted publisher setup.
 # Run in your terminal: bash scripts/bootstrap-publish-and-trust.sh
 # npm login and trust may open a browser for your 2FA confirmation.
 set -euo pipefail
@@ -15,7 +15,7 @@ for arg in "$@"; do
     --skip-build) SKIP_BUILD=true ;;
     --help|-h)
       echo "Usage: bash scripts/bootstrap-publish-and-trust.sh [--dry-run] [--skip-build]"
-      echo "Publish bubla to npm if missing, then trust lofcz/bubla release.yml."
+      echo "Publish fumetto to npm if missing, then trust lofcz/fumetto release.yml."
       echo "Requires Node, Bun, npm >= 11.15 and an interactive terminal for npm browser/2FA."
       echo "Published versions and matching trust are skipped. --skip-build uses existing build output."
       exit 0
@@ -33,7 +33,7 @@ PKG_INFO="$(node -e '
 ')"
 PKG_NAME="${PKG_INFO%%$'\t'*}"
 PKG_VERSION="${PKG_INFO#*$'\t'}"
-REPO_SLUG="lofcz/bubla"
+REPO_SLUG="lofcz/fumetto"
 WORKFLOW_FILE="release.yml"
 
 if ! "$DRY_RUN"; then

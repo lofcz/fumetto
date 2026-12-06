@@ -395,7 +395,7 @@ export function BubbleLayer({
   }, [setEditingBubbleId]);
 
   const content = (
-    <g data-bubla-layer="bubbles">
+    <g data-fumetto-layer="bubbles">
       {sortedBubbles.map((bubble) => (
         <BubbleItem
           key={bubble.id}
@@ -426,7 +426,7 @@ export function BubbleLayer({
           y={0}
           width={pageWidth}
           height={pageHeight}
-          data-bubla-ui-chrome="true"
+          data-fumetto-ui-chrome="true"
           data-bubble-placement-tool={activeTool}
           onPointerDown={handlePlacementPointerDown}
         />

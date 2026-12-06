@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   CharacterSheet,
   ComicBubble,
   ComicPanel,
@@ -56,239 +56,50 @@ export const STARTER_COMICS: readonly StarterComicMeta[] = Object.freeze([
   }),
 ]);
 
+export function exampleArt(file: string): string {
+  const g = globalThis as {
+    document?: { baseURI?: string };
+    URL?: new (input: string, base?: string) => { href: string };
+  };
+  if (g.document?.baseURI && typeof g.URL === "function") {
+    return new g.URL(`examples/${file}`, g.document.baseURI).href;
+  }
+  return `./examples/${file}`;
+}
+
 function svgDataUri(viewBox: string, body: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%">${body}</svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 // ---------------------------------------------------------------------------
-// Crisp Franco-Belgian ligne-claire inline SVG illustrations (text-free!)
+// Franco-Belgian ligne-claire WebP example art (public/examples/*.webp)
 // ---------------------------------------------------------------------------
 
-const PHOTOSYNTHESIS_ART: readonly string[] = [
-  // Panel 1: Warm sun shining down on a potted green sprout in a classroom window
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#e0f2fe"/>
-    <rect y="270" width="400" height="110" fill="#fef3c7"/>
-    <line x1="0" y1="270" x2="400" y2="270" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="325" cy="75" r="42" fill="#facc15" stroke="#1e1b18" stroke-width="3"/>
-    <g stroke="#f59e0b" stroke-width="4" stroke-linecap="round">
-      <line x1="265" y1="75" x2="245" y2="75"/>
-      <line x1="280" y1="115" x2="255" y2="140"/>
-      <line x1="325" y1="130" x2="325" y2="155"/>
-      <line x1="280" y1="35" x2="262" y2="18"/>
-    </g>
-    <polygon points="150,275 250,275 235,345 165,345" fill="#d97706" stroke="#1e1b18" stroke-width="3" stroke-linejoin="round"/>
-    <rect x="142" y="260" width="116" height="18" rx="4" fill="#ea580c" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M200 260 C200 215, 200 185, 200 160" fill="none" stroke="#15803d" stroke-width="7" stroke-linecap="round"/>
-    <path d="M200 215 C160 205, 145 170, 175 160 C195 155, 205 185, 200 215 Z" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M200 195 C242 185, 260 150, 228 140 C208 135, 196 168, 200 195 Z" fill="#4ade80" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="95" cy="245" r="28" fill="#fed7aa" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M67 240 C70 212, 120 212, 123 240" fill="#7c2d12" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="88" cy="246" r="3" fill="#1e1b18"/>
-    <circle cx="105" cy="246" r="3" fill="#1e1b18"/>
-    <path d="M90 258 Q97 264 104 258" fill="none" stroke="#1e1b18" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M62 345 C65 292, 125 292, 128 345 Z" fill="#2563eb" stroke="#1e1b18" stroke-width="3"/>
-    `,
-  ),
-  // Panel 2: Underground cross-section showing roots absorbing sparkling blue water droplets
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="110" fill="#dcfce7"/>
-    <rect y="110" width="400" height="270" fill="#92400e"/>
-    <rect y="110" width="400" height="36" fill="#78350f"/>
-    <line x1="0" y1="110" x2="400" y2="110" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M200 20 L200 130" stroke="#16a34a" stroke-width="10" stroke-linecap="round"/>
-    <path d="M200 120 C180 175, 145 215, 105 265" fill="none" stroke="#fde68a" stroke-width="7" stroke-linecap="round"/>
-    <path d="M200 120 C215 185, 250 225, 295 275" fill="none" stroke="#fde68a" stroke-width="7" stroke-linecap="round"/>
-    <path d="M200 120 C198 195, 195 255, 200 325" fill="none" stroke="#fde68a" stroke-width="8" stroke-linecap="round"/>
-    <path d="M155 205 C135 220, 125 245, 145 280" fill="none" stroke="#fcd34d" stroke-width="4" stroke-linecap="round"/>
-    <path d="M245 210 C268 230, 275 260, 250 295" fill="none" stroke="#fcd34d" stroke-width="4" stroke-linecap="round"/>
-    <g fill="#38bdf8" stroke="#1e1b18" stroke-width="2.5">
-      <path d="M90 295 C90 278, 105 278, 105 295 C105 304, 90 304, 90 295 Z"/>
-      <path d="M165 330 C165 313, 180 313, 180 330 C180 339, 165 339, 165 330 Z"/>
-      <path d="M275 315 C275 298, 290 298, 290 315 C290 324, 275 324, 275 315 Z"/>
-      <path d="M315 240 C315 223, 330 223, 330 240 C330 249, 315 249, 315 240 Z"/>
-      <path d="M120 225 C120 208, 135 208, 135 225 C135 234, 120 234, 120 225 Z"/>
-    </g>
-    `,
-  ),
-  // Panel 3: Magnified leaf underside with stomata breathing in gentle air swirls
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#ecfeff"/>
-    <path d="M40 240 C80 120, 290 110, 360 225 C300 320, 105 335, 40 240 Z" fill="#4ade80" stroke="#1e1b18" stroke-width="3.5"/>
-    <path d="M52 240 C145 215, 250 212, 348 225" fill="none" stroke="#15803d" stroke-width="4"/>
-    <circle cx="210" cy="225" r="78" fill="#bbf7d0" stroke="#1e1b18" stroke-width="4"/>
-    <ellipse cx="195" cy="225" rx="16" ry="34" fill="#16a34a" stroke="#1e1b18" stroke-width="3"/>
-    <ellipse cx="225" cy="225" rx="16" ry="34" fill="#16a34a" stroke="#1e1b18" stroke-width="3"/>
-    <ellipse cx="210" cy="225" rx="7" ry="22" fill="#064e3b"/>
-    <g fill="#94a3b8" stroke="#1e1b18" stroke-width="2">
-      <circle cx="115" cy="310" r="10"/>
-      <circle cx="145" cy="290" r="8"/>
-      <circle cx="295" cy="300" r="10"/>
-      <circle cx="268" cy="276" r="8"/>
-    </g>
-    <path d="M122 302 Q155 268 188 242" fill="none" stroke="#0284c7" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/>
-    <path d="M290 292 Q265 262 232 242" fill="none" stroke="#0284c7" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/>
-    `,
-  ),
-  // Panel 4: Leaf cell chloroplast workshop glowing with solar energy
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#fef9c3"/>
-    <rect x="42" y="128" width="316" height="214" rx="44" fill="#dcfce7" stroke="#15803d" stroke-width="8"/>
-    <rect x="54" y="140" width="292" height="190" rx="34" fill="#bbf7d0" stroke="#1e1b18" stroke-width="3"/>
-    <ellipse cx="145" cy="215" rx="58" ry="34" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <ellipse cx="260" cy="260" rx="58" ry="34" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <g fill="#15803d" stroke="#1e1b18" stroke-width="2">
-      <rect x="115" y="200" width="26" height="9" rx="4"/>
-      <rect x="115" y="212" width="26" height="9" rx="4"/>
-      <rect x="150" y="204" width="26" height="9" rx="4"/>
-      <rect x="150" y="216" width="26" height="9" rx="4"/>
-      <rect x="230" y="246" width="26" height="9" rx="4"/>
-      <rect x="230" y="258" width="26" height="9" rx="4"/>
-      <rect x="266" y="250" width="26" height="9" rx="4"/>
-      <rect x="266" y="262" width="26" height="9" rx="4"/>
-    </g>
-    <polygon points="295,120 265,175 288,175 268,218 320,160 296,160" fill="#facc15" stroke="#1e1b18" stroke-width="3" stroke-linejoin="round"/>
-    <circle cx="105" cy="292" r="14" fill="#38bdf8" stroke="#1e1b18" stroke-width="2.5"/>
-    <circle cx="138" cy="300" r="10" fill="#94a3b8" stroke="#1e1b18" stroke-width="2.5"/>
-    `,
-  ),
-  // Panel 5: Golden energy crystals flowing through the plant stem to grow buds
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#f0fdf4"/>
-    <rect x="175" y="95" width="50" height="285" fill="#4ade80" stroke="#1e1b18" stroke-width="3.5"/>
-    <line x1="200" y1="95" x2="200" y2="380" stroke="#15803d" stroke-width="2.5" stroke-dasharray="8 6"/>
-    <path d="M175 220 C110 205, 80 155, 125 135 C158 122, 178 168, 175 220 Z" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M225 250 C295 235, 325 182, 278 162 C245 148, 224 196, 225 250 Z" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <g fill="#f59e0b" stroke="#1e1b18" stroke-width="2.5">
-      <polygon points="200,150 214,162 208,178 192,178 186,162"/>
-      <polygon points="200,210 214,222 208,238 192,238 186,222"/>
-      <polygon points="200,275 214,287 208,303 192,303 186,287"/>
-      <polygon points="200,330 214,342 208,358 192,358 186,342"/>
-    </g>
-    <circle cx="200" cy="92" r="24" fill="#f43f5e" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="200" cy="92" r="10" fill="#fde047" stroke="#1e1b18" stroke-width="2.5"/>
-    `,
-  ),
-  // Panel 6: Blooming sunflower releasing sparkling oxygen bubbles into fresh blue sky
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#bae6fd"/>
-    <rect y="295" width="400" height="85" fill="#86efac"/>
-    <line x1="0" y1="295" x2="400" y2="295" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M200 315 L200 185" stroke="#15803d" stroke-width="9" stroke-linecap="round"/>
-    <path d="M200 265 C155 255, 145 225, 175 218 C195 214, 202 242, 200 265 Z" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M200 250 C248 240, 260 210, 228 202 C208 198, 198 228, 200 250 Z" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <g fill="#facc15" stroke="#1e1b18" stroke-width="2.5">
-      <ellipse cx="200" cy="140" rx="12" ry="22"/>
-      <ellipse cx="200" cy="210" rx="12" ry="22"/>
-      <ellipse cx="165" cy="175" rx="22" ry="12"/>
-      <ellipse cx="235" cy="175" rx="22" ry="12"/>
-      <ellipse cx="175" cy="150" rx="16" ry="11" transform="rotate(-45 175 150)"/>
-      <ellipse cx="225" cy="150" rx="16" ry="11" transform="rotate(45 225 150)"/>
-      <ellipse cx="175" cy="200" rx="16" ry="11" transform="rotate(45 175 200)"/>
-      <ellipse cx="225" cy="200" rx="16" ry="11" transform="rotate(-45 225 200)"/>
-    </g>
-    <circle cx="200" cy="175" r="24" fill="#78350f" stroke="#1e1b18" stroke-width="3"/>
-    <g fill="#ffffff" fill-opacity="0.85" stroke="#0284c7" stroke-width="2.5">
-      <circle cx="95" cy="185" r="14"/>
-      <circle cx="122" cy="145" r="10"/>
-      <circle cx="305" cy="165" r="16"/>
-      <circle cx="282" cy="122" r="11"/>
-      <circle cx="330" cy="215" r="9"/>
-    </g>
-    `,
-  ),
-];
+const PHOTOSYNTHESIS_ART_FILES = [
+  "photo-1.webp",
+  "photo-2.webp",
+  "photo-3.webp",
+  "photo-4.webp",
+  "photo-5.webp",
+  "photo-6.webp",
+] as const;
 
-const FIRST_AID_ART: readonly string[] = [
-  // Panel 1: Cyclist scrapes knee on park path while friend rushes calmly to help
-  svgDataUri(
-    "0 0 600 330",
-    `
-    <rect width="600" height="220" fill="#dbeafe"/>
-    <rect y="220" width="600" height="110" fill="#86efac"/>
-    <polygon points="0,255 600,235 600,330 0,330" fill="#e5e7eb" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="135" cy="268" r="34" fill="none" stroke="#1e1b18" stroke-width="5"/>
-    <circle cx="235" cy="272" r="34" fill="none" stroke="#1e1b18" stroke-width="5"/>
-    <path d="M135 268 L185 235 L235 272 M185 235 L175 210 L195 210" fill="none" stroke="#dc2626" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="315" cy="215" r="22" fill="#fed7aa" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M293 210 C295 186, 335 186, 337 210 Z" fill="#2563eb" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M295 240 L335 240 L345 292 L285 292 Z" fill="#f97316" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="465" cy="175" r="22" fill="#fed7aa" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M443 172 C446 146, 488 148, 488 175" fill="#451a03" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M442 200 L488 200 L495 265 L435 265 Z" fill="#0d9488" stroke="#1e1b18" stroke-width="3"/>
-    <line x1="435" y1="220" x2="395" y2="235" stroke="#1e1b18" stroke-width="6" stroke-linecap="round"/>
-    `,
-  ),
-  // Panel 2: Sitting safely on a park bench off the path, calm check-in
-  svgDataUri(
-    "0 0 600 330",
-    `
-    <rect width="600" height="230" fill="#e0f2fe"/>
-    <rect y="230" width="600" height="100" fill="#86efac"/>
-    <rect x="120" y="185" width="360" height="22" rx="4" fill="#b45309" stroke="#1e1b18" stroke-width="3"/>
-    <rect x="120" y="220" width="360" height="22" rx="4" fill="#d97706" stroke="#1e1b18" stroke-width="3"/>
-    <line x1="150" y1="242" x2="150" y2="305" stroke="#1e1b18" stroke-width="6"/>
-    <line x1="450" y1="242" x2="450" y2="305" stroke="#1e1b18" stroke-width="6"/>
-    <circle cx="240" cy="145" r="24" fill="#fed7aa" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M216 140 C220 114, 260 114, 264 140 Z" fill="#2563eb" stroke="#1e1b18" stroke-width="3"/>
-    <rect x="214" y="172" width="52" height="62" rx="10" fill="#f97316" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="355" cy="145" r="24" fill="#fed7aa" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M331 142 C335 114, 378 114, 380 145" fill="#451a03" stroke="#1e1b18" stroke-width="3"/>
-    <rect x="329" y="172" width="52" height="62" rx="10" fill="#0d9488" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M329 195 L286 198" stroke="#0d9488" stroke-width="10" stroke-linecap="round"/>
-    `,
-  ),
-  // Panel 3: Rinsing scrape with clean water and placing a clean adhesive bandage
-  svgDataUri(
-    "0 0 600 330",
-    `
-    <rect width="600" height="330" fill="#f0f9ff"/>
-    <rect x="380" y="185" width="140" height="98" rx="12" fill="#ffffff" stroke="#1e1b18" stroke-width="3.5"/>
-    <rect x="425" y="165" width="50" height="22" rx="6" fill="none" stroke="#1e1b18" stroke-width="3.5"/>
-    <rect x="438" y="210" width="24" height="50" rx="3" fill="#ef4444"/>
-    <rect x="425" y="223" width="50" height="24" rx="3" fill="#ef4444"/>
-    <path d="M75 245 Q175 180 280 235 L260 310 L65 310 Z" fill="#fed7aa" stroke="#1e1b18" stroke-width="3.5"/>
-    <rect x="155" y="206" width="76" height="26" rx="12" fill="#fde68a" stroke="#1e1b18" stroke-width="3" transform="rotate(-8 193 219)"/>
-    <rect x="180" y="209" width="26" height="20" rx="4" fill="#ffffff" stroke="#1e1b18" stroke-width="2" transform="rotate(-8 193 219)"/>
-    <g fill="#38bdf8" stroke="#1e1b18" stroke-width="2.5">
-      <path d="M185 128 C185 106, 204 106, 204 128 C204 140, 185 140, 185 128 Z"/>
-      <path d="M216 156 C216 138, 232 138, 232 156 C232 166, 216 166, 216 156 Z"/>
-    </g>
-    `,
-  ),
-  // Panel 4: Calling an adult/teacher who arrives warmly; friend gives reassuring smile
-  svgDataUri(
-    "0 0 600 330",
-    `
-    <rect width="600" height="230" fill="#fef9c3"/>
-    <rect y="230" width="600" height="100" fill="#bbf7d0"/>
-    <circle cx="170" cy="140" r="28" fill="#fed7aa" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M142 136 C146 105, 195 105, 198 136" fill="#334155" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M132 174 L208 174 L218 282 L122 282 Z" fill="#7c3aed" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="325" cy="175" r="22" fill="#fed7aa" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M303 170 C306 146, 344 146, 347 170 Z" fill="#2563eb" stroke="#1e1b18" stroke-width="3"/>
-    <rect x="301" y="200" width="48" height="72" rx="10" fill="#f97316" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="435" cy="172" r="22" fill="#fed7aa" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M413 170 C416 144, 456 144, 458 172" fill="#451a03" stroke="#1e1b18" stroke-width="3"/>
-    <rect x="411" y="198" width="48" height="74" rx="10" fill="#0d9488" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="515" cy="122" r="26" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M502 122 L512 132 L530 112" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    `,
-  ),
-];
+const FIRST_AID_ART_FILES = [
+  "firstaid-1.webp",
+  "firstaid-2.webp",
+  "firstaid-3.webp",
+  "firstaid-4.webp",
+] as const;
+
+const BEES_WORKSHEET_ART_FILES = [
+  "bees-1.webp",
+  "bees-2.webp",
+  "bees-3.webp",
+  "bees-4.webp",
+  "bees-5.webp",
+  "bees-6.webp",
+] as const;
 
 const COLORING_FABLE_ART: readonly string[] = [
   // Panel 1 (Hero wide): Crisp B&W coloring art — Oak tree, crow holding cheese on branch, fox looking up
@@ -366,117 +177,7 @@ const COLORING_FABLE_ART: readonly string[] = [
   ),
 ];
 
-const BEES_WORKSHEET_ART: readonly string[] = [
-  // Panel 1: Warm meadow beehive with cheerful honeybee setting off
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="270" fill="#e0f2fe"/>
-    <rect y="270" width="400" height="110" fill="#86efac"/>
-    <line x1="0" y1="270" x2="400" y2="270" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M75 280 C75 185, 195 185, 195 280 Z" fill="#f59e0b" stroke="#1e1b18" stroke-width="3.5"/>
-    <line x1="84" y1="225" x2="186" y2="225" stroke="#1e1b18" stroke-width="3"/>
-    <line x1="78" y1="252" x2="192" y2="252" stroke="#1e1b18" stroke-width="3"/>
-    <circle cx="135" cy="264" r="14" fill="#451a03"/>
-    <ellipse cx="285" cy="215" rx="26" ry="18" fill="#facc15" stroke="#1e1b18" stroke-width="3"/>
-    <line x1="276" y1="198" x2="276" y2="232" stroke="#1e1b18" stroke-width="5"/>
-    <line x1="292" y1="198" x2="292" y2="232" stroke="#1e1b18" stroke-width="5"/>
-    <ellipse cx="282" cy="192" rx="14" ry="10" fill="#ffffff" fill-opacity="0.85" stroke="#1e1b18" stroke-width="2.5"/>
-    <circle cx="305" cy="212" r="3" fill="#1e1b18"/>
-    `,
-  ),
-  // Panel 2: Honeybee landing on a bright white-and-gold daisy
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#ecfeff"/>
-    <path d="M200 380 L200 245" stroke="#16a34a" stroke-width="9"/>
-    <g fill="#ffffff" stroke="#1e1b18" stroke-width="3">
-      <ellipse cx="200" cy="185" rx="18" ry="38"/>
-      <ellipse cx="200" cy="305" rx="18" ry="38"/>
-      <ellipse cx="140" cy="245" rx="38" ry="18"/>
-      <ellipse cx="260" cy="245" rx="38" ry="18"/>
-      <ellipse cx="158" cy="203" rx="28" ry="16" transform="rotate(-45 158 203)"/>
-      <ellipse cx="242" cy="203" rx="28" ry="16" transform="rotate(45 242 203)"/>
-      <ellipse cx="158" cy="287" rx="28" ry="16" transform="rotate(45 158 287)"/>
-      <ellipse cx="242" cy="287" rx="28" ry="16" transform="rotate(-45 242 287)"/>
-    </g>
-    <circle cx="200" cy="245" r="32" fill="#facc15" stroke="#1e1b18" stroke-width="3"/>
-    <ellipse cx="220" cy="212" rx="22" ry="15" fill="#facc15" stroke="#1e1b18" stroke-width="3"/>
-    <line x1="214" y1="198" x2="214" y2="226" stroke="#1e1b18" stroke-width="4"/>
-    <line x1="226" y1="198" x2="226" y2="226" stroke="#1e1b18" stroke-width="4"/>
-    `,
-  ),
-  // Panel 3: Close-up of golden pollen grains sticking to the bee's fuzzy legs
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#fef9c3"/>
-    <circle cx="200" cy="260" r="105" fill="#fde047" stroke="#1e1b18" stroke-width="3.5"/>
-    <ellipse cx="200" cy="225" rx="68" ry="44" fill="#facc15" stroke="#1e1b18" stroke-width="3.5"/>
-    <line x1="175" y1="184" x2="175" y2="266" stroke="#1e1b18" stroke-width="10"/>
-    <line x1="212" y1="182" x2="212" y2="268" stroke="#1e1b18" stroke-width="10"/>
-    <ellipse cx="195" cy="172" rx="34" ry="20" fill="#ffffff" fill-opacity="0.85" stroke="#1e1b18" stroke-width="3"/>
-    <g fill="#f59e0b" stroke="#1e1b18" stroke-width="2">
-      <circle cx="155" cy="278" r="9"/>
-      <circle cx="176" cy="288" r="8"/>
-      <circle cx="222" cy="284" r="9"/>
-      <circle cx="242" cy="272" r="8"/>
-      <circle cx="198" cy="295" r="7"/>
-    </g>
-    `,
-  ),
-  // Panel 4: Bee flying across meadow to a pink apple blossom carrying pollen
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#dbeafe"/>
-    <path d="M55 255 Q185 160 285 245" fill="none" stroke="#f59e0b" stroke-width="4" stroke-dasharray="8 8"/>
-    <g fill="#fbcfe8" stroke="#1e1b18" stroke-width="3">
-      <circle cx="305" cy="225" r="24"/>
-      <circle cx="338" cy="248" r="24"/>
-      <circle cx="324" cy="286" r="24"/>
-      <circle cx="286" cy="286" r="24"/>
-      <circle cx="272" cy="248" r="24"/>
-    </g>
-    <circle cx="305" cy="258" r="18" fill="#facc15" stroke="#1e1b18" stroke-width="3"/>
-    <ellipse cx="175" cy="205" rx="26" ry="18" fill="#facc15" stroke="#1e1b18" stroke-width="3"/>
-    <line x1="168" y1="188" x2="168" y2="222" stroke="#1e1b18" stroke-width="5"/>
-    <line x1="182" y1="188" x2="182" y2="222" stroke="#1e1b18" stroke-width="5"/>
-    <ellipse cx="174" cy="182" rx="14" ry="9" fill="#ffffff" stroke="#1e1b18" stroke-width="2.5"/>
-    `,
-  ),
-  // Panel 5: Pollinated blossom growing into a ripe red apple on a green branch
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#f0fdf4"/>
-    <path d="M20 195 Q200 175 380 205" fill="none" stroke="#78350f" stroke-width="14" stroke-linecap="round"/>
-    <path d="M200 192 L200 228" stroke="#78350f" stroke-width="6" stroke-linecap="round"/>
-    <path d="M200 212 C238 195, 258 218, 226 232 C210 238, 200 226, 200 212 Z" fill="#22c55e" stroke="#1e1b18" stroke-width="3"/>
-    <path d="M200 228 C148 216, 128 282, 165 326 C182 344, 198 338, 200 330 C202 338, 218 344, 235 326 C272 282, 252 216, 200 228 Z" fill="#ef4444" stroke="#1e1b18" stroke-width="3.5"/>
-    <ellipse cx="176" cy="266" rx="10" ry="20" fill="#fca5a5" opacity="0.65" transform="rotate(-15 176 266)"/>
-    `,
-  ),
-  // Panel 6: Honeycomb cells glowing golden back at the hive
-  svgDataUri(
-    "0 0 400 380",
-    `
-    <rect width="400" height="380" fill="#fef3c7"/>
-    <g fill="#fbbf24" stroke="#1e1b18" stroke-width="3">
-      <polygon points="150,200 178,216 178,248 150,264 122,248 122,216"/>
-      <polygon points="206,200 234,216 234,248 206,264 178,248 178,216"/>
-      <polygon points="262,200 290,216 290,248 262,264 234,248 234,216"/>
-      <polygon points="178,248 206,264 206,296 178,312 150,296 150,264"/>
-      <polygon points="234,248 262,264 262,296 234,312 206,296 206,264"/>
-    </g>
-    <ellipse cx="205" cy="165" rx="26" ry="18" fill="#facc15" stroke="#1e1b18" stroke-width="3"/>
-    <line x1="198" y1="148" x2="198" y2="182" stroke="#1e1b18" stroke-width="5"/>
-    <line x1="212" y1="148" x2="212" y2="182" stroke="#1e1b18" stroke-width="5"/>
-    <ellipse cx="204" cy="142" rx="14" ry="9" fill="#ffffff" stroke="#1e1b18" stroke-width="2.5"/>
-    `,
-  ),
-];
+
 
 // ---------------------------------------------------------------------------
 // Localized educational copy (en, cs, sk, pl)
@@ -495,7 +196,7 @@ interface ScienceCopy {
   bubbles: readonly [string, string, string, string, string, string];
 }
 
-const SCIENCE_COPY: Readonly<Record<BublaLocale, ScienceCopy>> = {
+const SCIENCE_COPY: Readonly<Record<FumettoLocale, ScienceCopy>> = {
   en: {
     title: "Photosynthesis: The Leaf's Solar Kitchen",
     description: "Six-panel illustrated biology comic explaining how plants turn sunlight, water, and carbon dioxide into glucose and oxygen.",
@@ -613,7 +314,7 @@ interface FirstAidCopy {
   hiddenDialogue: readonly [string, string, string, string];
 }
 
-const FIRST_AID_COPY: Readonly<Record<BublaLocale, FirstAidCopy>> = {
+const FIRST_AID_COPY: Readonly<Record<FumettoLocale, FirstAidCopy>> = {
   en: {
     title: "First Aid: Helping a Friend Safely",
     description: "Wordless four-panel classroom sequence for discussion, storytelling, and first-aid step ordering.",
@@ -709,7 +410,7 @@ interface FableCopy {
   moralCaption: string;
 }
 
-const FABLE_COPY: Readonly<Record<BublaLocale, FableCopy>> = {
+const FABLE_COPY: Readonly<Record<FumettoLocale, FableCopy>> = {
   en: {
     title: "The Fox and the Crow (Coloring Fable)",
     description: "Printable black-and-white coloring comic adapting Aesop's classic fable for early readers.",
@@ -791,7 +492,7 @@ interface WorksheetCopy {
   captions: readonly [string, string, string, string, string, string];
 }
 
-const WORKSHEET_COPY: Readonly<Record<BublaLocale, WorksheetCopy>> = {
+const WORKSHEET_COPY: Readonly<Record<FumettoLocale, WorksheetCopy>> = {
   en: {
     title: "How Bees Help Flowers (Fill-in-the-Blanks Worksheet)",
     description: "Six-panel student worksheet with ruled blank speech bubbles for writing the story of pollination.",
@@ -894,7 +595,7 @@ const WORKSHEET_COPY: Readonly<Record<BublaLocale, WorksheetCopy>> = {
 // Document builders
 // ---------------------------------------------------------------------------
 
-function buildIllustratedScience(locale: BublaLocale): BublaDocument {
+function buildIllustratedScience(locale: FumettoLocale): FumettoDocument {
   const copy = SCIENCE_COPY[locale];
   const theme = getComicTheme("franco-belgian");
   const panelIds = [
@@ -927,7 +628,7 @@ function buildIllustratedScience(locale: BublaLocale): BublaDocument {
   panelIds.forEach((panelId, i) => {
     panels[panelId] = {
       id: panelId,
-      imageUrl: PHOTOSYNTHESIS_ART[i],
+      imageUrl: exampleArt(PHOTOSYNTHESIS_ART_FILES[i]!),
       imageTransform: { ...DEFAULT_IMAGE_TRANSFORM },
       backgroundColor: theme.panelBackground,
       caption: copy.captions[i],
@@ -1013,7 +714,7 @@ function buildIllustratedScience(locale: BublaLocale): BublaDocument {
   };
 }
 
-function buildWordlessFirstAid(locale: BublaLocale): BublaDocument {
+function buildWordlessFirstAid(locale: FumettoLocale): FumettoDocument {
   const copy = FIRST_AID_COPY[locale];
   const theme = getComicTheme("classroom-clean");
   const panelIds = ["fa_p1", "fa_p2", "fa_p3", "fa_p4"] as const;
@@ -1039,7 +740,7 @@ function buildWordlessFirstAid(locale: BublaLocale): BublaDocument {
   panelIds.forEach((panelId, i) => {
     panels[panelId] = {
       id: panelId,
-      imageUrl: FIRST_AID_ART[i],
+      imageUrl: exampleArt(FIRST_AID_ART_FILES[i]!),
       imageTransform: { ...DEFAULT_IMAGE_TRANSFORM },
       backgroundColor: theme.panelBackground,
       placeholderPrompt: copy.prompts[i],
@@ -1125,7 +826,7 @@ function buildWordlessFirstAid(locale: BublaLocale): BublaDocument {
   };
 }
 
-function buildColoringFable(locale: BublaLocale): BublaDocument {
+function buildColoringFable(locale: FumettoLocale): FumettoDocument {
   const copy = FABLE_COPY[locale];
   const theme = getComicTheme("coloring-book");
   const panelIds = ["fab_p1", "fab_p2", "fab_p3", "fab_p4"] as const;
@@ -1305,7 +1006,7 @@ function buildColoringFable(locale: BublaLocale): BublaDocument {
   };
 }
 
-function buildWorksheetDialogue(locale: BublaLocale): BublaDocument {
+function buildWorksheetDialogue(locale: FumettoLocale): FumettoDocument {
   const copy = WORKSHEET_COPY[locale];
   const theme = getComicTheme("warm-notebook");
   const panelIds = ["ws_p1", "ws_p2", "ws_p3", "ws_p4", "ws_p5", "ws_p6"] as const;
@@ -1325,7 +1026,7 @@ function buildWorksheetDialogue(locale: BublaLocale): BublaDocument {
   panelIds.forEach((panelId, i) => {
     panels[panelId] = {
       id: panelId,
-      imageUrl: BEES_WORKSHEET_ART[i],
+      imageUrl: exampleArt(BEES_WORKSHEET_ART_FILES[i]!),
       imageTransform: { ...DEFAULT_IMAGE_TRANSFORM },
       backgroundColor: theme.panelBackground,
       caption: copy.captions[i],
@@ -1434,8 +1135,8 @@ function resolveStarterId(id: string): StarterComicId {
 
 export function createStarterDocument(
   id: StarterComicId,
-  locale: BublaLocale = "en",
-): BublaDocument {
+  locale: FumettoLocale = "en",
+): FumettoDocument {
   const canonical = resolveStarterId(id);
   switch (canonical) {
     case "illustrated-science":

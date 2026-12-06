@@ -19,8 +19,11 @@ import {
   tracePanelInWorker,
 } from "@/playback/workerClient";
 import {
+  bilateralFilter,
   computeDistanceTransform,
+  computeFlowXDoG,
   computeInkWidthMap,
+  computeStructureTensor,
   computeXDoG,
   DEFAULT_MAX_TRACE_SIDE,
   downscaleRgba,
@@ -593,7 +596,7 @@ describe("playback-xdog: XDoG edge isolation, 2D EDT width map, centerline strok
       (globalThis as Record<string, unknown>).window = globalThis;
       (globalThis as Record<string, unknown>).Worker = MockBlobWorker;
       URL.createObjectURL = () => {
-        const u = `blob:bubla-test-${createdUrls.length + 1}`;
+        const u = `blob:fumetto-test-${createdUrls.length + 1}`;
         createdUrls.push(u);
         return u;
       };
@@ -794,5 +797,213 @@ describe("playback-xdog: XDoG edge isolation, 2D EDT width map, centerline strok
     const centerP = (60 * w + 60) * 4;
     expect(colored[centerP]).toBeGreaterThanOrEqual(248);
     expect(colored[centerP + 3]).toBe(255);
+  });
+
+  it("SOTA inker primitives: bilateralFilter suppresses flat noise while preserving sharp edges, and computeStructureTensor extracts accurate tangent/normal flow", () => {
+    // 1. Bilateral pre-filter: flatten ±0.03 flat-region noise while keeping a 0.65 step edge razor sharp
+    const bw = 64;
+    const bh = 64;
+    const noisy = new Float32Array(bw * bh);
+    let seed = 1337;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0xffffffff - 0.5;
+    };
+    for (let y = 0; y < bh; y++) {
+      for (let x = 0; x < bw; x++) {
+        const base = x < 32 ? 0.2 : 0.85;
+        noisy[y * bw + x] = Math.max(0, Math.min(1, base + nextRand() * 0.06));
+      }
+    }
+
+    const denoised = bilateralFilter(noisy, bw, bh, 2, 1.6, 0.08);
+    let varBefore = 0;
+    let varAfter = 0;
+    let samples = 0;
+    for (let y = 6; y < bh - 6; y++) {
+      for (let x = 6; x < 24; x++) {
+        varBefore += (noisy[y * bw + x] - 0.2) ** 2;
+        varAfter += (denoised[y * bw + x] - 0.2) ** 2;
+        samples++;
+      }
+    }
+    const stdBefore = Math.sqrt(varBefore / samples);
+    const stdAfter = Math.sqrt(varAfter / samples);
+    expect(stdAfter).toBeLessThan(stdBefore * 0.4);
+    // Step edge jump across x=31 -> x=32 remains sharp (no Gaussian blurring across boundary)
+    const edgeJump = denoised[32 * bw + 32] - denoised[32 * bw + 31];
+    expect(edgeJump).toBeGreaterThan(0.55);
+
+    // 2. Structure tensor along a 45° diagonal ink line
+    const tw = 64;
+    const th = 64;
+    const diag = new Float32Array(tw * th).fill(1);
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < tw; x++) {
+        if (Math.abs(y - x) <= 1.5) {
+          diag[y * tw + x] = 0.05;
+        }
+      }
+    }
+    const st = computeStructureTensor(diag, tw, th, 1.6);
+    const mid = 32 * tw + 32;
+    expect(Math.hypot(st.tx[mid], st.ty[mid])).toBeCloseTo(1, 3);
+    expect(Math.hypot(st.nx[mid], st.ny[mid])).toBeCloseTo(1, 3);
+    // Tangent and normal must be orthogonal
+    expect(Math.abs(st.tx[mid] * st.nx[mid] + st.ty[mid] * st.ny[mid])).toBeLessThan(1e-4);
+    // Along y = x, tangent is ±(1/√2, 1/√2) and coherence is near 1
+    expect(Math.abs(st.tx[mid])).toBeCloseTo(Math.SQRT1_2, 2);
+    expect(Math.abs(st.ty[mid])).toBeCloseTo(Math.SQRT1_2, 2);
+    expect(st.coherence[mid]).toBeGreaterThan(0.9);
+  });
+
+  it("produces smooth 256-level anti-aliased gray transitions along diagonal ink edges, pure white (>=250) flat interiors, and supports both coloring and comic-halftone styles", () => {
+    const width = 260;
+    const height = 200;
+    const rgba = createRgbaCanvas(width, height, SKY_BLUE);
+
+    // Colorful scene with flat regions, diagonal ink stroke, circular contour, and dark navy shadow
+    fillRect(rgba, width, height, 0, 110, width, 90, MEADOW_GREEN);
+    fillRect(rgba, width, height, 24, 126, 110, 56, DARK_NAVY);
+    fillCircle(rgba, width, height, 195, 62, 34, CRIMSON_RED);
+    strokeCircle(rgba, width, height, 195, 62, 34, 3, BLACK_INK);
+
+    // Draw a crisp diagonal black ink line from (24, 20) -> (144, 104)
+    for (let y = 16; y <= 108; y++) {
+      for (let x = 20; x <= 148; x++) {
+        const dist = Math.abs((y - 20) - 0.7 * (x - 24)) / Math.hypot(1, 0.7);
+        if (dist <= 1.5) {
+          setPixel(rgba, width, height, x, y, BLACK_INK);
+        }
+      }
+    }
+
+    const flow = computeFlowXDoG(rgba, width, height);
+    expect(flow.width).toBe(width);
+    expect(flow.height).toBe(height);
+
+    // 1. Clean "coloring" style (default Franco-Belgian AA coloring book line art)
+    const coloringOut = renderColoringLineArt(rgba, width, height, { style: "coloring" });
+
+    // Verify anti-aliased intermediate gray values along the diagonal ink edge (NOT binary 0/255!)
+    let diagonalCorePixels = 0;
+    let diagonalAaPixels = 0;
+    const uniqueDiagGrays = new Set<number>();
+    for (let y = 26; y <= 98; y++) {
+      for (let x = 32; x <= 136; x++) {
+        const dist = Math.abs((y - 20) - 0.7 * (x - 24)) / Math.hypot(1, 0.7);
+        if (dist <= 4.5) {
+          const v = coloringOut[(y * width + x) * 4];
+          if (v <= 40) {
+            diagonalCorePixels++;
+          } else if (v >= 45 && v <= 235) {
+            diagonalAaPixels++;
+            uniqueDiagGrays.add(v);
+          }
+        }
+      }
+    }
+    expect(diagonalCorePixels).toBeGreaterThan(100);
+    expect(diagonalAaPixels).toBeGreaterThan(150);
+    expect(uniqueDiagGrays.size).toBeGreaterThanOrEqual(8);
+
+    // Also verify smooth continuous 256-level AA around the curved circle perimeter (all diagonal angles)
+    let circleAaPixels = 0;
+    const uniqueCircleGrays = new Set<number>();
+    for (let y = 22; y <= 102; y++) {
+      for (let x = 155; x <= 235; x++) {
+        const dc = Math.hypot(x - 195, y - 62);
+        if (dc >= 29 && dc <= 39) {
+          const v = coloringOut[(y * width + x) * 4];
+          if (v >= 45 && v <= 235) {
+            circleAaPixels++;
+            uniqueCircleGrays.add(v);
+          }
+        }
+      }
+    }
+    expect(circleAaPixels).toBeGreaterThan(120);
+    expect(uniqueCircleGrays.size).toBeGreaterThanOrEqual(25);
+
+    // Verify pure white interiors (>= 250) across ALL flat color regions in "coloring" mode
+    const checkFlatPatchPureWhite = (
+      buf: Uint8ClampedArray,
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+    ) => {
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const p = (y * width + x) * 4;
+          expect(buf[p]).toBeGreaterThanOrEqual(250);
+          expect(buf[p + 1]).toBeGreaterThanOrEqual(250);
+          expect(buf[p + 2]).toBeGreaterThanOrEqual(250);
+        }
+      }
+    };
+    checkFlatPatchPureWhite(coloringOut, 95, 16, 145, 42); // sky blue flat region
+    checkFlatPatchPureWhite(coloringOut, 182, 50, 208, 74); // crimson sun interior
+    checkFlatPatchPureWhite(coloringOut, 44, 142, 114, 166); // dark navy interior
+    checkFlatPatchPureWhite(coloringOut, 165, 136, 235, 180); // meadow green interior
+
+    // 2. Classic "comic-halftone" style (AA comic ink + 45° Ben-Day dot screen in mid-dark shadows)
+    const halftoneOut = renderColoringLineArt(rgba, width, height, { style: "comic-halftone" });
+
+    // Bright sky region stays pure white (>= 250) even in comic-halftone mode
+    checkFlatPatchPureWhite(halftoneOut, 95, 16, 145, 42);
+
+    // Mid-dark navy shadow block exhibits a clean Ben-Day halftone dot pattern (mix of dots + white gaps)
+    let halftoneDarkDots = 0;
+    let halftoneWhiteGaps = 0;
+    for (let y = 140; y <= 168; y++) {
+      for (let x = 42; x <= 116; x++) {
+        const v = halftoneOut[(y * width + x) * 4];
+        if (v < 165) halftoneDarkDots++;
+        else if (v >= 245) halftoneWhiteGaps++;
+      }
+    }
+    const totalShadowSample = (168 - 140 + 1) * (116 - 42 + 1);
+    expect(halftoneDarkDots).toBeGreaterThan(totalShadowSample * 0.15);
+    expect(halftoneWhiteGaps).toBeGreaterThan(totalShadowSample * 0.15);
+
+    // Diagonal ink stroke remains crisp dark AA ink in comic-halftone mode as well
+    let halftoneDiagCores = 0;
+    for (let y = 26; y <= 98; y++) {
+      for (let x = 32; x <= 136; x++) {
+        const dist = Math.abs((y - 20) - 0.7 * (x - 24)) / Math.hypot(1, 0.7);
+        if (dist <= 2.0 && halftoneOut[(y * width + x) * 4] <= 40) {
+          halftoneDiagCores++;
+        }
+      }
+    }
+    expect(halftoneDiagCores).toBeGreaterThan(100);
+  });
+
+  it("runs the full SOTA artistic line-art pipeline in < 400ms on a 640px comic panel", () => {
+    const w = 640;
+    const h = 480;
+    const rgba = createRgbaCanvas(w, h, SKY_BLUE);
+    fillRect(rgba, w, h, 0, 260, w, 220, MEADOW_GREEN);
+    fillCircle(rgba, w, h, 460, 140, 72, CRIMSON_RED);
+    strokeCircle(rgba, w, h, 460, 140, 72, 4, BLACK_INK);
+    strokeRect(rgba, w, h, 48, 56, 220, 150, 4, BLACK_INK);
+    fillRect(rgba, w, h, 72, 310, 260, 120, DARK_NAVY);
+
+    // Warm up JIT once on a tiny patch so timing reflects real runtime rather than cold compilation
+    renderColoringLineArt(createRgbaCanvas(32, 32, WHITE), 32, 32, { style: "coloring" });
+
+    const t0 = performance.now();
+    const outColoring = renderColoringLineArt(rgba, w, h, { style: "coloring" });
+    const coloringElapsedMs = performance.now() - t0;
+
+    const t1 = performance.now();
+    const outHalftone = renderColoringLineArt(rgba, w, h, { style: "comic-halftone" });
+    const halftoneElapsedMs = performance.now() - t1;
+
+    expect(outColoring.length).toBe(w * h * 4);
+    expect(outHalftone.length).toBe(w * h * 4);
+    expect(coloringElapsedMs).toBeLessThan(400);
+    expect(halftoneElapsedMs).toBeLessThan(400);
   });
 });

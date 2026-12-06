@@ -5,45 +5,45 @@ export type { Locales };
 
 declare global {
   interface Window {
-    /** Set by the embedding host (e.g. sciobot-next) before Bubla mount in embed mode */
-    __BUBLA_LOCALE__?: string;
+    /** Set by the embedding host (e.g. sciobot-next) before Fumetto mount in embed mode */
+    __FUMETTO_LOCALE__?: string;
   }
 }
 
-export const BUBLA_LOCALES: readonly Locales[] = ["en", "cs", "sk", "pl"] as const;
+export const FUMETTO_LOCALES: readonly Locales[] = ["en", "cs", "sk", "pl"] as const;
 
-export const bublaDefaultLocale: Locales = "en";
+export const fumettoDefaultLocale: Locales = "en";
 
-export function isBublaLocale(value: unknown): value is Locales {
+export function isFumettoLocale(value: unknown): value is Locales {
   return typeof value === "string" && isLocale(value);
 }
 
 function detectLocale(): Locales {
-  if (typeof window === "undefined") return bublaDefaultLocale;
+  if (typeof window === "undefined") return fumettoDefaultLocale;
 
   try {
     const urlLocale = new URLSearchParams(window.location.search).get("locale");
-    if (urlLocale && isBublaLocale(urlLocale)) return urlLocale;
+    if (urlLocale && isFumettoLocale(urlLocale)) return urlLocale;
   } catch {
     // Ignore non-standard location objects in test/embed environments
   }
 
-  const hostLocale = window.__BUBLA_LOCALE__;
-  if (hostLocale && isBublaLocale(hostLocale)) return hostLocale;
+  const hostLocale = window.__FUMETTO_LOCALE__;
+  if (hostLocale && isFumettoLocale(hostLocale)) return hostLocale;
 
-  return bublaDefaultLocale;
+  return fumettoDefaultLocale;
 }
 
 let currentLocale: Locales | null = null;
 const listeners = new Set<(locale: Locales) => void>();
 
-export function getBublaLocale(): Locales {
+export function getFumettoLocale(): Locales {
   return currentLocale ?? detectLocale();
 }
 
-export function setBublaLocale(locale: Locales): void {
-  if (!isBublaLocale(locale)) return;
-  const previous = getBublaLocale();
+export function setFumettoLocale(locale: Locales): void {
+  if (!isFumettoLocale(locale)) return;
+  const previous = getFumettoLocale();
   currentLocale = locale;
 
   if (typeof document !== "undefined") {
@@ -57,7 +57,7 @@ export function setBublaLocale(locale: Locales): void {
   }
 }
 
-export function subscribeBublaLocale(listener: (locale: Locales) => void): () => void {
+export function subscribeFumettoLocale(listener: (locale: Locales) => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

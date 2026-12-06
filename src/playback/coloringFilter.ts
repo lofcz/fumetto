@@ -1,23 +1,36 @@
-import { computeXDoG } from "./xdog";
+import { computeFlowXDoG } from "./xdog";
+
+export type ColoringFilterStyle = "coloring" | "comic-halftone";
 
 export interface ColoringFilterOptions {
+  /**
+   * Visual rendering style:
+   * - `"coloring"`: ultra-clean Franco-Belgian anti-aliased coloring book line art
+   *   with crisp outlines and pure white fillable regions (default).
+   * - `"comic-halftone"`: crisp anti-aliased comic ink plus a subtle classic 45°
+   *   angled Ben-Day halftone dot screen in mid-dark shadow tones.
+   */
+  style?: ColoringFilterStyle;
   /** Edge extraction sensitivity in [0..1]. Default: 0.52. */
   sensitivity?: number;
   /** RGB ink color tuple. Default: [24, 24, 27] (#18181b Ink). */
   lineColor?: [number, number, number];
   /** RGB paper color tuple. Default: [255, 255, 255]. */
   paperColor?: [number, number, number];
-  /** Use soft anti-aliased XDoG ramp instead of hard 1-bit threshold. Default: true. */
+  /** Use smooth 256-level anti-aliased Hermite ramp instead of hard 1-bit threshold. Default: true. */
   softAntialias?: boolean;
   /** Maximum canvas side in pixels for print-crisp output. Default: 1600. */
   maxDimension?: number;
 }
 
+const DEFAULT_STYLE: ColoringFilterStyle = "coloring";
 const DEFAULT_SENSITIVITY = 0.52;
 const DEFAULT_LINE_COLOR: [number, number, number] = [24, 24, 27];
 const DEFAULT_PAPER_COLOR: [number, number, number] = [255, 255, 255];
 const DEFAULT_MAX_DIMENSION = 1600;
 const DEFAULT_CACHE_CAPACITY = 32;
+const HALFTONE_CELL_SIZE = 5.5;
+const COS45 = Math.SQRT1_2;
 
 class LruCache<K, V> {
   private readonly maxEntries: number;
@@ -62,16 +75,24 @@ function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  if (x <= edge0) return 0;
+  if (x >= edge1) return 1;
+  const t = (x - edge0) / (edge1 - edge0);
+  return t * t * (3 - 2 * t);
+}
+
 function serializeFilterKey(
   baseKey: string,
   opts: ColoringFilterOptions | undefined,
   maxDimension: number,
 ): string {
+  const style = opts?.style ?? DEFAULT_STYLE;
   const sens = (opts?.sensitivity ?? DEFAULT_SENSITIVITY).toFixed(3);
   const lc = opts?.lineColor ?? DEFAULT_LINE_COLOR;
   const pc = opts?.paperColor ?? DEFAULT_PAPER_COLOR;
   const soft = opts?.softAntialias ?? true ? "1" : "0";
-  return `${baseKey}|s:${sens}|lc:${lc[0]},${lc[1]},${lc[2]}|pc:${pc[0]},${pc[1]},${pc[2]}|aa:${soft}|m:${maxDimension}`;
+  return `${baseKey}|st:${style}|s:${sens}|lc:${lc[0]},${lc[1]},${lc[2]}|pc:${pc[0]},${pc[1]},${pc[2]}|aa:${soft}|m:${maxDimension}`;
 }
 
 /**
@@ -116,9 +137,11 @@ function cleanupInkMask(inkMask: Uint8Array, width: number, height: number): Uin
 }
 
 /**
- * Pure RGBA -> B&W printable coloring-page RGBA buffer (DOM-free, unit-testable).
- * Reuses `computeXDoG` from `./xdog` plus morphological speckle cleanup so full-color
- * comic illustrations become crisp black-on-white coloring-book line art.
+ * Pure RGBA -> SOTA publication-grade comic inker RGBA buffer (DOM-free, unit-testable).
+ * Uses `computeFlowXDoG` (Bilateral Pre-Filter -> Structure Tensor ETF -> 1D Normal DoG
+ * -> Tangent LIC -> Multi-Scale Scharr Reinforcement -> Continuous Hermite AA) so
+ * full-color comic illustrations become silky 256-level anti-aliased line art (`"coloring"`)
+ * or classic comic ink with 45° angled Ben-Day shadow halftones (`"comic-halftone"`).
  */
 export function applyColoringFilterToRgba(
   rgba: Uint8ClampedArray | Uint8Array,
@@ -132,17 +155,17 @@ export function applyColoringFilterToRgba(
     return out;
   }
 
+  const style = opts?.style ?? DEFAULT_STYLE;
   const sensitivity = clamp(opts?.sensitivity ?? DEFAULT_SENSITIVITY, 0, 1);
   const lineColor = opts?.lineColor ?? DEFAULT_LINE_COLOR;
   const paperColor = opts?.paperColor ?? DEFAULT_PAPER_COLOR;
   const softAntialias = opts?.softAntialias ?? true;
+  const useHalftone = style === "comic-halftone";
 
-  const { response, inkMask } = computeXDoG(rgba, width, height, { sensitivity });
-  const cleanedInk = cleanupInkMask(inkMask, width, height);
-
-  const lowClip = 0.16;
-  const highClip = 0.84;
-  const clipSpan = highClip - lowClip;
+  const { response, inkMask, filteredGray } = computeFlowXDoG(rgba, width, height, {
+    sensitivity,
+  });
+  const cleanedInk = softAntialias ? null : cleanupInkMask(inkMask, width, height);
 
   const lr = lineColor[0];
   const lg = lineColor[1];
@@ -151,46 +174,86 @@ export function applyColoringFilterToRgba(
   const dg = paperColor[1] - lg;
   const db = paperColor[2] - lb;
 
-  for (let i = 0; i < pixelCount; i++) {
-    const p = i * 4;
-    const alpha = rgba[p + 3];
-    if (alpha < 8) {
-      out[p] = paperColor[0];
-      out[p + 1] = paperColor[1];
-      out[p + 2] = paperColor[2];
-      out[p + 3] = alpha;
-      continue;
-    }
+  const invCell = COS45 / HALFTONE_CELL_SIZE;
+  const aaHalfWidth = 0.85 / HALFTONE_CELL_SIZE;
 
-    const isInk = cleanedInk[i] !== 0;
-    const wasInk = inkMask[i] !== 0;
-    let paperFactor: number;
-
-    if (!softAntialias) {
-      paperFactor = isInk ? 0 : 1;
-    } else if (!isInk && wasInk) {
-      // Removed isolated speckle -> pure paper
-      paperFactor = 1;
-    } else if (isInk && !wasInk) {
-      // Filled pinhole inside ink stroke -> solid ink
-      paperFactor = 0;
-    } else {
-      const r = clamp(response[i], 0, 1);
-      if (!isInk && r >= highClip) {
-        paperFactor = 1;
-      } else if (r <= lowClip) {
-        paperFactor = 0;
-      } else {
-        const u = clamp((r - lowClip) / clipSpan, 0, 1);
-        const smooth = u * u * (3 - 2 * u);
-        paperFactor = isInk ? Math.min(smooth, 0.32) : smooth;
+  if (!useHalftone) {
+    for (let i = 0; i < pixelCount; i++) {
+      const p = i * 4;
+      const alpha = rgba[p + 3];
+      if (alpha < 8) {
+        out[p] = paperColor[0];
+        out[p + 1] = paperColor[1];
+        out[p + 2] = paperColor[2];
+        out[p + 3] = alpha;
+        continue;
       }
+
+      const paperFactor = softAntialias
+        ? clamp(response[i], 0, 1)
+        : cleanedInk![i] !== 0
+          ? 0
+          : 1;
+
+      out[p] = clamp(Math.round(lr + dr * paperFactor), 0, 255);
+      out[p + 1] = clamp(Math.round(lg + dg * paperFactor), 0, 255);
+      out[p + 2] = clamp(Math.round(lb + db * paperFactor), 0, 255);
+      out[p + 3] = alpha;
     }
 
-    out[p] = clamp(Math.round(lr + dr * paperFactor), 0, 255);
-    out[p + 1] = clamp(Math.round(lg + dg * paperFactor), 0, 255);
-    out[p + 2] = clamp(Math.round(lb + db * paperFactor), 0, 255);
-    out[p + 3] = alpha;
+    return out;
+  }
+
+  // "comic-halftone": crisp AA comic ink + subtle classic 45° Ben-Day dot screen in mid-dark shadows
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const i = row + x;
+      const p = i * 4;
+      const alpha = rgba[p + 3];
+      if (alpha < 8) {
+        out[p] = paperColor[0];
+        out[p + 1] = paperColor[1];
+        out[p + 2] = paperColor[2];
+        out[p + 3] = alpha;
+        continue;
+      }
+
+      const lineInk = softAntialias
+        ? 1 - clamp(response[i], 0, 1)
+        : cleanedInk![i] !== 0
+          ? 1
+          : 0;
+
+      let dotInk = 0;
+      const lum = filteredGray[i];
+      if (lum < 0.62) {
+        // Subtle 45° Ben-Day halftone screen in mid-dark shadow tones only
+        const shadowTone = 1 - smoothstep(0.08, 0.62, lum);
+        const dotRadius = Math.sqrt(shadowTone) * 0.36;
+        if (dotRadius > 0.01) {
+          const u = (x + y) * invCell;
+          const v = (y - x) * invCell;
+          const fu = u - Math.floor(u) - 0.5;
+          const fv = v - Math.floor(v) - 0.5;
+          const dist = Math.sqrt(fu * fu + fv * fv);
+          if (softAntialias) {
+            const dotMask = 1 - smoothstep(dotRadius - aaHalfWidth, dotRadius + aaHalfWidth, dist);
+            dotInk = dotMask * 0.72;
+          } else {
+            dotInk = dist <= dotRadius ? 1 : 0;
+          }
+        }
+      }
+
+      const finalInk = lineInk >= dotInk ? lineInk : dotInk;
+      const paperFactor = 1 - finalInk;
+
+      out[p] = clamp(Math.round(lr + dr * paperFactor), 0, 255);
+      out[p + 1] = clamp(Math.round(lg + dg * paperFactor), 0, 255);
+      out[p + 2] = clamp(Math.round(lb + db * paperFactor), 0, 255);
+      out[p + 3] = alpha;
+    }
   }
 
   return out;

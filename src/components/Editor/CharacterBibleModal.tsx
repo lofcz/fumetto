@@ -288,6 +288,8 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
             type="button"
             className={styles.iconBtn}
             onClick={onClose}
+            data-tooltip={LL.common.close()}
+            data-tooltip-placement="bottom"
             aria-label={LL.common.close()}
           >
             <X size={17} />
@@ -370,11 +372,11 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
               <>
                 <div className={styles.fieldRow}>
                   <div className={styles.field}>
-                    <label className={styles.fieldLabel} htmlFor="bubla-char-name">
+                    <label className={styles.fieldLabel} htmlFor="fumetto-char-name">
                       {LL.characters.name()}
                     </label>
                     <input
-                      id="bubla-char-name"
+                      id="fumetto-char-name"
                       type="text"
                       className={styles.textInput}
                       disabled={readOnly}
@@ -390,11 +392,11 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
                   </div>
 
                   <div className={styles.field}>
-                    <label className={styles.fieldLabel} htmlFor="bubla-char-aliases">
+                    <label className={styles.fieldLabel} htmlFor="fumetto-char-aliases">
                       {LL.characters.aliases()}
                     </label>
                     <input
-                      id="bubla-char-aliases"
+                      id="fumetto-char-aliases"
                       type="text"
                       className={styles.textInput}
                       disabled={readOnly}
@@ -418,11 +420,11 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.fieldLabel} htmlFor="bubla-char-desc">
+                  <label className={styles.fieldLabel} htmlFor="fumetto-char-desc">
                     {LL.characters.description()}
                   </label>
                   <textarea
-                    id="bubla-char-desc"
+                    id="fumetto-char-desc"
                     className={styles.textArea}
                     disabled={readOnly}
                     rows={3}
@@ -540,6 +542,8 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
                           <button
                             type="button"
                             className={styles.paletteRemoveBtn}
+                            data-tooltip={`${LL.common.remove()} ${hex}`}
+                            data-tooltip-placement="top"
                             aria-label={`${LL.common.remove()} ${hex}`}
                             onClick={() => handleRemovePaletteColor(hex)}
                           >
@@ -575,11 +579,11 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
 
                 {/* Teaching Notes */}
                 <div className={styles.field}>
-                  <label className={styles.fieldLabel} htmlFor="bubla-char-notes">
+                  <label className={styles.fieldLabel} htmlFor="fumetto-char-notes">
                     {LL.characters.notes()}
                   </label>
                   <textarea
-                    id="bubla-char-notes"
+                    id="fumetto-char-notes"
                     className={styles.textArea}
                     disabled={readOnly}
                     rows={2}

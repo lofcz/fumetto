@@ -228,7 +228,7 @@ const pl = {
     png: "Obraz PNG",
     svg: "Wektorowy SVG",
     wireframe: "Szkic układu",
-    json: "Plik Bubla JSON",
+    json: "Plik Fumetto JSON",
     scopeCurrentPage: "Bieżąca strona",
     scopeAllPages: "Wszystkie strony",
     dpi: "Rozdzielczość",

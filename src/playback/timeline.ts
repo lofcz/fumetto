@@ -1,6 +1,6 @@
 import { getPageFormat } from "@/model/pageFormats";
 import type {
-  BublaDocument,
+  FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicPanel,
@@ -310,7 +310,7 @@ function computeBubbleBeatDurationMs(
  */
 export function buildPlaybackTimeline(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   panelPlans: PanelPlaybackPlan[],
   opts?: Partial<PlaybackOptions>,
 ): PlaybackTimeline {

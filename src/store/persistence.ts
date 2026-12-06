@@ -1,11 +1,11 @@
 import Dexie, { type Table } from "dexie";
 import {
   deserializeDocument,
-  migrateBublaDocument,
+  migrateFumettoDocument,
   serializeDocument,
   type DeserializeResult,
 } from "../model/serialization";
-import type { BublaDocument, BublaLocale } from "../types/comic";
+import type { FumettoDocument, FumettoLocale } from "../types/comic";
 import {
   DEFAULT_MAX_HISTORY_BYTES,
   DEFAULT_MAX_HISTORY_ENTRIES,
@@ -14,11 +14,11 @@ import {
 } from "./history";
 import type { UiPreferences } from "./uiStore";
 
-export const DEFAULT_BUBLA_DB_NAME = "bubla-editor-db";
-export const DEFAULT_UI_PREFERENCES_KEY = "bubla:ui-preferences";
-export const BUBLA_FILE_EXTENSION = ".bubla.json";
+export const DEFAULT_FUMETTO_DB_NAME = "fumetto-editor-db";
+export const DEFAULT_UI_PREFERENCES_KEY = "fumetto:ui-preferences";
+export const FUMETTO_FILE_EXTENSION = ".fumetto.json";
 
-const VALID_LOCALES: ReadonlySet<BublaLocale> = new Set([
+const VALID_LOCALES: ReadonlySet<FumettoLocale> = new Set([
   "en",
   "cs",
   "sk",
@@ -130,7 +130,7 @@ export function classifyPersistenceError(error: unknown): {
  * Computes a compact deterministic structural fingerprint of a document so
  * hydrated history snapshots can detect stale/diverged documents before applying patches.
  */
-export function computeDocumentFingerprint(doc: BublaDocument): string {
+export function computeDocumentFingerprint(doc: FumettoDocument): string {
   const pageParts = doc.pages.map((page) => {
     const panelIds = Object.keys(page.panels).sort().join(",");
     const bubbleIds = page.bubbles.map((b) => b.id).join(",");
@@ -142,12 +142,12 @@ export function computeDocumentFingerprint(doc: BublaDocument): string {
   return `${doc.id}#${doc.version}#${doc.pages.length}#c:${charIds}#${pageParts.join(";")}`;
 }
 
-export class BublaDatabase extends Dexie {
+export class FumettoDatabase extends Dexie {
   drafts!: Table<StoredDraftRecord, string>;
   draftPayloads!: Table<StoredDraftPayloadRecord, string>;
   history!: Table<StoredHistoryRecord, string>;
 
-  constructor(dbName: string = DEFAULT_BUBLA_DB_NAME) {
+  constructor(dbName: string = DEFAULT_FUMETTO_DB_NAME) {
     super(dbName);
     this.version(1).stores({
       drafts: "id, updatedAt, title",
@@ -184,20 +184,20 @@ export class BublaDatabase extends Dexie {
   }
 }
 
-const dbInstances = new Map<string, BublaDatabase>();
+const dbInstances = new Map<string, FumettoDatabase>();
 
-export function getBublaDb(
-  dbName: string = DEFAULT_BUBLA_DB_NAME,
-): BublaDatabase {
+export function getFumettoDb(
+  dbName: string = DEFAULT_FUMETTO_DB_NAME,
+): FumettoDatabase {
   let instance = dbInstances.get(dbName);
   if (!instance) {
-    instance = new BublaDatabase(dbName);
+    instance = new FumettoDatabase(dbName);
     dbInstances.set(dbName, instance);
   }
   return instance;
 }
 
-function parseOrMigrateDraftJson(rawJson: unknown): BublaDocument | null {
+function parseOrMigrateDraftJson(rawJson: unknown): FumettoDocument | null {
   if (typeof rawJson !== "string" || rawJson.trim().length === 0) {
     return null;
   }
@@ -205,7 +205,7 @@ function parseOrMigrateDraftJson(rawJson: unknown): BublaDocument | null {
   if (parsed.ok) {
     return parsed.document;
   }
-  const migrated = migrateBublaDocument(rawJson);
+  const migrated = migrateFumettoDocument(rawJson);
   return migrated.ok ? migrated.document : null;
 }
 
@@ -222,10 +222,10 @@ function isValidStoredHistoryEntry(entry: unknown): entry is HistoryEntry {
 }
 
 export async function saveDocumentDraft(
-  doc: BublaDocument,
-  db?: BublaDatabase,
+  doc: FumettoDocument,
+  db?: FumettoDatabase,
 ): Promise<void> {
-  const database = db ?? getBublaDb();
+  const database = db ?? getFumettoDb();
   const documentJson = serializeDocument(doc);
   const now = Date.now();
 
@@ -264,8 +264,8 @@ export async function saveDocumentDraft(
 }
 
 export async function saveDocumentDraftSafe(
-  doc: BublaDocument,
-  db?: BublaDatabase,
+  doc: FumettoDocument,
+  db?: FumettoDatabase,
 ): Promise<PersistenceResult<void>> {
   try {
     await saveDocumentDraft(doc, db);
@@ -283,10 +283,10 @@ export async function saveDocumentDraftSafe(
 
 export async function loadDocumentDraft(
   docId: string,
-  db?: BublaDatabase,
-): Promise<BublaDocument | null> {
+  db?: FumettoDatabase,
+): Promise<FumettoDocument | null> {
   try {
-    const database = db ?? getBublaDb();
+    const database = db ?? getFumettoDb();
     let rawJson: unknown;
     if (database.draftPayloads) {
       const payload = await database.draftPayloads.get(docId);
@@ -308,12 +308,12 @@ export async function loadDocumentDraft(
 }
 
 export async function listDocumentDrafts(
-  db?: BublaDatabase,
+  db?: FumettoDatabase,
 ): Promise<
   Array<Pick<StoredDraftRecord, "id" | "title" | "updatedAt" | "pageCount">>
 > {
   try {
-    const database = db ?? getBublaDb();
+    const database = db ?? getFumettoDb();
     const records = await database.drafts
       .orderBy("updatedAt")
       .reverse()
@@ -331,9 +331,9 @@ export async function listDocumentDrafts(
 
 export async function deleteDocumentDraft(
   docId: string,
-  db?: BublaDatabase,
+  db?: FumettoDatabase,
 ): Promise<void> {
-  const database = db ?? getBublaDb();
+  const database = db ?? getFumettoDb();
   if (database.draftPayloads) {
     await Promise.all([
       database.drafts.delete(docId),
@@ -348,14 +348,14 @@ export async function saveHistorySnapshot(
   docId: string,
   past: HistoryEntry[],
   future: HistoryEntry[],
-  db?: BublaDatabase,
+  db?: FumettoDatabase,
   options?: {
     documentFingerprint?: string;
     maxEntries?: number;
     maxBytes?: number;
   },
 ): Promise<void> {
-  const database = db ?? getBublaDb();
+  const database = db ?? getFumettoDb();
   const maxEntries = options?.maxEntries ?? DEFAULT_MAX_HISTORY_ENTRIES;
   const maxBytes = options?.maxBytes ?? DEFAULT_MAX_HISTORY_BYTES;
   const boundedPast = trimHistoryStack(past, maxEntries, maxBytes);
@@ -377,7 +377,7 @@ export async function saveHistorySnapshotSafe(
   docId: string,
   past: HistoryEntry[],
   future: HistoryEntry[],
-  db?: BublaDatabase,
+  db?: FumettoDatabase,
   options?: {
     documentFingerprint?: string;
     maxEntries?: number;
@@ -400,11 +400,11 @@ export async function saveHistorySnapshotSafe(
 
 export async function loadHistorySnapshot(
   docId: string,
-  db?: BublaDatabase,
+  db?: FumettoDatabase,
   options?: { expectedFingerprint?: string },
 ): Promise<{ past: HistoryEntry[]; future: HistoryEntry[] } | null> {
   try {
-    const database = db ?? getBublaDb();
+    const database = db ?? getFumettoDb();
     const record = await database.history.get(docId);
     if (!record) {
       return null;
@@ -431,25 +431,25 @@ export async function loadHistorySnapshot(
 
 export async function clearHistorySnapshots(
   docId: string,
-  db?: BublaDatabase,
+  db?: FumettoDatabase,
 ): Promise<void> {
-  const database = db ?? getBublaDb();
+  const database = db ?? getFumettoDb();
   await database.history.delete(docId);
 }
 
 export async function saveDraftToIndexedDb(
-  doc: BublaDocument,
-  db?: BublaDatabase,
+  doc: FumettoDocument,
+  db?: FumettoDatabase,
 ): Promise<void> {
   await saveDocumentDraft(doc, db);
 }
 
 export async function loadDraftFromIndexedDb(
   docId?: string,
-  db?: BublaDatabase,
-): Promise<BublaDocument | null> {
+  db?: FumettoDatabase,
+): Promise<FumettoDocument | null> {
   try {
-    const database = db ?? getBublaDb();
+    const database = db ?? getFumettoDb();
     if (docId) {
       return await loadDocumentDraft(docId, database);
     }
@@ -488,9 +488,9 @@ export async function loadDraftFromIndexedDb(
 
 export async function clearDraftFromIndexedDb(
   docId?: string,
-  db?: BublaDatabase,
+  db?: FumettoDatabase,
 ): Promise<void> {
-  const database = db ?? getBublaDb();
+  const database = db ?? getFumettoDb();
   if (docId) {
     const tasks: Promise<unknown>[] = [
       database.drafts.delete(docId),
@@ -546,9 +546,9 @@ export function loadUiPreferences(
 
     if (
       typeof record.locale === "string" &&
-      VALID_LOCALES.has(record.locale as BublaLocale)
+      VALID_LOCALES.has(record.locale as FumettoLocale)
     ) {
-      prefs.locale = record.locale as BublaLocale;
+      prefs.locale = record.locale as FumettoLocale;
     }
     if (typeof record.showGrid === "boolean") {
       prefs.showGrid = record.showGrid;
@@ -593,7 +593,7 @@ export function saveUiPreferences(
   }
 }
 
-export function sanitizeBublaFilename(title: string): string {
+export function sanitizeFumettoFilename(title: string): string {
   const withoutControls = Array.from(title.trim())
     .filter((char) => char.charCodeAt(0) >= 32)
     .join("");
@@ -605,17 +605,17 @@ export function sanitizeBublaFilename(title: string): string {
     .slice(0, 80);
 
   const base = cleaned.length > 0 ? cleaned : "comic";
-  return base.toLowerCase().endsWith(BUBLA_FILE_EXTENSION)
+  return base.toLowerCase().endsWith(FUMETTO_FILE_EXTENSION)
     ? base
-    : `${base}${BUBLA_FILE_EXTENSION}`;
+    : `${base}${FUMETTO_FILE_EXTENSION}`;
 }
 
-export function downloadBublaDocument(
-  doc: BublaDocument,
+export function downloadFumettoDocument(
+  doc: FumettoDocument,
   filename?: string,
 ): void {
   if (typeof document === "undefined" || typeof URL === "undefined") {
-    throw new Error("downloadBublaDocument requires a browser DOM environment");
+    throw new Error("downloadFumettoDocument requires a browser DOM environment");
   }
 
   const json = serializeDocument(doc, { pretty: true });
@@ -626,10 +626,10 @@ export function downloadBublaDocument(
     const anchor = document.createElement("a");
     anchor.href = objectUrl;
     anchor.download = filename
-      ? filename.endsWith(BUBLA_FILE_EXTENSION)
+      ? filename.endsWith(FUMETTO_FILE_EXTENSION)
         ? filename
-        : `${filename}${BUBLA_FILE_EXTENSION}`
-      : sanitizeBublaFilename(doc.title);
+        : `${filename}${FUMETTO_FILE_EXTENSION}`
+      : sanitizeFumettoFilename(doc.title);
     anchor.rel = "noopener";
     anchor.style.display = "none";
     document.body.appendChild(anchor);
@@ -640,7 +640,7 @@ export function downloadBublaDocument(
   }
 }
 
-export async function importBublaDocumentFromFile(
+export async function importFumettoDocumentFromFile(
   file: File,
   options?: { migrate?: boolean },
 ): Promise<DeserializeResult> {
@@ -660,23 +660,23 @@ export async function importBublaDocumentFromFile(
   if (strict.ok || options?.migrate === false) {
     return strict;
   }
-  const migrated = migrateBublaDocument(text);
+  const migrated = migrateFumettoDocument(text);
   return migrated.ok ? migrated : strict;
 }
 
-export function pickAndImportBublaDocument(options?: {
+export function pickAndImportFumettoDocument(options?: {
   migrate?: boolean;
 }): Promise<DeserializeResult | null> {
   if (typeof document === "undefined") {
     return Promise.reject(
-      new Error("pickAndImportBublaDocument requires a browser DOM environment"),
+      new Error("pickAndImportFumettoDocument requires a browser DOM environment"),
     );
   }
 
   return new Promise<DeserializeResult | null>((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = `${BUBLA_FILE_EXTENSION},application/json,.json`;
+    input.accept = `${FUMETTO_FILE_EXTENSION},application/json,.json`;
     input.style.display = "none";
 
     let settled = false;
@@ -699,7 +699,7 @@ export function pickAndImportBublaDocument(options?: {
         finish(null);
         return;
       }
-      importBublaDocumentFromFile(file, options).then(
+      importFumettoDocumentFromFile(file, options).then(
         (result) => finish(result),
         (error) => {
           const message =

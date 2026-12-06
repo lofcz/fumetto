@@ -2,14 +2,14 @@ import type { StoreApi, UseBoundStore } from "zustand";
 import type { EducationalStickerKind } from "@/components/Canvas/StickerLayer";
 import type { TranslationFunctions } from "@/i18n/i18n-types";
 import { loadLocale } from "@/i18n/i18n-util.sync";
-import { setBublaLocale } from "@/i18n/locale";
+import { setFumettoLocale } from "@/i18n/locale";
 import type { ComicStore } from "@/store/comicStore";
 import type {
   ComicCommandEnvelope,
   ComicCommandType,
 } from "@/store/commands";
 import { MIN_ZOOM } from "@/store/uiStore";
-import type { BublaLocale } from "@/types/comic";
+import type { FumettoLocale } from "@/types/comic";
 
 export const STAGE_FIT_PADDING_PX = 48;
 export const RIGHT_OVERLAY_BREAKPOINT_PX = 1120;
@@ -88,12 +88,12 @@ export function getStickerLabel(
 }
 
 export interface ApplyTopBarLocaleChangeParams {
-  nextLocale: BublaLocale;
+  nextLocale: FumettoLocale;
   readOnly: boolean;
   comicStore: UseBoundStore<StoreApi<ComicStore>>;
-  setStoreLocale: (locale: BublaLocale) => void;
-  setI18nLocale?: (locale: BublaLocale) => void;
-  onLocaleChange?: (locale: BublaLocale) => void;
+  setStoreLocale: (locale: FumettoLocale) => void;
+  setI18nLocale?: (locale: FumettoLocale) => void;
+  onLocaleChange?: (locale: FumettoLocale) => void;
   dispatchCommand: <T extends ComicCommandType>(
     command: ComicCommandEnvelope<T>,
   ) => unknown;
@@ -114,7 +114,7 @@ export function applyTopBarLocaleChange({
   dispatchCommand,
 }: ApplyTopBarLocaleChangeParams): void {
   loadLocale(nextLocale);
-  setBublaLocale(nextLocale);
+  setFumettoLocale(nextLocale);
   setStoreLocale(nextLocale);
   setI18nLocale?.(nextLocale);
   onLocaleChange?.(nextLocale);

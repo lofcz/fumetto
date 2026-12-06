@@ -3,20 +3,20 @@ import type {
   ExportWireframeOptions,
   ExportWireframeResult,
 } from "@/export/exportWireframe";
-import type { BublaDocument, BublaLocale } from "@/types/comic";
-import type { BublaAgentApi, BublaPageRef } from "./agentic/types";
+import type { FumettoDocument, FumettoLocale } from "@/types/comic";
+import type { FumettoAgentApi, FumettoPageRef } from "./agentic/types";
 
-export interface BublaMediaUploadContext {
+export interface FumettoMediaUploadContext {
   panelId?: string;
   pageId?: string;
 }
 
-export type BublaMediaUploadHandler = (
+export type FumettoMediaUploadHandler = (
   file: File,
-  context?: BublaMediaUploadContext,
+  context?: FumettoMediaUploadContext,
 ) => Promise<string> | string;
 
-export interface BublaRenderPageImageOptions {
+export interface FumettoRenderPageImageOptions {
   /** Output resolution multiplier (default 2, clamped 0.5..4). Takes precedence over `dpi`. */
   scale?: number;
   /** Target DPI (e.g. 150 or 300) when `scale` is omitted. */
@@ -43,7 +43,7 @@ export interface BublaRenderPageImageOptions {
   preferSnapdom?: boolean;
 }
 
-export interface BublaPageImageResult {
+export interface FumettoPageImageResult {
   blob: Blob;
   dataUrl: string;
   width: number;
@@ -52,22 +52,22 @@ export interface BublaPageImageResult {
   pageId: string;
 }
 
-export interface BublaMountOptions {
-  /** Initial canonical Western/European LTR comic document (`BublaDocument` v1). */
-  document?: BublaDocument;
+export interface FumettoMountOptions {
+  /** Initial canonical Western/European LTR comic document (`FumettoDocument` v1). */
+  document?: FumettoDocument;
   /** Initial editor UI locale (`"en" | "cs" | "sk" | "pl"`). */
-  locale?: BublaLocale;
+  locale?: FumettoLocale;
   /** View-only mode: blocks direct teacher UI edits while host/agent commands remain available. */
   readOnly?: boolean;
   /** Debounced (400ms default) document change callback; suppressed for host `setDocument` calls. */
-  onChange?: (document: BublaDocument) => void;
+  onChange?: (document: FumettoDocument) => void;
   /** Fired once the embedded editor and imperative controller are ready. */
-  onReady?: (controller: BublaController) => void;
+  onReady?: (controller: FumettoController) => void;
   /** Optional host media upload handler invoked when a user drops or picks an image file. */
-  onMediaUpload?: BublaMediaUploadHandler;
+  onMediaUpload?: FumettoMediaUploadHandler;
   /** Show or hide the embedded top toolbar (default: `true`). */
   showTopBar?: boolean;
-  /** Optional extra CSS class name appended to `.bubla-embed-root`. */
+  /** Optional extra CSS class name appended to `.fumetto-embed-root`. */
   className?: string;
   /** Optional host-configured static asset base URL (CSS / fonts). */
   assetBaseUrl?: string;
@@ -75,47 +75,47 @@ export interface BublaMountOptions {
   onChangeDebounceMs?: number;
   /** Enable scoped stage keyboard shortcuts inside the embed (default: `true`). */
   enableKeyboardShortcuts?: boolean;
-  /** Optional portal container override for modals/popovers (defaults to `.bubla-embed-portal`). */
+  /** Optional portal container override for modals/popovers (defaults to `.fumetto-embed-portal`). */
   portalContainer?: HTMLElement | null;
 }
 
-export interface BublaController extends BublaAgentApi {
-  /** Returns a detached clone of the current live `BublaDocument`. */
-  getDocument(): BublaDocument;
+export interface FumettoController extends FumettoAgentApi {
+  /** Returns a detached clone of the current live `FumettoDocument`. */
+  getDocument(): FumettoDocument;
   /** Replaces the live document from the host with echo suppression (does not fire `onChange`). */
-  setDocument(document: BublaDocument): void;
+  setDocument(document: FumettoDocument): void;
   /** Updates editor UI locale across `useUiStore` and `TypesafeI18n`. */
-  setLocale(locale: BublaLocale): void;
+  setLocale(locale: FumettoLocale): void;
   /** Toggles read-only UI mode. */
   setReadOnly(readOnly: boolean): void;
   /** Returns whether the editor is currently in read-only mode. */
   isReadOnly(): boolean;
   /** Renders a page (default: active page) to PNG/WebP/JPEG Blob + data URL. */
   renderPageImage(
-    pageRef?: BublaPageRef,
-    options?: BublaRenderPageImageOptions,
-  ): Promise<BublaPageImageResult>;
+    pageRef?: FumettoPageRef,
+    options?: FumettoRenderPageImageOptions,
+  ): Promise<FumettoPageImageResult>;
   /** Convenience alias for `renderPageImage` used by visual QA capture bridges. */
   renderPagePng(
-    pageRef?: BublaPageRef,
-    options?: BublaRenderPageImageOptions,
-  ): Promise<BublaPageImageResult>;
+    pageRef?: FumettoPageRef,
+    options?: FumettoRenderPageImageOptions,
+  ): Promise<FumettoPageImageResult>;
   /** Exports the current comic document as a print-ready PDF (`standard`, `two-up`, `coloring`, `worksheet`). */
   exportPdf(options?: ExportPdfOptions): Promise<ExportPdfResult>;
   /** Exports a page's BSP panel layout as a zero-text high-contrast PNG wireframe blueprint. */
   exportWireframe(
-    pageRef?: BublaPageRef,
+    pageRef?: FumettoPageRef,
     options?: ExportWireframeOptions,
   ): Promise<ExportWireframeResult>;
   /** Opens Classroom Drawing Playback modal for the target page (default: active page). */
-  openPlayback(pageRef?: BublaPageRef): Promise<void>;
+  openPlayback(pageRef?: FumettoPageRef): Promise<void>;
   /** Destroys the controller, cancels pending timers, unsubscribes listeners, and unmounts the embed. */
   destroy(): void;
 }
 
-export interface BublaMountResult {
-  /** Imperative controller extending `BublaAgentApi`. */
-  controller: BublaController;
+export interface FumettoMountResult {
+  /** Imperative controller extending `FumettoAgentApi`. */
+  controller: FumettoController;
   /** Deterministically unmounts the React root, clears timers, and tears down controller subscriptions. */
   destroy: () => void;
   /** Alias for `destroy()`. */

@@ -2,7 +2,7 @@
  * Host bundlers (Rsbuild, Vite, Webpack) treat `new URL("./", import.meta.url)`
  * as a module request for `./` and fail with `Can't resolve './'`.
  * Rspack emits that for the ESM-library base URI (`__webpack_require__.b`).
- * Rewrite it to a runtime document base URI so `bubla` / `bubla/embed` can be
+ * Rewrite it to a runtime document base URI so `fumetto` / `fumetto/embed` can be
  * imported cleanly inside any host bundler.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,10 +30,10 @@ function listJsFiles(dir) {
 }
 
 export function rewriteEmbedBaseUri(embedDir = defaultEmbedDir) {
-  const entryJs = join(embedDir, "bubla-embed.js");
+  const entryJs = join(embedDir, "fumetto-embed.js");
   if (!existsSync(entryJs)) {
     throw new Error(
-      `dist/embed/bubla-embed.js missing at ${entryJs} — run \`rsbuild build --config rsbuild.config.embed.ts\` first`,
+      `dist/embed/fumetto-embed.js missing at ${entryJs} — run \`rsbuild build --config rsbuild.config.embed.ts\` first`,
     );
   }
 

@@ -1,6 +1,6 @@
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   BubbleTail,
   BubbleVariant,
   CharacterSheet,
@@ -20,14 +20,14 @@ import type {
 } from "@/types/comic";
 import type { PlaybackOptions } from "@/types/playback";
 import type {
-  BublaAgenticDocs,
-  BublaCommandDescription,
-  BublaDesignGuide,
-  BublaDomainSummary,
+  FumettoAgenticDocs,
+  FumettoCommandDescription,
+  FumettoDesignGuide,
+  FumettoDomainSummary,
 } from "./manifestDocs";
 import type { QaIssue, QaReport } from "./qa";
 import type {
-  BublaLayoutRecipe,
+  FumettoLayoutRecipe,
   ComicCompositionRecipe,
   ComicRecipeId,
   ComicRecipePanelInput,
@@ -36,15 +36,15 @@ import type {
 /**
  * 1-based page reference (`1..pages.length`; `0` is invalid) or page ID string.
  */
-export type BublaPageRef = string | number;
+export type FumettoPageRef = string | number;
 
 /**
  * 1-based panel reference (`1..panels.length` in strictly LTR reading order; `0` is invalid)
  * or panel ID string.
  */
-export type BublaPanelRef = string | number;
+export type FumettoPanelRef = string | number;
 
-export type BublaBubbleAnchor =
+export type FumettoBubbleAnchor =
   | "top-left"
   | "top-center"
   | "top-right"
@@ -53,9 +53,9 @@ export type BublaBubbleAnchor =
   | "bottom-center"
   | "bottom-right";
 
-export type BublaCommandSource = "agent" | "host" | "ui";
+export type FumettoCommandSource = "agent" | "host" | "ui";
 
-export type BublaCommandErrorCode =
+export type FumettoCommandErrorCode =
   | "INVALID_PAYLOAD"
   | "NOT_FOUND"
   | "OUT_OF_RANGE"
@@ -68,30 +68,30 @@ export type BublaCommandErrorCode =
   | "INTERNAL_ERROR"
   | (string & {});
 
-export interface BublaCommandMeta {
+export interface FumettoCommandMeta {
   commit?: boolean;
   dryRun?: boolean;
-  source?: BublaCommandSource;
+  source?: FumettoCommandSource;
   label?: string;
   coalesceKey?: string;
 }
 
-export interface BublaCommandIssue {
-  code: BublaCommandErrorCode;
+export interface FumettoCommandIssue {
+  code: FumettoCommandErrorCode;
   message: string;
   path?: string;
   recoverable?: boolean;
 }
 
-export interface BublaBatchOptions {
+export interface FumettoBatchOptions {
   atomic?: boolean;
   commit?: boolean;
   dryRun?: boolean;
-  source?: BublaCommandSource;
+  source?: FumettoCommandSource;
   label?: string;
 }
 
-export type BublaBridgeEventType =
+export type FumettoBridgeEventType =
   | "documentChanged"
   | "selectionChanged"
   | "commandApplied"
@@ -99,11 +99,11 @@ export type BublaBridgeEventType =
   | "playbackChanged"
   | "destroyed";
 
-export interface BublaBridgeState {
+export interface FumettoBridgeState {
   title: string;
   format: PageFormatId;
   themeId: ComicThemeId;
-  locale: BublaLocale;
+  locale: FumettoLocale;
   /** 1-based active page index (`1..pageCount`). */
   pageIndex: number;
   pageCount: number;
@@ -120,15 +120,15 @@ export interface BublaBridgeState {
   documentVersion: number;
 }
 
-export interface BublaComicReadOptions {
-  pageRef?: BublaPageRef;
+export interface FumettoComicReadOptions {
+  pageRef?: FumettoPageRef;
   includeAllPages?: boolean;
   offset?: number;
   limit?: number;
   textLimit?: number;
 }
 
-export interface BublaCompactCharacter {
+export interface FumettoCompactCharacter {
   id: string;
   name: string;
   aliases?: string[];
@@ -137,7 +137,7 @@ export interface BublaCompactCharacter {
   palette?: string[];
 }
 
-export interface BublaCompactPageHeader {
+export interface FumettoCompactPageHeader {
   /** 1-based page index (`1..pageCount`). */
   index: number;
   id: string;
@@ -148,7 +148,7 @@ export interface BublaCompactPageHeader {
   stickerCount: number;
 }
 
-export interface BublaCompactPanel {
+export interface FumettoCompactPanel {
   /** 1-based panel index in strictly LTR reading order. */
   index: number;
   id: string;
@@ -164,7 +164,7 @@ export interface BublaCompactPanel {
   altText?: string;
 }
 
-export interface BublaCompactBubble {
+export interface FumettoCompactBubble {
   id: string;
   panelId?: string;
   /** 1-based panel index in LTR reading order when anchored to a panel. */
@@ -180,7 +180,7 @@ export interface BublaCompactBubble {
   zIndex: number;
 }
 
-export interface BublaCompactSticker {
+export interface FumettoCompactSticker {
   id: string;
   panelId?: string;
   kind: string;
@@ -191,7 +191,7 @@ export interface BublaCompactSticker {
   label?: string;
 }
 
-export interface BublaCompactPage {
+export interface FumettoCompactPage {
   /** 1-based page index (`1..pageCount`). */
   index: number;
   id: string;
@@ -200,16 +200,16 @@ export interface BublaCompactPage {
   backgroundColor: string;
   margin: number;
   gutter: number;
-  panels: BublaCompactPanel[];
-  bubbles: BublaCompactBubble[];
-  stickers: BublaCompactSticker[];
+  panels: FumettoCompactPanel[];
+  bubbles: FumettoCompactBubble[];
+  stickers: FumettoCompactSticker[];
   qaIssues?: QaIssue[];
 }
 
-export interface BublaComicSummary {
+export interface FumettoComicSummary {
   id: string;
   title: string;
-  locale: BublaLocale;
+  locale: FumettoLocale;
   format: PageFormatId;
   width: number;
   height: number;
@@ -220,13 +220,13 @@ export interface BublaComicSummary {
   /** 1-based active page index (`1..pageCount`). */
   activePageIndex: number;
   activePageId?: string;
-  characters: BublaCompactCharacter[];
-  pages: BublaCompactPageHeader[];
-  activePage?: BublaCompactPage;
-  allPages?: BublaCompactPage[];
+  characters: FumettoCompactCharacter[];
+  pages: FumettoCompactPageHeader[];
+  activePage?: FumettoCompactPage;
+  allPages?: FumettoCompactPage[];
 }
 
-export type BublaBubbleStylePatch = Partial<
+export type FumettoBubbleStylePatch = Partial<
   Pick<
     ComicBubble,
     | "fontFamily"
@@ -241,14 +241,14 @@ export type BublaBubbleStylePatch = Partial<
   >
 >;
 
-export type BublaComicOperation =
+export type FumettoComicOperation =
   | {
       op: "meta";
       title?: string;
       description?: string;
       subject?: string;
       gradeLevel?: string;
-      locale?: BublaLocale;
+      locale?: FumettoLocale;
       format?: PageFormatId;
       themeId?: ComicThemeId;
     }
@@ -273,11 +273,11 @@ export type BublaComicOperation =
       gutter?: number;
       insertAt?: number;
     }
-  | { op: "layout"; pageRef?: BublaPageRef; recipeId: string; preservePanels?: boolean }
+  | { op: "layout"; pageRef?: FumettoPageRef; recipeId: string; preservePanels?: boolean }
   | {
       op: "panelImage";
-      pageRef?: BublaPageRef;
-      panelRef: BublaPanelRef;
+      pageRef?: FumettoPageRef;
+      panelRef: FumettoPanelRef;
       imageUrl: string;
       imagePrompt?: string;
       altText?: string;
@@ -286,15 +286,15 @@ export type BublaComicOperation =
     }
   | {
       op: "panelPatch";
-      pageRef?: BublaPageRef;
-      panelRef: BublaPanelRef;
+      pageRef?: FumettoPageRef;
+      panelRef: FumettoPanelRef;
       patch: Partial<Omit<ComicPanel, "id">>;
     }
   | {
       op: "bubble";
       id?: string;
-      pageRef?: BublaPageRef;
-      panelRef?: BublaPanelRef;
+      pageRef?: FumettoPageRef;
+      panelRef?: FumettoPanelRef;
       variant?: BubbleVariant;
       text: string;
       speaker?: string;
@@ -302,22 +302,22 @@ export type BublaComicOperation =
       y?: number;
       width?: number;
       height?: number;
-      anchor?: BublaBubbleAnchor;
+      anchor?: FumettoBubbleAnchor;
       tail?: Partial<BubbleTail>;
-      style?: BublaBubbleStylePatch;
+      style?: FumettoBubbleStylePatch;
     }
   | {
       op: "bubblePatch";
-      pageRef?: BublaPageRef;
+      pageRef?: FumettoPageRef;
       bubbleId: string;
       patch: Partial<Omit<ComicBubble, "id">>;
     }
-  | { op: "bubbleDelete"; pageRef?: BublaPageRef; bubbleId: string }
+  | { op: "bubbleDelete"; pageRef?: FumettoPageRef; bubbleId: string }
   | {
       op: "sticker";
       id?: string;
-      pageRef?: BublaPageRef;
-      panelRef?: BublaPanelRef;
+      pageRef?: FumettoPageRef;
+      panelRef?: FumettoPanelRef;
       kind: string;
       x?: number;
       y?: number;
@@ -326,53 +326,53 @@ export type BublaComicOperation =
       color?: string;
       label?: string;
     }
-  | { op: "clearPage"; pageRef?: BublaPageRef; keepImages?: boolean };
+  | { op: "clearPage"; pageRef?: FumettoPageRef; keepImages?: boolean };
 
-export type BublaCanvasOperation = BublaComicOperation;
+export type FumettoCanvasOperation = FumettoComicOperation;
 
-export interface BublaComicApplyPayload {
-  operations: BublaComicOperation[];
+export interface FumettoComicApplyPayload {
+  operations: FumettoComicOperation[];
   runQa?: boolean;
 }
 
-export interface BublaComicApplyResult {
+export interface FumettoComicApplyResult {
   applied: number;
   changedPageIds: string[];
   createdIds: Record<string, string>;
   qa?: QaReport;
 }
 
-export interface BublaComicSetDocumentPayload {
-  document: BublaDocument;
+export interface FumettoComicSetDocumentPayload {
+  document: FumettoDocument;
 }
 
-export interface BublaComicSetMetaPayload {
+export interface FumettoComicSetMetaPayload {
   title?: string;
   description?: string;
   subject?: string;
   gradeLevel?: string;
-  locale?: BublaLocale;
+  locale?: FumettoLocale;
 }
 
-export interface BublaComicSetStylePayload {
+export interface FumettoComicSetStylePayload {
   patch: Partial<ComicStyleOptions>;
 }
 
-export interface BublaComicSetThemePayload {
+export interface FumettoComicSetThemePayload {
   themeId: ComicThemeId;
 }
 
-export interface BublaComicSetFormatPayload {
+export interface FumettoComicSetFormatPayload {
   format: PageFormatId;
 }
 
-export interface BublaComicComposePayload {
+export interface FumettoComicComposePayload {
   recipeId: ComicRecipeId | string;
   title: string;
   description?: string;
   subject?: string;
   gradeLevel?: string;
-  locale?: BublaLocale;
+  locale?: FumettoLocale;
   format?: PageFormatId;
   themeId?: ComicThemeId;
   layoutId?: string;
@@ -383,26 +383,26 @@ export interface BublaComicComposePayload {
   runQa?: boolean;
 }
 
-export interface BublaComicComposeResult {
+export interface FumettoComicComposeResult {
   pageId: string;
   panelIds: string[];
   bubbleIds: string[];
   qa: QaReport;
 }
 
-export interface BublaComicValidatePayload {
-  pageRef?: BublaPageRef;
+export interface FumettoComicValidatePayload {
+  pageRef?: FumettoPageRef;
 }
 
-export interface BublaPageRefPayload {
-  pageRef: BublaPageRef;
+export interface FumettoPageRefPayload {
+  pageRef: FumettoPageRef;
 }
 
-export interface BublaOptionalPageRefPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoOptionalPageRefPayload {
+  pageRef?: FumettoPageRef;
 }
 
-export interface BublaPageCreatePayload {
+export interface FumettoPageCreatePayload {
   id?: string;
   title?: string;
   recipeId?: string;
@@ -412,44 +412,44 @@ export interface BublaPageCreatePayload {
   insertAt?: number;
 }
 
-export interface BublaPageUpdatePayload {
-  pageRef?: BublaPageRef;
+export interface FumettoPageUpdatePayload {
+  pageRef?: FumettoPageRef;
   title?: string;
   backgroundColor?: string;
   margin?: number;
   gutter?: number;
 }
 
-export interface BublaPageDuplicatePayload {
-  pageRef?: BublaPageRef;
+export interface FumettoPageDuplicatePayload {
+  pageRef?: FumettoPageRef;
   insertAt?: number;
 }
 
-export interface BublaPageReorderPayload {
-  pageRef: BublaPageRef;
+export interface FumettoPageReorderPayload {
+  pageRef: FumettoPageRef;
   toIndex: number;
 }
 
-export interface BublaPageApplyRecipePayload {
-  pageRef?: BublaPageRef;
+export interface FumettoPageApplyRecipePayload {
+  pageRef?: FumettoPageRef;
   recipeId: string;
   preservePanels?: boolean;
 }
 
-export interface BublaPanelRefPayload {
-  pageRef?: BublaPageRef;
-  panelRef: BublaPanelRef;
+export interface FumettoPanelRefPayload {
+  pageRef?: FumettoPageRef;
+  panelRef: FumettoPanelRef;
 }
 
-export interface BublaPanelUpdatePayload {
-  pageRef?: BublaPageRef;
-  panelRef: BublaPanelRef;
+export interface FumettoPanelUpdatePayload {
+  pageRef?: FumettoPageRef;
+  panelRef: FumettoPanelRef;
   patch: Partial<Omit<ComicPanel, "id">>;
 }
 
-export interface BublaPanelSetImagePayload {
-  pageRef?: BublaPageRef;
-  panelRef: BublaPanelRef;
+export interface FumettoPanelSetImagePayload {
+  pageRef?: FumettoPageRef;
+  panelRef: FumettoPanelRef;
   imageUrl: string;
   imagePrompt?: string;
   altText?: string;
@@ -457,103 +457,103 @@ export interface BublaPanelSetImagePayload {
   imageTransform?: Partial<ImageTransform>;
 }
 
-export interface BublaPanelSetFilterPayload {
-  pageRef?: BublaPageRef;
-  panelRef: BublaPanelRef;
+export interface FumettoPanelSetFilterPayload {
+  pageRef?: FumettoPageRef;
+  panelRef: FumettoPanelRef;
   filter: PanelFilterKind;
 }
 
-export interface BublaPanelSplitPayload {
-  pageRef?: BublaPageRef;
-  panelRef: BublaPanelRef;
+export interface FumettoPanelSplitPayload {
+  pageRef?: FumettoPageRef;
+  panelRef: FumettoPanelRef;
   direction: "horizontal" | "vertical";
   ratio?: number;
   slant?: number;
 }
 
-export interface BublaPanelSetSplitRatioPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoPanelSetSplitRatioPayload {
+  pageRef?: FumettoPageRef;
   splitId: string;
   ratio: number;
   slant?: number;
   gutter?: number;
 }
 
-export interface BublaPanelSetBleedPayload {
-  pageRef?: BublaPageRef;
-  panelRef: BublaPanelRef;
+export interface FumettoPanelSetBleedPayload {
+  pageRef?: FumettoPageRef;
+  panelRef: FumettoPanelRef;
   bleed: PanelBleed;
 }
 
-export interface BublaPanelSelectPayload {
-  pageRef?: BublaPageRef;
-  panelRef?: BublaPanelRef;
+export interface FumettoPanelSelectPayload {
+  pageRef?: FumettoPageRef;
+  panelRef?: FumettoPanelRef;
 }
 
-export interface BublaBubbleListPayload {
-  pageRef?: BublaPageRef;
-  panelRef?: BublaPanelRef;
+export interface FumettoBubbleListPayload {
+  pageRef?: FumettoPageRef;
+  panelRef?: FumettoPanelRef;
 }
 
-export interface BublaBubbleRefPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoBubbleRefPayload {
+  pageRef?: FumettoPageRef;
   bubbleId: string;
 }
 
-export interface BublaBubbleCreatePayload {
+export interface FumettoBubbleCreatePayload {
   id?: string;
-  pageRef?: BublaPageRef;
-  panelRef?: BublaPanelRef;
+  pageRef?: FumettoPageRef;
+  panelRef?: FumettoPanelRef;
   variant?: BubbleVariant;
   text: string;
   speaker?: string;
-  anchor?: BublaBubbleAnchor;
+  anchor?: FumettoBubbleAnchor;
   x?: number;
   y?: number;
   width?: number;
   height?: number;
   rotation?: number;
   tail?: Partial<BubbleTail>;
-  style?: BublaBubbleStylePatch;
+  style?: FumettoBubbleStylePatch;
 }
 
-export interface BublaBubbleUpdatePayload {
-  pageRef?: BublaPageRef;
+export interface FumettoBubbleUpdatePayload {
+  pageRef?: FumettoPageRef;
   bubbleId: string;
   patch: Partial<Omit<ComicBubble, "id">>;
 }
 
-export interface BublaBubbleSetTextPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoBubbleSetTextPayload {
+  pageRef?: FumettoPageRef;
   bubbleId: string;
   text: string;
   speaker?: string;
 }
 
-export interface BublaBubbleSetTailPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoBubbleSetTailPayload {
+  pageRef?: FumettoPageRef;
   bubbleId: string;
   tail: Partial<BubbleTail>;
 }
 
-export type BublaBubbleReorderAction = "front" | "back" | "forward" | "backward" | number;
+export type FumettoBubbleReorderAction = "front" | "back" | "forward" | "backward" | number;
 
-export interface BublaBubbleReorderPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoBubbleReorderPayload {
+  pageRef?: FumettoPageRef;
   bubbleId: string;
-  action: BublaBubbleReorderAction;
+  action: FumettoBubbleReorderAction;
 }
 
-export interface BublaBubbleAutoPlacePayload {
-  pageRef?: BublaPageRef;
-  panelRef?: BublaPanelRef;
+export interface FumettoBubbleAutoPlacePayload {
+  pageRef?: FumettoPageRef;
+  panelRef?: FumettoPanelRef;
 }
 
-export interface BublaBubbleSelectPayload {
+export interface FumettoBubbleSelectPayload {
   bubbleIds: string[];
 }
 
-export interface BublaCharacterUpsertPayload {
+export interface FumettoCharacterUpsertPayload {
   id?: string;
   name: string;
   aliases?: string[];
@@ -563,14 +563,14 @@ export interface BublaCharacterUpsertPayload {
   notes?: string;
 }
 
-export interface BublaCharacterDeletePayload {
+export interface FumettoCharacterDeletePayload {
   characterId: string;
 }
 
-export interface BublaStickerCreatePayload {
+export interface FumettoStickerCreatePayload {
   id?: string;
-  pageRef?: BublaPageRef;
-  panelRef?: BublaPanelRef;
+  pageRef?: FumettoPageRef;
+  panelRef?: FumettoPanelRef;
   kind: string;
   x?: number;
   y?: number;
@@ -581,18 +581,18 @@ export interface BublaStickerCreatePayload {
   label?: string;
 }
 
-export interface BublaStickerUpdatePayload {
-  pageRef?: BublaPageRef;
+export interface FumettoStickerUpdatePayload {
+  pageRef?: FumettoPageRef;
   stickerId: string;
   patch: Partial<Omit<ComicSticker, "id">>;
 }
 
-export interface BublaStickerDeletePayload {
-  pageRef?: BublaPageRef;
+export interface FumettoStickerDeletePayload {
+  pageRef?: FumettoPageRef;
   stickerId: string;
 }
 
-export interface BublaThemeSummary {
+export interface FumettoThemeSummary {
   id: ComicThemeId;
   pageBg: string;
   panelBg: string;
@@ -612,15 +612,15 @@ export interface BublaThemeSummary {
   forceColoringMode?: boolean;
 }
 
-export interface BublaHistoryStepsPayload {
+export interface FumettoHistoryStepsPayload {
   steps?: number;
 }
 
-export interface BublaHistoryCommitPayload {
+export interface FumettoHistoryCommitPayload {
   label?: string;
 }
 
-export interface BublaHistoryStatusResult {
+export interface FumettoHistoryStatusResult {
   canUndo: boolean;
   canRedo: boolean;
   undoCount: number;
@@ -628,29 +628,29 @@ export interface BublaHistoryStatusResult {
   documentVersion: number;
 }
 
-export interface BublaViewSetLocalePayload {
-  locale: BublaLocale;
+export interface FumettoViewSetLocalePayload {
+  locale: FumettoLocale;
 }
 
-export interface BublaViewSetZoomPayload {
+export interface FumettoViewSetZoomPayload {
   scale: number;
 }
 
-export interface BublaViewSetToolPayload {
+export interface FumettoViewSetToolPayload {
   tool: EditorTool;
 }
 
-export interface BublaViewSetReadOnlyPayload {
+export interface FumettoViewSetReadOnlyPayload {
   readOnly: boolean;
 }
 
-export interface BublaViewScreenshotPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoViewScreenshotPayload {
+  pageRef?: FumettoPageRef;
   mimeType?: "image/png" | "image/webp";
   scale?: number;
 }
 
-export interface BublaScreenshotResult {
+export interface FumettoScreenshotResult {
   mimeType: "image/png" | "image/webp";
   dataUrl: string;
   width: number;
@@ -658,17 +658,17 @@ export interface BublaScreenshotResult {
   pageId: string;
 }
 
-export interface BublaPlaybackSeekPayload {
+export interface FumettoPlaybackSeekPayload {
   timeMs?: number;
-  panelRef?: BublaPanelRef;
+  panelRef?: FumettoPanelRef;
   beatIndex?: number;
 }
 
-export interface BublaPlaybackSetOptionsPayload {
+export interface FumettoPlaybackSetOptionsPayload {
   options: Partial<PlaybackOptions>;
 }
 
-export interface BublaPlaybackStatusResult {
+export interface FumettoPlaybackStatusResult {
   active: boolean;
   playing: boolean;
   currentMs: number;
@@ -677,117 +677,117 @@ export interface BublaPlaybackStatusResult {
   options: PlaybackOptions;
 }
 
-export interface BublaExportJsonPayload {
+export interface FumettoExportJsonPayload {
   pretty?: boolean;
 }
 
-export interface BublaExportSvgPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoExportSvgPayload {
+  pageRef?: FumettoPageRef;
   includeBubbles?: boolean;
   coloringMode?: boolean;
 }
 
-export interface BublaExportPngPayload {
-  pageRef?: BublaPageRef;
+export interface FumettoExportPngPayload {
+  pageRef?: FumettoPageRef;
   scale?: number;
   includeBubbles?: boolean;
   coloringMode?: boolean;
 }
 
-export interface BublaExportPdfPayload {
+export interface FumettoExportPdfPayload {
   coloringMode?: boolean;
   includeBubbles?: boolean;
 }
 
-export interface BublaCommandPayloadMap {
-  "comic.get": BublaComicReadOptions | undefined;
-  "comic.apply": BublaComicApplyPayload;
+export interface FumettoCommandPayloadMap {
+  "comic.get": FumettoComicReadOptions | undefined;
+  "comic.apply": FumettoComicApplyPayload;
   "comic.getDocument": undefined;
-  "comic.setDocument": BublaComicSetDocumentPayload;
-  "comic.setMeta": BublaComicSetMetaPayload;
-  "comic.setStyle": BublaComicSetStylePayload;
-  "comic.setTheme": BublaComicSetThemePayload;
-  "comic.setFormat": BublaComicSetFormatPayload;
-  "comic.compose": BublaComicComposePayload;
-  "comic.validate": BublaComicValidatePayload | undefined;
+  "comic.setDocument": FumettoComicSetDocumentPayload;
+  "comic.setMeta": FumettoComicSetMetaPayload;
+  "comic.setStyle": FumettoComicSetStylePayload;
+  "comic.setTheme": FumettoComicSetThemePayload;
+  "comic.setFormat": FumettoComicSetFormatPayload;
+  "comic.compose": FumettoComicComposePayload;
+  "comic.validate": FumettoComicValidatePayload | undefined;
   "pages.list": undefined;
-  "pages.get": BublaPageRefPayload;
-  "pages.create": BublaPageCreatePayload | undefined;
-  "pages.update": BublaPageUpdatePayload;
-  "pages.delete": BublaPageRefPayload;
-  "pages.duplicate": BublaPageDuplicatePayload | undefined;
-  "pages.reorder": BublaPageReorderPayload;
-  "pages.applyRecipe": BublaPageApplyRecipePayload;
-  "pages.select": BublaPageRefPayload;
-  "panels.list": BublaOptionalPageRefPayload | undefined;
-  "panels.get": BublaPanelRefPayload;
-  "panels.update": BublaPanelUpdatePayload;
-  "panels.setImage": BublaPanelSetImagePayload;
-  "panels.clearImage": BublaPanelRefPayload;
-  "panels.setFilter": BublaPanelSetFilterPayload;
-  "panels.split": BublaPanelSplitPayload;
-  "panels.merge": BublaPanelRefPayload;
-  "panels.setSplitRatio": BublaPanelSetSplitRatioPayload;
-  "panels.setBleed": BublaPanelSetBleedPayload;
-  "panels.select": BublaPanelSelectPayload | undefined;
-  "bubbles.list": BublaBubbleListPayload | undefined;
-  "bubbles.get": BublaBubbleRefPayload;
-  "bubbles.create": BublaBubbleCreatePayload;
-  "bubbles.update": BublaBubbleUpdatePayload;
-  "bubbles.delete": BublaBubbleRefPayload;
-  "bubbles.setText": BublaBubbleSetTextPayload;
-  "bubbles.setTail": BublaBubbleSetTailPayload;
-  "bubbles.reorder": BublaBubbleReorderPayload;
-  "bubbles.autoPlace": BublaBubbleAutoPlacePayload | undefined;
-  "bubbles.select": BublaBubbleSelectPayload;
+  "pages.get": FumettoPageRefPayload;
+  "pages.create": FumettoPageCreatePayload | undefined;
+  "pages.update": FumettoPageUpdatePayload;
+  "pages.delete": FumettoPageRefPayload;
+  "pages.duplicate": FumettoPageDuplicatePayload | undefined;
+  "pages.reorder": FumettoPageReorderPayload;
+  "pages.applyRecipe": FumettoPageApplyRecipePayload;
+  "pages.select": FumettoPageRefPayload;
+  "panels.list": FumettoOptionalPageRefPayload | undefined;
+  "panels.get": FumettoPanelRefPayload;
+  "panels.update": FumettoPanelUpdatePayload;
+  "panels.setImage": FumettoPanelSetImagePayload;
+  "panels.clearImage": FumettoPanelRefPayload;
+  "panels.setFilter": FumettoPanelSetFilterPayload;
+  "panels.split": FumettoPanelSplitPayload;
+  "panels.merge": FumettoPanelRefPayload;
+  "panels.setSplitRatio": FumettoPanelSetSplitRatioPayload;
+  "panels.setBleed": FumettoPanelSetBleedPayload;
+  "panels.select": FumettoPanelSelectPayload | undefined;
+  "bubbles.list": FumettoBubbleListPayload | undefined;
+  "bubbles.get": FumettoBubbleRefPayload;
+  "bubbles.create": FumettoBubbleCreatePayload;
+  "bubbles.update": FumettoBubbleUpdatePayload;
+  "bubbles.delete": FumettoBubbleRefPayload;
+  "bubbles.setText": FumettoBubbleSetTextPayload;
+  "bubbles.setTail": FumettoBubbleSetTailPayload;
+  "bubbles.reorder": FumettoBubbleReorderPayload;
+  "bubbles.autoPlace": FumettoBubbleAutoPlacePayload | undefined;
+  "bubbles.select": FumettoBubbleSelectPayload;
   "characters.list": undefined;
-  "characters.upsert": BublaCharacterUpsertPayload;
-  "characters.delete": BublaCharacterDeletePayload;
-  "stickers.list": BublaOptionalPageRefPayload | undefined;
-  "stickers.create": BublaStickerCreatePayload;
-  "stickers.update": BublaStickerUpdatePayload;
-  "stickers.delete": BublaStickerDeletePayload;
+  "characters.upsert": FumettoCharacterUpsertPayload;
+  "characters.delete": FumettoCharacterDeletePayload;
+  "stickers.list": FumettoOptionalPageRefPayload | undefined;
+  "stickers.create": FumettoStickerCreatePayload;
+  "stickers.update": FumettoStickerUpdatePayload;
+  "stickers.delete": FumettoStickerDeletePayload;
   "recipes.catalog": undefined;
   "recipes.themes": undefined;
   "recipes.formats": undefined;
-  "history.undo": BublaHistoryStepsPayload | undefined;
-  "history.redo": BublaHistoryStepsPayload | undefined;
-  "history.commit": BublaHistoryCommitPayload | undefined;
+  "history.undo": FumettoHistoryStepsPayload | undefined;
+  "history.redo": FumettoHistoryStepsPayload | undefined;
+  "history.commit": FumettoHistoryCommitPayload | undefined;
   "history.status": undefined;
-  "view.setLocale": BublaViewSetLocalePayload;
-  "view.goToPage": BublaPageRefPayload;
+  "view.setLocale": FumettoViewSetLocalePayload;
+  "view.goToPage": FumettoPageRefPayload;
   "view.nextPage": undefined;
   "view.previousPage": undefined;
-  "view.setZoom": BublaViewSetZoomPayload;
-  "view.setTool": BublaViewSetToolPayload;
-  "view.setReadOnly": BublaViewSetReadOnlyPayload;
-  "view.screenshot": BublaViewScreenshotPayload | undefined;
-  "playback.open": BublaOptionalPageRefPayload | undefined;
+  "view.setZoom": FumettoViewSetZoomPayload;
+  "view.setTool": FumettoViewSetToolPayload;
+  "view.setReadOnly": FumettoViewSetReadOnlyPayload;
+  "view.screenshot": FumettoViewScreenshotPayload | undefined;
+  "playback.open": FumettoOptionalPageRefPayload | undefined;
   "playback.close": undefined;
   "playback.play": undefined;
   "playback.pause": undefined;
-  "playback.seek": BublaPlaybackSeekPayload;
-  "playback.setOptions": BublaPlaybackSetOptionsPayload;
+  "playback.seek": FumettoPlaybackSeekPayload;
+  "playback.setOptions": FumettoPlaybackSetOptionsPayload;
   "playback.status": undefined;
-  "export.json": BublaExportJsonPayload | undefined;
-  "export.svg": BublaExportSvgPayload | undefined;
-  "export.png": BublaExportPngPayload | undefined;
-  "export.pdf": BublaExportPdfPayload | undefined;
+  "export.json": FumettoExportJsonPayload | undefined;
+  "export.svg": FumettoExportSvgPayload | undefined;
+  "export.png": FumettoExportPngPayload | undefined;
+  "export.pdf": FumettoExportPdfPayload | undefined;
 }
 
-export interface BublaCommandResultDataMap {
-  "comic.get": BublaComicSummary;
-  "comic.apply": BublaComicApplyResult;
-  "comic.getDocument": BublaDocument;
+export interface FumettoCommandResultDataMap {
+  "comic.get": FumettoComicSummary;
+  "comic.apply": FumettoComicApplyResult;
+  "comic.getDocument": FumettoDocument;
   "comic.setDocument": { id: string; pageCount: number };
-  "comic.setMeta": { title: string; locale: BublaLocale; subject?: string; gradeLevel?: string };
+  "comic.setMeta": { title: string; locale: FumettoLocale; subject?: string; gradeLevel?: string };
   "comic.setStyle": { styleOptions: ComicStyleOptions };
   "comic.setTheme": { themeId: ComicThemeId };
   "comic.setFormat": { format: PageFormatId; width: number; height: number };
-  "comic.compose": BublaComicComposeResult;
+  "comic.compose": FumettoComicComposeResult;
   "comic.validate": QaReport;
-  "pages.list": { pages: BublaCompactPageHeader[] };
-  "pages.get": BublaCompactPage;
+  "pages.list": { pages: FumettoCompactPageHeader[] };
+  "pages.get": FumettoCompactPage;
   "pages.create": { pageId: string; pageIndex: number; panelIds: string[] };
   "pages.update": { pageId: string };
   "pages.delete": { deletedPageId: string; remainingPages: number };
@@ -795,8 +795,8 @@ export interface BublaCommandResultDataMap {
   "pages.reorder": { pageIds: string[] };
   "pages.applyRecipe": { pageId: string; recipeId: string; panelIds: string[] };
   "pages.select": { pageId: string; pageIndex: number };
-  "panels.list": { pageId: string; panels: BublaCompactPanel[] };
-  "panels.get": BublaCompactPanel;
+  "panels.list": { pageId: string; panels: FumettoCompactPanel[] };
+  "panels.get": FumettoCompactPanel;
   "panels.update": { pageId: string; panelId: string };
   "panels.setImage": { pageId: string; panelId: string; hasImage: true };
   "panels.clearImage": { pageId: string; panelId: string; hasImage: false };
@@ -806,7 +806,7 @@ export interface BublaCommandResultDataMap {
   "panels.setSplitRatio": { pageId: string; splitId: string; ratio: number };
   "panels.setBleed": { pageId: string; panelId: string; bleed: PanelBleed };
   "panels.select": { selectedPanelId?: string };
-  "bubbles.list": { pageId: string; bubbles: BublaCompactBubble[] };
+  "bubbles.list": { pageId: string; bubbles: FumettoCompactBubble[] };
   "bubbles.get": ComicBubble;
   "bubbles.create": { pageId: string; bubbleId: string; bubble: ComicBubble };
   "bubbles.update": { pageId: string; bubbleId: string };
@@ -824,30 +824,30 @@ export interface BublaCommandResultDataMap {
   "stickers.update": { pageId: string; stickerId: string };
   "stickers.delete": { pageId: string; deletedStickerId: string };
   "recipes.catalog": {
-    layouts: Array<Omit<BublaLayoutRecipe, "buildFrameTree">>;
+    layouts: Array<Omit<FumettoLayoutRecipe, "buildFrameTree">>;
     comicRecipes: readonly ComicCompositionRecipe[];
   };
-  "recipes.themes": { themes: BublaThemeSummary[] };
+  "recipes.themes": { themes: FumettoThemeSummary[] };
   "recipes.formats": { formats: PageFormatSpec[] };
   "history.undo": { undone: number; canUndo: boolean; canRedo: boolean };
   "history.redo": { redone: number; canUndo: boolean; canRedo: boolean };
   "history.commit": { committed: boolean; historyLength: number };
-  "history.status": BublaHistoryStatusResult;
-  "view.setLocale": { locale: BublaLocale };
+  "history.status": FumettoHistoryStatusResult;
+  "view.setLocale": { locale: FumettoLocale };
   "view.goToPage": { pageId: string; pageIndex: number };
   "view.nextPage": { pageId: string; pageIndex: number; moved: boolean };
   "view.previousPage": { pageId: string; pageIndex: number; moved: boolean };
   "view.setZoom": { zoom: number };
   "view.setTool": { activeTool: EditorTool };
   "view.setReadOnly": { readOnly: boolean };
-  "view.screenshot": BublaScreenshotResult;
+  "view.screenshot": FumettoScreenshotResult;
   "playback.open": { active: true; pageId: string };
   "playback.close": { active: false };
   "playback.play": { playing: true; currentMs: number };
   "playback.pause": { playing: false; currentMs: number };
   "playback.seek": { currentMs: number; totalDurationMs: number };
   "playback.setOptions": { options: PlaybackOptions };
-  "playback.status": BublaPlaybackStatusResult;
+  "playback.status": FumettoPlaybackStatusResult;
   "export.json": { mimeType: "application/json"; content: string; filename: string };
   "export.svg": {
     mimeType: "image/svg+xml";
@@ -871,393 +871,393 @@ export interface BublaCommandResultDataMap {
   };
 }
 
-export type BublaKnownCommandType = keyof BublaCommandPayloadMap;
-export type BublaCommandType = BublaKnownCommandType | (string & {});
+export type FumettoKnownCommandType = keyof FumettoCommandPayloadMap;
+export type FumettoCommandType = FumettoKnownCommandType | (string & {});
 
-export interface BublaAgentCommand<
+export interface FumettoAgentCommand<
   TPayload = unknown,
-  TType extends BublaCommandType = BublaCommandType,
+  TType extends FumettoCommandType = FumettoCommandType,
 > {
   id?: string;
   type: TType;
   payload?: TPayload;
-  meta?: BublaCommandMeta;
+  meta?: FumettoCommandMeta;
 }
 
-export interface BublaCommandResult<TData = unknown> {
+export interface FumettoCommandResult<TData = unknown> {
   ok: boolean;
   commandId?: string;
-  type: BublaCommandType;
+  type: FumettoCommandType;
   changed: boolean;
   changedPageIds?: string[];
   documentVersion: number;
   snapshotId?: number;
   data?: TData;
-  errors?: BublaCommandIssue[];
-  warnings?: BublaCommandIssue[];
+  errors?: FumettoCommandIssue[];
+  warnings?: FumettoCommandIssue[];
 }
 
-export interface BublaBridgeEvent<TData = unknown> {
-  type: BublaBridgeEventType;
+export interface FumettoBridgeEvent<TData = unknown> {
+  type: FumettoBridgeEventType;
   documentVersion: number;
-  command?: BublaAgentCommand;
-  result?: BublaCommandResult;
+  command?: FumettoAgentCommand;
+  result?: FumettoCommandResult;
   data?: TData;
 }
 
-export type BublaBridgeListener = (event: BublaBridgeEvent) => void;
-export type BublaUnsubscribe = () => void;
+export type FumettoBridgeListener = (event: FumettoBridgeEvent) => void;
+export type FumettoUnsubscribe = () => void;
 
-export interface BublaAgentComicApi {
+export interface FumettoAgentComicApi {
   get(
-    payload?: BublaCommandPayloadMap["comic.get"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.get"]>>;
+    payload?: FumettoCommandPayloadMap["comic.get"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.get"]>>;
   apply(
-    payload: BublaCommandPayloadMap["comic.apply"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.apply"]>>;
+    payload: FumettoCommandPayloadMap["comic.apply"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.apply"]>>;
   getDocument(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.getDocument"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.getDocument"]>>;
   setDocument(
-    payload: BublaCommandPayloadMap["comic.setDocument"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.setDocument"]>>;
+    payload: FumettoCommandPayloadMap["comic.setDocument"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.setDocument"]>>;
   setMeta(
-    payload: BublaCommandPayloadMap["comic.setMeta"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.setMeta"]>>;
+    payload: FumettoCommandPayloadMap["comic.setMeta"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.setMeta"]>>;
   setStyle(
-    payload: BublaCommandPayloadMap["comic.setStyle"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.setStyle"]>>;
+    payload: FumettoCommandPayloadMap["comic.setStyle"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.setStyle"]>>;
   setTheme(
-    payload: BublaCommandPayloadMap["comic.setTheme"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.setTheme"]>>;
+    payload: FumettoCommandPayloadMap["comic.setTheme"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.setTheme"]>>;
   setFormat(
-    payload: BublaCommandPayloadMap["comic.setFormat"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.setFormat"]>>;
+    payload: FumettoCommandPayloadMap["comic.setFormat"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.setFormat"]>>;
   compose(
-    payload: BublaCommandPayloadMap["comic.compose"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.compose"]>>;
+    payload: FumettoCommandPayloadMap["comic.compose"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.compose"]>>;
   validate(
-    payload?: BublaCommandPayloadMap["comic.validate"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["comic.validate"]>>;
+    payload?: FumettoCommandPayloadMap["comic.validate"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["comic.validate"]>>;
 }
 
-export interface BublaAgentPagesApi {
+export interface FumettoAgentPagesApi {
   list(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.list"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.list"]>>;
   get(
-    payload: BublaCommandPayloadMap["pages.get"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.get"]>>;
+    payload: FumettoCommandPayloadMap["pages.get"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.get"]>>;
   create(
-    payload?: BublaCommandPayloadMap["pages.create"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.create"]>>;
+    payload?: FumettoCommandPayloadMap["pages.create"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.create"]>>;
   update(
-    payload: BublaCommandPayloadMap["pages.update"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.update"]>>;
+    payload: FumettoCommandPayloadMap["pages.update"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.update"]>>;
   delete(
-    payload: BublaCommandPayloadMap["pages.delete"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.delete"]>>;
+    payload: FumettoCommandPayloadMap["pages.delete"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.delete"]>>;
   duplicate(
-    payload?: BublaCommandPayloadMap["pages.duplicate"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.duplicate"]>>;
+    payload?: FumettoCommandPayloadMap["pages.duplicate"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.duplicate"]>>;
   reorder(
-    payload: BublaCommandPayloadMap["pages.reorder"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.reorder"]>>;
+    payload: FumettoCommandPayloadMap["pages.reorder"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.reorder"]>>;
   applyRecipe(
-    payload: BublaCommandPayloadMap["pages.applyRecipe"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.applyRecipe"]>>;
+    payload: FumettoCommandPayloadMap["pages.applyRecipe"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.applyRecipe"]>>;
   select(
-    payload: BublaCommandPayloadMap["pages.select"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["pages.select"]>>;
+    payload: FumettoCommandPayloadMap["pages.select"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["pages.select"]>>;
 }
 
-export interface BublaAgentPanelsApi {
+export interface FumettoAgentPanelsApi {
   list(
-    payload?: BublaCommandPayloadMap["panels.list"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.list"]>>;
+    payload?: FumettoCommandPayloadMap["panels.list"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.list"]>>;
   get(
-    payload: BublaCommandPayloadMap["panels.get"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.get"]>>;
+    payload: FumettoCommandPayloadMap["panels.get"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.get"]>>;
   update(
-    payload: BublaCommandPayloadMap["panels.update"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.update"]>>;
+    payload: FumettoCommandPayloadMap["panels.update"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.update"]>>;
   setImage(
-    payload: BublaCommandPayloadMap["panels.setImage"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.setImage"]>>;
+    payload: FumettoCommandPayloadMap["panels.setImage"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.setImage"]>>;
   clearImage(
-    payload: BublaCommandPayloadMap["panels.clearImage"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.clearImage"]>>;
+    payload: FumettoCommandPayloadMap["panels.clearImage"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.clearImage"]>>;
   setFilter(
-    payload: BublaCommandPayloadMap["panels.setFilter"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.setFilter"]>>;
+    payload: FumettoCommandPayloadMap["panels.setFilter"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.setFilter"]>>;
   split(
-    payload: BublaCommandPayloadMap["panels.split"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.split"]>>;
+    payload: FumettoCommandPayloadMap["panels.split"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.split"]>>;
   merge(
-    payload: BublaCommandPayloadMap["panels.merge"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.merge"]>>;
+    payload: FumettoCommandPayloadMap["panels.merge"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.merge"]>>;
   setSplitRatio(
-    payload: BublaCommandPayloadMap["panels.setSplitRatio"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.setSplitRatio"]>>;
+    payload: FumettoCommandPayloadMap["panels.setSplitRatio"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.setSplitRatio"]>>;
   setBleed(
-    payload: BublaCommandPayloadMap["panels.setBleed"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.setBleed"]>>;
+    payload: FumettoCommandPayloadMap["panels.setBleed"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.setBleed"]>>;
   select(
-    payload?: BublaCommandPayloadMap["panels.select"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["panels.select"]>>;
+    payload?: FumettoCommandPayloadMap["panels.select"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["panels.select"]>>;
 }
 
-export interface BublaAgentBubblesApi {
+export interface FumettoAgentBubblesApi {
   list(
-    payload?: BublaCommandPayloadMap["bubbles.list"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.list"]>>;
+    payload?: FumettoCommandPayloadMap["bubbles.list"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.list"]>>;
   get(
-    payload: BublaCommandPayloadMap["bubbles.get"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.get"]>>;
+    payload: FumettoCommandPayloadMap["bubbles.get"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.get"]>>;
   create(
-    payload: BublaCommandPayloadMap["bubbles.create"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.create"]>>;
+    payload: FumettoCommandPayloadMap["bubbles.create"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.create"]>>;
   update(
-    payload: BublaCommandPayloadMap["bubbles.update"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.update"]>>;
+    payload: FumettoCommandPayloadMap["bubbles.update"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.update"]>>;
   delete(
-    payload: BublaCommandPayloadMap["bubbles.delete"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.delete"]>>;
+    payload: FumettoCommandPayloadMap["bubbles.delete"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.delete"]>>;
   setText(
-    payload: BublaCommandPayloadMap["bubbles.setText"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.setText"]>>;
+    payload: FumettoCommandPayloadMap["bubbles.setText"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.setText"]>>;
   setTail(
-    payload: BublaCommandPayloadMap["bubbles.setTail"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.setTail"]>>;
+    payload: FumettoCommandPayloadMap["bubbles.setTail"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.setTail"]>>;
   reorder(
-    payload: BublaCommandPayloadMap["bubbles.reorder"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.reorder"]>>;
+    payload: FumettoCommandPayloadMap["bubbles.reorder"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.reorder"]>>;
   autoPlace(
-    payload?: BublaCommandPayloadMap["bubbles.autoPlace"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.autoPlace"]>>;
+    payload?: FumettoCommandPayloadMap["bubbles.autoPlace"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.autoPlace"]>>;
   select(
-    payload: BublaCommandPayloadMap["bubbles.select"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["bubbles.select"]>>;
+    payload: FumettoCommandPayloadMap["bubbles.select"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["bubbles.select"]>>;
 }
 
-export interface BublaAgentCharactersApi {
+export interface FumettoAgentCharactersApi {
   list(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["characters.list"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["characters.list"]>>;
   upsert(
-    payload: BublaCommandPayloadMap["characters.upsert"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["characters.upsert"]>>;
+    payload: FumettoCommandPayloadMap["characters.upsert"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["characters.upsert"]>>;
   delete(
-    payload: BublaCommandPayloadMap["characters.delete"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["characters.delete"]>>;
+    payload: FumettoCommandPayloadMap["characters.delete"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["characters.delete"]>>;
 }
 
-export interface BublaAgentStickersApi {
+export interface FumettoAgentStickersApi {
   list(
-    payload?: BublaCommandPayloadMap["stickers.list"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["stickers.list"]>>;
+    payload?: FumettoCommandPayloadMap["stickers.list"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["stickers.list"]>>;
   create(
-    payload: BublaCommandPayloadMap["stickers.create"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["stickers.create"]>>;
+    payload: FumettoCommandPayloadMap["stickers.create"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["stickers.create"]>>;
   update(
-    payload: BublaCommandPayloadMap["stickers.update"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["stickers.update"]>>;
+    payload: FumettoCommandPayloadMap["stickers.update"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["stickers.update"]>>;
   delete(
-    payload: BublaCommandPayloadMap["stickers.delete"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["stickers.delete"]>>;
+    payload: FumettoCommandPayloadMap["stickers.delete"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["stickers.delete"]>>;
 }
 
-export interface BublaAgentRecipesApi {
+export interface FumettoAgentRecipesApi {
   catalog(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["recipes.catalog"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["recipes.catalog"]>>;
   themes(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["recipes.themes"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["recipes.themes"]>>;
   formats(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["recipes.formats"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["recipes.formats"]>>;
 }
 
-export interface BublaAgentHistoryApi {
+export interface FumettoAgentHistoryApi {
   undo(
-    payload?: BublaCommandPayloadMap["history.undo"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["history.undo"]>>;
+    payload?: FumettoCommandPayloadMap["history.undo"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["history.undo"]>>;
   redo(
-    payload?: BublaCommandPayloadMap["history.redo"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["history.redo"]>>;
+    payload?: FumettoCommandPayloadMap["history.redo"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["history.redo"]>>;
   commit(
-    payload?: BublaCommandPayloadMap["history.commit"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["history.commit"]>>;
+    payload?: FumettoCommandPayloadMap["history.commit"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["history.commit"]>>;
   status(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["history.status"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["history.status"]>>;
 }
 
-export interface BublaAgentViewApi {
+export interface FumettoAgentViewApi {
   setLocale(
-    payload: BublaCommandPayloadMap["view.setLocale"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["view.setLocale"]>>;
+    payload: FumettoCommandPayloadMap["view.setLocale"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["view.setLocale"]>>;
   goToPage(
-    payload: BublaCommandPayloadMap["view.goToPage"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["view.goToPage"]>>;
+    payload: FumettoCommandPayloadMap["view.goToPage"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["view.goToPage"]>>;
   nextPage(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["view.nextPage"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["view.nextPage"]>>;
   previousPage(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["view.previousPage"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["view.previousPage"]>>;
   setZoom(
-    payload: BublaCommandPayloadMap["view.setZoom"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["view.setZoom"]>>;
+    payload: FumettoCommandPayloadMap["view.setZoom"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["view.setZoom"]>>;
   setTool(
-    payload: BublaCommandPayloadMap["view.setTool"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["view.setTool"]>>;
+    payload: FumettoCommandPayloadMap["view.setTool"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["view.setTool"]>>;
   setReadOnly(
-    payload: BublaCommandPayloadMap["view.setReadOnly"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["view.setReadOnly"]>>;
+    payload: FumettoCommandPayloadMap["view.setReadOnly"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["view.setReadOnly"]>>;
   screenshot(
-    payload?: BublaCommandPayloadMap["view.screenshot"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["view.screenshot"]>>;
+    payload?: FumettoCommandPayloadMap["view.screenshot"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["view.screenshot"]>>;
 }
 
-export interface BublaAgentPlaybackApi {
+export interface FumettoAgentPlaybackApi {
   open(
-    payload?: BublaCommandPayloadMap["playback.open"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["playback.open"]>>;
+    payload?: FumettoCommandPayloadMap["playback.open"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["playback.open"]>>;
   close(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["playback.close"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["playback.close"]>>;
   play(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["playback.play"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["playback.play"]>>;
   pause(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["playback.pause"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["playback.pause"]>>;
   seek(
-    payload: BublaCommandPayloadMap["playback.seek"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["playback.seek"]>>;
+    payload: FumettoCommandPayloadMap["playback.seek"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["playback.seek"]>>;
   setOptions(
-    payload: BublaCommandPayloadMap["playback.setOptions"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["playback.setOptions"]>>;
+    payload: FumettoCommandPayloadMap["playback.setOptions"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["playback.setOptions"]>>;
   status(
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["playback.status"]>>;
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["playback.status"]>>;
 }
 
-export interface BublaAgentExportApi {
+export interface FumettoAgentExportApi {
   json(
-    payload?: BublaCommandPayloadMap["export.json"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["export.json"]>>;
+    payload?: FumettoCommandPayloadMap["export.json"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["export.json"]>>;
   svg(
-    payload?: BublaCommandPayloadMap["export.svg"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["export.svg"]>>;
+    payload?: FumettoCommandPayloadMap["export.svg"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["export.svg"]>>;
   png(
-    payload?: BublaCommandPayloadMap["export.png"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["export.png"]>>;
+    payload?: FumettoCommandPayloadMap["export.png"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["export.png"]>>;
   pdf(
-    payload?: BublaCommandPayloadMap["export.pdf"],
-    meta?: BublaCommandMeta,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap["export.pdf"]>>;
+    payload?: FumettoCommandPayloadMap["export.pdf"],
+    meta?: FumettoCommandMeta,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap["export.pdf"]>>;
 }
 
-export interface BublaAgentApi {
+export interface FumettoAgentApi {
   readonly bridgeVersion: 1;
-  execute<TType extends BublaKnownCommandType>(
-    command: BublaAgentCommand<BublaCommandPayloadMap[TType], TType>,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap[TType]>>;
-  execute<TData = unknown>(command: BublaAgentCommand): Promise<BublaCommandResult<TData>>;
+  execute<TType extends FumettoKnownCommandType>(
+    command: FumettoAgentCommand<FumettoCommandPayloadMap[TType], TType>,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap[TType]>>;
+  execute<TData = unknown>(command: FumettoAgentCommand): Promise<FumettoCommandResult<TData>>;
   executeBatch(
-    commands: BublaAgentCommand[],
-    options?: BublaBatchOptions,
-  ): Promise<BublaCommandResult[]>;
-  canExecute(commandType: BublaCommandType, meta?: BublaCommandMeta): boolean;
-  getState(): BublaBridgeState;
-  listCommands(): BublaKnownCommandType[];
-  docs(): BublaAgenticDocs;
-  domains(): BublaDomainSummary[];
-  describe(commandType?: string): BublaCommandDescription | BublaDomainSummary[] | null;
-  guides(id?: string): BublaDesignGuide | BublaDesignGuide[] | null;
-  subscribe(listener: BublaBridgeListener): BublaUnsubscribe;
+    commands: FumettoAgentCommand[],
+    options?: FumettoBatchOptions,
+  ): Promise<FumettoCommandResult[]>;
+  canExecute(commandType: FumettoCommandType, meta?: FumettoCommandMeta): boolean;
+  getState(): FumettoBridgeState;
+  listCommands(): FumettoKnownCommandType[];
+  docs(): FumettoAgenticDocs;
+  domains(): FumettoDomainSummary[];
+  describe(commandType?: string): FumettoCommandDescription | FumettoDomainSummary[] | null;
+  guides(id?: string): FumettoDesignGuide | FumettoDesignGuide[] | null;
+  subscribe(listener: FumettoBridgeListener): FumettoUnsubscribe;
   destroy(): void;
-  comic: BublaAgentComicApi;
-  pages: BublaAgentPagesApi;
-  panels: BublaAgentPanelsApi;
-  bubbles: BublaAgentBubblesApi;
-  characters: BublaAgentCharactersApi;
-  stickers: BublaAgentStickersApi;
-  recipes: BublaAgentRecipesApi;
-  history: BublaAgentHistoryApi;
-  view: BublaAgentViewApi;
-  playback: BublaAgentPlaybackApi;
-  export: BublaAgentExportApi;
+  comic: FumettoAgentComicApi;
+  pages: FumettoAgentPagesApi;
+  panels: FumettoAgentPanelsApi;
+  bubbles: FumettoAgentBubblesApi;
+  characters: FumettoAgentCharactersApi;
+  stickers: FumettoAgentStickersApi;
+  recipes: FumettoAgentRecipesApi;
+  history: FumettoAgentHistoryApi;
+  view: FumettoAgentViewApi;
+  playback: FumettoAgentPlaybackApi;
+  export: FumettoAgentExportApi;
 }
 
 export type {
-  BublaAgenticDocs,
-  BublaCommandDescription,
-  BublaDesignGuide,
-  BublaDomainSummary,
-  BublaLayoutRecipe,
+  FumettoAgenticDocs,
+  FumettoCommandDescription,
+  FumettoDesignGuide,
+  FumettoDomainSummary,
+  FumettoLayoutRecipe,
   ComicCompositionRecipe,
   ComicRecipeId,
   ComicRecipePanelInput,

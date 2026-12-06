@@ -18,7 +18,7 @@ import {
   rollbackBatch,
   type ComicCommandEvent,
 } from "@/store";
-import type { BublaDocument } from "@/types/comic";
+import type { FumettoDocument } from "@/types/comic";
 
 describe("history: true infinite undo/redo (150+ distinct edits)", () => {
   it("pushes 150 distinct comic edits, undoes all 150 to exact initial equality, and redoes all 150 to exact final equality", () => {
@@ -32,7 +32,7 @@ describe("history: true infinite undo/redo (150+ distinct edits)", () => {
     const pageId = store.getState().document.pages[0].id;
     const initialSnapshot = cloneDocument(store.getState().document);
 
-    const checkpoints = new Map<number, BublaDocument>();
+    const checkpoints = new Map<number, FumettoDocument>();
     checkpoints.set(0, initialSnapshot);
 
     const TOTAL_STEPS = 150;

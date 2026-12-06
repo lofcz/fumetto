@@ -1,7 +1,7 @@
 import { getComicTheme } from "@/configs/themes";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   BubbleTail,
   BubbleVariant,
   CharacterSheet,
@@ -20,7 +20,7 @@ import type {
 } from "@/types/comic";
 import { getPageFormatSpec, resolveFrameTreeBounds } from "./qa";
 
-export interface BublaLayoutRecipe {
+export interface FumettoLayoutRecipe {
   id: string;
   name: string;
   description: string;
@@ -85,7 +85,7 @@ export interface ComicRecipeInput {
   description?: string;
   subject?: string;
   gradeLevel?: string;
-  locale?: BublaLocale;
+  locale?: FumettoLocale;
   format?: PageFormatId;
   themeId?: ComicThemeId;
   layoutId?: string;
@@ -195,7 +195,7 @@ function buildColumn(prefix: string, startIndex: number, count: number, colId: s
 /**
  * 10 Western/European LTR educational page layout recipes.
  */
-export const BUBLA_LAYOUT_RECIPES: readonly BublaLayoutRecipe[] = [
+export const FUMETTO_LAYOUT_RECIPES: readonly FumettoLayoutRecipe[] = [
   {
     id: "strip-3-horizontal",
     name: "3-Panel Horizontal Strip",
@@ -376,15 +376,15 @@ const LAYOUT_RECIPE_ALIASES: Readonly<Record<string, string>> = {
   "eight-grid": "grid-2x4",
 };
 
-export function getLayoutRecipe(id: string): BublaLayoutRecipe | undefined {
-  const direct = BUBLA_LAYOUT_RECIPES.find((recipe) => recipe.id === id);
+export function getLayoutRecipe(id: string): FumettoLayoutRecipe | undefined {
+  const direct = FUMETTO_LAYOUT_RECIPES.find((recipe) => recipe.id === id);
   if (direct) return direct;
   const alias = LAYOUT_RECIPE_ALIASES[id];
-  return alias ? BUBLA_LAYOUT_RECIPES.find((recipe) => recipe.id === alias) : undefined;
+  return alias ? FUMETTO_LAYOUT_RECIPES.find((recipe) => recipe.id === alias) : undefined;
 }
 
-export function listLayoutRecipes(): Array<Omit<BublaLayoutRecipe, "buildFrameTree">> {
-  return BUBLA_LAYOUT_RECIPES.map(({ buildFrameTree: _omit, ...meta }) => meta);
+export function listLayoutRecipes(): Array<Omit<FumettoLayoutRecipe, "buildFrameTree">> {
+  return FUMETTO_LAYOUT_RECIPES.map(({ buildFrameTree: _omit, ...meta }) => meta);
 }
 
 /**
@@ -811,7 +811,7 @@ export interface BuildPageFromRecipeOptions {
  * Builds a single ComicPage from a layout recipe and optional per-panel content.
  */
 export function buildPageFromRecipe(options: BuildPageFromRecipeOptions): ComicPage {
-  const layout = getLayoutRecipe(options.layoutId) ?? BUBLA_LAYOUT_RECIPES[1];
+  const layout = getLayoutRecipe(options.layoutId) ?? FUMETTO_LAYOUT_RECIPES[1];
   const prefix = options.seedPrefix ?? options.pageId ?? "page1";
   const { frameTree, panelIds } = layout.buildFrameTree(prefix);
   const formatSpec = getPageFormatSpec(options.format);
@@ -904,11 +904,11 @@ export function buildPageFromRecipe(options: BuildPageFromRecipeOptions): ComicP
 }
 
 /**
- * Composes a complete, QA-clean educational BublaDocument from a high-level teacher recipe.
+ * Composes a complete, QA-clean educational FumettoDocument from a high-level teacher recipe.
  * Accepts either a ComicRecipeId (`explainer-4`, `story-6`, `history-a4-8`, `wordless-sequence-4`,
- * `coloring-story-4`, `worksheet-fill-6`) or a BublaLayoutRecipe id (`grid-2x3`, etc.).
+ * `coloring-story-4`, `worksheet-fill-6`) or a FumettoLayoutRecipe id (`grid-2x3`, etc.).
  */
-export function buildComicFromRecipe(input: ComicRecipeInput): BublaDocument {
+export function buildComicFromRecipe(input: ComicRecipeInput): FumettoDocument {
   const comicRecipe = getComicRecipe(input.recipeId);
   const directLayout = !comicRecipe ? getLayoutRecipe(input.recipeId) : undefined;
 

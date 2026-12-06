@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { nanoid } from "nanoid";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { InkCheckbox } from "@/components/ui";
 import { resolveFrameTree } from "@/geometry/frameTree";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
@@ -16,7 +17,7 @@ import type {
   ComicCommandType,
 } from "@/store/commands";
 import type {
-  BublaLocale,
+  FumettoLocale,
   ComicPage,
   ComicPanel,
   FrameNode,
@@ -34,7 +35,7 @@ export interface EducationalLayoutItem {
   canonicalPresetId?: LayoutPresetId;
   margin?: number;
   gutter?: number;
-  labels: Record<BublaLocale, string>;
+  labels: Record<FumettoLocale, string>;
   buildPreviewTree: () => FrameNode;
   /** Optional custom builder for extended layouts not in canonical LAYOUT_PRESETS. */
   buildExtendedCommands?: (
@@ -617,7 +618,7 @@ export interface LayoutPickerPopoverProps {
   anchorEl: HTMLElement | null;
   page: ComicPage | undefined;
   format: PageFormatId;
-  locale: BublaLocale;
+  locale: FumettoLocale;
   readOnly?: boolean;
   onExecuteCommand: <T extends ComicCommandType>(
     command: ComicCommandEnvelope<T>,
@@ -859,6 +860,8 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
           type="button"
           className={styles.iconBtn}
           onClick={onClose}
+          data-tooltip={LL.common.close()}
+          data-tooltip-placement="bottom"
           aria-label={LL.common.close()}
           style={{ width: 26, height: 26 }}
         >
@@ -912,15 +915,13 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
       </div>
 
       <div className={styles.layoutPopoverFooter}>
-        <label className={styles.checkboxLabel}>
-          <input
-            type="checkbox"
-            checked={preserveContent}
-            disabled={readOnly}
-            onChange={(e) => setPreserveContent(e.target.checked)}
-          />
-          <span>{LL.layouts.preserveContent()}</span>
-        </label>
+        <InkCheckbox
+          checked={preserveContent}
+          disabled={readOnly}
+          onChange={setPreserveContent}
+        >
+          {LL.layouts.preserveContent()}
+        </InkCheckbox>
       </div>
     </div>
   );

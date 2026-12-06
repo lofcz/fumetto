@@ -22,7 +22,7 @@ import {
   renderColoringCanvas,
 } from "@/playback/coloringFilter";
 import type {
-  BublaDocument,
+  FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicPanel,
@@ -294,7 +294,7 @@ function getInkStrokeBounds(stroke: InkStroke): Rect2D {
  */
 export function buildRevealSteps(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: Pick<SlidesRevealExportOptions, "wordlessMode">,
 ): RevealSlideStep[] {
   const pageRect = getPageRect(doc.format);
@@ -483,7 +483,7 @@ export function buildRevealSteps(
 }
 
 function computeSlideLayoutMetrics(
-  doc: BublaDocument,
+  doc: FumettoDocument,
   slideAspect: SlideAspectMode,
 ): SlideLayoutMetrics {
   const format = getPageFormat(doc.format);
@@ -572,6 +572,7 @@ function loadHtmlImage(url: string): Promise<HTMLImageElement | null> {
 async function preloadBrowserPanelAssets(
   page: ComicPage,
   globalColoringMode: boolean,
+  coloringStyle: "coloring" | "comic-halftone",
   signal?: AbortSignal,
   onImageWarning?: SlidesRevealExportOptions["onImageWarning"],
 ): Promise<Map<string, LoadedPanelAsset>> {
@@ -593,7 +594,7 @@ async function preloadBrowserPanelAssets(
     }
     if (!img) {
       console.warn(
-        `[Bubla] Slides PDF export skipped image for panel "${panel.id}" because it could not be loaded with CORS: ${url}`,
+        `[Fumetto] Slides PDF export skipped image for panel "${panel.id}" because it could not be loaded with CORS: ${url}`,
       );
       onImageWarning?.({
         panelId: panel.id,
@@ -607,6 +608,7 @@ async function preloadBrowserPanelAssets(
     if (useColoring) {
       try {
         const colored = renderColoringCanvas(img, {
+          style: coloringStyle,
           cacheKey: url,
           sourceUrl: url,
           maxDimension: 1600,
@@ -781,7 +783,7 @@ function drawPanelCaptionCanvas(
 function drawBubbleCanvas(
   ctx: CanvasRenderingContext2D,
   bubble: ComicBubble,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   worksheetBlankBubbles: boolean,
 ): void {
   const defaults = getDefaultBubbleStyle(bubble.variant, doc.themeId);
@@ -1065,7 +1067,7 @@ function drawStepIndicatorCanvas(
 function renderRevealSlideToCanvas(
   ctx: CanvasRenderingContext2D,
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   theme: ComicThemeSpec,
   resolvedPanels: readonly ResolvedPanelGeometry[],
   step: RevealSlideStep,
@@ -1346,7 +1348,7 @@ async function embedVectorPanelImages(
 function renderRevealSlideToPdfVector(
   pdfPage: PDFPage,
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   theme: ComicThemeSpec,
   resolvedPanels: readonly ResolvedPanelGeometry[],
   step: RevealSlideStep,
@@ -1731,7 +1733,7 @@ function renderRevealSlideToPdfVector(
  */
 export async function exportProgressiveRevealPdf(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: SlidesRevealExportOptions,
 ): Promise<Uint8Array> {
   const signal = opts?.signal;
@@ -1769,9 +1771,9 @@ export async function exportProgressiveRevealPdf(
         : hasBrowserCanvas2d();
 
   const pdfDoc = await PDFDocument.create();
-  pdfDoc.setTitle(`${doc.title || "Bubla Comic"} — Classroom Reveal Deck`);
-  pdfDoc.setCreator("Bubla");
-  pdfDoc.setProducer("Bubla Classroom Reveal Deck");
+  pdfDoc.setTitle(`${doc.title || "Fumetto Comic"} — Classroom Reveal Deck`);
+  pdfDoc.setCreator("Fumetto");
+  pdfDoc.setProducer("Fumetto Classroom Reveal Deck");
   if (doc.subject) {
     pdfDoc.setSubject(doc.subject);
   }
@@ -1798,9 +1800,14 @@ export async function exportProgressiveRevealPdf(
     const imageFormat = opts?.imageFormat ?? "png";
     const jpegQuality = clamp(opts?.jpegQuality ?? DEFAULT_JPEG_QUALITY, 0.4, 1);
 
+    const coloringStyle =
+      doc.styleOptions.coloringStyle === "comic-halftone"
+        ? "comic-halftone"
+        : "coloring";
     const assets = await preloadBrowserPanelAssets(
       page,
       coloringMode,
+      coloringStyle,
       signal,
       opts?.onImageWarning,
     );

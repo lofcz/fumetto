@@ -15,19 +15,20 @@ import TypesafeI18n, { useI18nContext } from "@/i18n/i18n-react";
 import { loadLocale } from "@/i18n/i18n-util.sync";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import { useUiStore, type UiStore } from "@/store/uiStore";
-import type { BublaLocale } from "@/types/comic";
+import type { FumettoLocale } from "@/types/comic";
+import { bindTooltips } from "@/utils/tooltipBindCore";
 import {
   applyEmbedLocale,
   ensureEmbedLocalesLoaded,
   normalizeEmbedLocale,
   registerEmbedLocaleSetter,
 } from "./localeBridge";
-import type { BublaMediaUploadHandler } from "./types";
+import type { FumettoMediaUploadHandler } from "./types";
 
 const EmbedPortalContext = createContext<HTMLElement | null>(null);
 
 /**
- * Returns the active `.bubla-embed-portal` DOM node inside the nearest `<EmbedRoot />`.
+ * Returns the active `.fumetto-embed-portal` DOM node inside the nearest `<EmbedRoot />`.
  */
 export function useEmbedPortalContainer(): HTMLElement | null {
   return useContext(EmbedPortalContext);
@@ -39,16 +40,16 @@ export interface EmbedRootProps {
   /** UI Zustand store instance (defaults to shared `useUiStore`). */
   uiStore?: UseBoundStore<StoreApi<UiStore>>;
   /** Initial locale passed into `<TypesafeI18n>`. */
-  initialLocale?: BublaLocale;
+  initialLocale?: FumettoLocale;
   /** Show or hide the editor top toolbar (default: `true`). */
   showTopBar?: boolean;
-  /** Optional extra CSS class appended to `.bubla-embed-root`. */
+  /** Optional extra CSS class appended to `.fumetto-embed-root`. */
   className?: string;
   /** Optional host-configured static asset base URL (CSS / fonts). */
   assetBaseUrl?: string;
   /** Optional host media upload handler for dropped/picked panel & character images. */
-  onMediaUpload?: BublaMediaUploadHandler;
-  /** Optional portal container override; defaults to the built-in `.bubla-embed-portal`. */
+  onMediaUpload?: FumettoMediaUploadHandler;
+  /** Optional portal container override; defaults to the built-in `.fumetto-embed-portal`. */
   portalContainer?: HTMLElement | null;
   /** Enable scoped stage keyboard shortcuts (default: `true`). */
   enableKeyboardShortcuts?: boolean;
@@ -57,7 +58,7 @@ export interface EmbedRootProps {
 }
 
 interface EmbedLocaleSyncProps {
-  locale: BublaLocale;
+  locale: FumettoLocale;
 }
 
 const EmbedLocaleSync: React.FC<EmbedLocaleSyncProps> = ({ locale }) => {
@@ -81,9 +82,9 @@ const EmbedLocaleSync: React.FC<EmbedLocaleSyncProps> = ({ locale }) => {
 };
 
 /**
- * Scoped React root for embedded Bubla instances.
- * Wraps `<EditorShell />` inside `<TypesafeI18n>` and `.bubla-embed-root`
- * with a dedicated `.bubla-embed-portal` container for modals/popovers.
+ * Scoped React root for embedded Fumetto instances.
+ * Wraps `<EditorShell />` inside `<TypesafeI18n>` and `.fumetto-embed-root`
+ * with a dedicated `.fumetto-embed-portal` container for modals/popovers.
  */
 export const EmbedRoot: React.FC<EmbedRootProps> = ({
   comicStore = useComicStore,
@@ -102,13 +103,20 @@ export const EmbedRoot: React.FC<EmbedRootProps> = ({
   const storeLocale = useStore(uiStore, (s) => s.locale);
   const readOnly = useStore(uiStore, (s) => s.readOnly);
   const resolvedLocale = normalizeEmbedLocale(storeLocale ?? initialLocale);
-  const [mountLocale] = useState<BublaLocale>(() => {
+  const [mountLocale] = useState<FumettoLocale>(() => {
     const start = normalizeEmbedLocale(initialLocale ?? storeLocale);
     loadLocale(start);
     return start;
   });
 
+  const rootDivRef = useRef<HTMLDivElement | null>(null);
   const portalDivRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const root = rootDivRef.current;
+    if (!root) return;
+    return bindTooltips(root);
+  }, []);
   const [portalEl, setPortalEl] = useState<HTMLElement | null>(
     explicitPortalContainer ?? null,
   );
@@ -135,7 +143,7 @@ export const EmbedRoot: React.FC<EmbedRootProps> = ({
   );
 
   const handleLocaleChange = useCallback(
-    (nextLocale: BublaLocale) => {
+    (nextLocale: FumettoLocale) => {
       applyEmbedLocale(nextLocale, { uiStore });
     },
     [uiStore],
@@ -221,15 +229,16 @@ export const EmbedRoot: React.FC<EmbedRootProps> = ({
     [enableKeyboardShortcuts],
   );
 
-  const rootClassName = ["bubla-embed-root", className].filter(Boolean).join(" ");
+  const rootClassName = ["fumetto-embed-root", className].filter(Boolean).join(" ");
 
   return (
     <div
+      ref={rootDivRef}
       className={rootClassName}
-      data-bubla-locale={resolvedLocale}
-      data-bubla-readonly={readOnly ? "true" : "false"}
-      data-bubla-keyboard-shortcuts={enableKeyboardShortcuts ? "true" : "false"}
-      {...(assetBaseUrl ? { "data-bubla-asset-base-url": assetBaseUrl } : {})}
+      data-fumetto-locale={resolvedLocale}
+      data-fumetto-readonly={readOnly ? "true" : "false"}
+      data-fumetto-keyboard-shortcuts={enableKeyboardShortcuts ? "true" : "false"}
+      {...(assetBaseUrl ? { "data-fumetto-asset-base-url": assetBaseUrl } : {})}
       onKeyDown={handleKeyDownBubble}
       onKeyUp={handleKeyDownBubble}
       style={{
@@ -262,8 +271,8 @@ export const EmbedRoot: React.FC<EmbedRootProps> = ({
       </EmbedPortalContext.Provider>
       <div
         ref={handlePortalRef}
-        className="bubla-embed-portal"
-        data-bubla-portal="true"
+        className="fumetto-embed-portal"
+        data-fumetto-portal="true"
       />
     </div>
   );

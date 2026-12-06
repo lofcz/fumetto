@@ -228,7 +228,7 @@ const en = {
     png: "PNG image",
     svg: "SVG vector",
     wireframe: "Wireframe blueprint",
-    json: "Bubla JSON",
+    json: "Fumetto JSON",
     scopeCurrentPage: "Current page",
     scopeAllPages: "All pages",
     dpi: "Resolution",

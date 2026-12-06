@@ -1,7 +1,7 @@
 import { i18nObject } from "./i18n-util";
 import { loadAllLocales } from "./i18n-util.sync";
 import type { Locales, TranslationFunctions } from "./i18n-types";
-import { getBublaLocale } from "./locale";
+import { getFumettoLocale } from "./locale";
 
 const cache: Partial<Record<Locales, TranslationFunctions>> = {};
 let localesLoaded = false;
@@ -15,7 +15,7 @@ export function getLL(locale?: Locales): TranslationFunctions {
     loadAllLocales();
     localesLoaded = true;
   }
-  const loc = locale ?? getBublaLocale();
+  const loc = locale ?? getFumettoLocale();
   let ll = cache[loc];
   if (!ll) {
     ll = i18nObject(loc);

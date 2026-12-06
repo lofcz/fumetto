@@ -228,7 +228,7 @@ const cs = {
     png: "Obrázek PNG",
     svg: "Vektorové SVG",
     wireframe: "Náčrt rozvržení",
-    json: "Soubor Bubla JSON",
+    json: "Soubor Fumetto JSON",
     scopeCurrentPage: "Aktuální stránka",
     scopeAllPages: "Všechny stránky",
     dpi: "Rozlišení",

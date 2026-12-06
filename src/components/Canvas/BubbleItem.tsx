@@ -275,7 +275,7 @@ function InlineBubbleEditor({
       y={textBox.y}
       width={Math.max(24, textBox.width)}
       height={Math.max(20, textBox.height)}
-      data-bubla-inline-editor={bubble.id}
+      data-fumetto-inline-editor={bubble.id}
     >
       <div
         className={styles.inlineEditorWrapper}
@@ -356,15 +356,26 @@ export function BubbleItem({
   const useRough =
     Boolean(bubble.rough) || styleOptions.borderStyle === "rough";
 
-  const geometry = useMemo(
-    () =>
-      buildBubbleSvg(bubble, {
-        themeId,
-        worksheetBlankBubbles: styleOptions.worksheetBlankBubbles,
-        roughOverride: useRough,
-      }),
-    [bubble, styleOptions.worksheetBlankBubbles, themeId, useRough],
-  );
+  const geometry = useMemo(() => {
+    const raw = buildBubbleSvg(bubble, {
+      themeId,
+      worksheetBlankBubbles: styleOptions.worksheetBlankBubbles,
+      roughOverride: useRough,
+    });
+    if (!styleOptions.coloringMode) return raw;
+    return {
+      ...raw,
+      fill: bubble.variant === "sfx" ? "none" : "#ffffff",
+      stroke: bubble.variant === "sfx" ? "none" : "#18181b",
+      textColor: "#18181b",
+    };
+  }, [
+    bubble,
+    styleOptions.coloringMode,
+    styleOptions.worksheetBlankBubbles,
+    themeId,
+    useRough,
+  ]);
 
   const rawFontFamily =
     bubble.fontFamily ||
@@ -1025,7 +1036,7 @@ export function BubbleItem({
 
       {/* Selection frame, overflow indicator, resize handles & tail handles (editor chrome) */}
       {isSelected && !readOnly && (
-        <g className={styles.selectionChrome} data-bubla-ui-chrome="true">
+        <g className={styles.selectionChrome} data-fumetto-ui-chrome="true">
           <rect
             className={
               bubble.locked ? styles.selectionFrameLocked : styles.selectionFrame

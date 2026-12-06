@@ -30,8 +30,8 @@ import {
   validateDocument,
 } from "../model/serialization";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   BubbleTail,
   BubbleVariant,
   CharacterSheet,
@@ -122,7 +122,7 @@ export interface ComicCommandPayloadMap {
     description?: string;
     subject?: string;
     gradeLevel?: string;
-    locale?: BublaLocale;
+    locale?: FumettoLocale;
   };
   "comic.setFormat": {
     format: PageFormatId;
@@ -134,7 +134,7 @@ export interface ComicCommandPayloadMap {
   };
   "comic.setStyleOptions": Partial<ComicStyleOptions>;
   "comic.setDocument": {
-    document: BublaDocument;
+    document: FumettoDocument;
   };
   "comic.toggleColoringMode": {
     enabled?: boolean;
@@ -372,7 +372,7 @@ export interface ComicCommandDataMap {
     description?: string;
     subject?: string;
     gradeLevel?: string;
-    locale: BublaLocale;
+    locale: FumettoLocale;
   };
   "comic.setFormat": { format: PageFormatId; width: number; height: number };
   "comic.setTheme": { themeId: ComicThemeId };
@@ -521,9 +521,9 @@ export interface ComicCommandResult<TData = unknown> {
   type: ComicCommandType;
   data?: TData;
   error?: string;
-  document: BublaDocument;
+  document: FumettoDocument;
   /** Set when `dryRun: true` so callers can inspect or QA-check the projected document. */
-  previewDocument?: BublaDocument;
+  previewDocument?: FumettoDocument;
   patches: Patch[];
   inversePatches: Patch[];
   dryRun: boolean;
@@ -548,8 +548,8 @@ export interface ComicBatchResult {
   results: ComicCommandResult[];
   failedIndex?: number;
   error?: string;
-  document: BublaDocument;
-  previewDocument?: BublaDocument;
+  document: FumettoDocument;
+  previewDocument?: FumettoDocument;
   patches: Patch[];
   inversePatches: Patch[];
   dryRun: boolean;
@@ -564,7 +564,7 @@ class CommandError extends Error {
   }
 }
 
-const VALID_LOCALES: ReadonlySet<BublaLocale> = new Set([
+const VALID_LOCALES: ReadonlySet<FumettoLocale> = new Set([
   "en",
   "cs",
   "sk",
@@ -677,7 +677,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function requirePage(draft: Draft<BublaDocument>, pageId: string): Draft<ComicPage> {
+function requirePage(draft: Draft<FumettoDocument>, pageId: string): Draft<ComicPage> {
   const page = draft.pages.find((p) => p.id === pageId);
   if (!page) {
     throw new CommandError(`Page "${pageId}" not found`);
@@ -768,9 +768,9 @@ export function getDefaultCommandLabel(type: ComicCommandType): string {
 }
 
 function applyCommandToDraft(
-  draft: Draft<BublaDocument>,
+  draft: Draft<FumettoDocument>,
   envelope: ComicCommandEnvelope,
-): { replacement?: BublaDocument; data: unknown } {
+): { replacement?: FumettoDocument; data: unknown } {
   const { type } = envelope;
 
   switch (type) {
@@ -913,6 +913,17 @@ function applyCommandToDraft(
       if (patch.coloringMode !== undefined) {
         draft.styleOptions.coloringMode = Boolean(patch.coloringMode);
       }
+      if (patch.coloringStyle !== undefined) {
+        if (
+          patch.coloringStyle !== "coloring" &&
+          patch.coloringStyle !== "comic-halftone"
+        ) {
+          throw new CommandError(
+            `Invalid coloringStyle "${String(patch.coloringStyle)}"`,
+          );
+        }
+        draft.styleOptions.coloringStyle = patch.coloringStyle;
+      }
       if (patch.wordlessMode !== undefined) {
         draft.styleOptions.wordlessMode = Boolean(patch.wordlessMode);
       }
@@ -960,7 +971,7 @@ function applyCommandToDraft(
       }
       const validated = validateDocument(payload.document);
       if (!validated.ok) {
-        throw new CommandError(`Invalid BublaDocument: ${validated.error}`);
+        throw new CommandError(`Invalid FumettoDocument: ${validated.error}`);
       }
       const cloned = cloneDocument(validated.document);
       cloned.readingDirection = "ltr";
@@ -2604,7 +2615,7 @@ function applyCommandToDraft(
  * Respects `meta.dryRun` (never mutates or commits) and returns forward + inverse patches.
  */
 export function executeComicCommand<T extends ComicCommandType>(
-  document: BublaDocument,
+  document: FumettoDocument,
   envelope: ComicCommandEnvelope<T>,
 ): ComicCommandResult<ComicCommandDataMap[T]> {
   if (!envelope || typeof envelope !== "object") {
@@ -2688,7 +2699,7 @@ export function executeComicCommand<T extends ComicCommandType>(
  * and combined forward/inverse Immer patches suitable for a single undoable history entry.
  */
 export function executeComicBatch(
-  document: BublaDocument,
+  document: FumettoDocument,
   commands: readonly ComicCommandEnvelope[],
   options?: ComicBatchOptions,
 ): ComicBatchResult {

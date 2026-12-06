@@ -370,8 +370,8 @@ export const KnifeOverlay: React.FC<KnifeOverlayProps> = ({
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       onPointerDown={handlePointerDown}
-      data-bubla-overlay="knife"
-      data-bubla-ui-chrome="true"
+      data-fumetto-overlay="knife"
+      data-fumetto-ui-chrome="true"
       aria-label="Panel knife tool"
     >
       {/* Transparent hit-capture rect over entire comic sheet */}

@@ -1,35 +1,25 @@
+import { Download } from "lucide-react";
+import { memo, useCallback, useId, useMemo, useState } from "react";
 import {
-  AlertCircle,
-  BookOpen,
-  Braces,
-  Check,
-  ClipboardList,
-  Download,
-  FileCode2,
-  FileText,
-  Image as ImageIcon,
-  LayoutGrid,
-  Loader2,
-  Palette,
-  X,
-} from "lucide-react";
-import type React from "react";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { getComicTheme } from "@/configs/themes";
+  InkModal,
+  JobProgressOverlay,
+  type JobProgressLabels,
+} from "@/components/ui";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
 import { serializeDocument } from "@/model/serialization";
-import type { BublaDocument } from "@/types/comic";
+import type { FumettoDocument, FumettoLocale } from "@/types/comic";
 import {
   buildExportFilename,
   exportPagePng,
   exportPageSvg,
   triggerBrowserDownload,
 } from "./exportImage";
-import { exportComicPdf, type PdfExportMode } from "./exportPdf";
-import { exportWireframeBlob } from "./exportWireframe";
+import { exportComicPdf } from "./exportPdf";
+import styles from "./ExportModal.module.scss";
 
 export type ExportFormatId =
+  | "pdf"
   | "pdf-standard"
   | "pdf-two-up"
   | "pdf-coloring"
@@ -49,107 +39,156 @@ export interface ExportCompletedEvent {
 export interface ExportModalProps {
   open: boolean;
   onClose: () => void;
-  document: BublaDocument;
+  document: FumettoDocument;
   /** 0-based active page index for single-page exports. Defaults to 0. */
   activePageIndex?: number;
   /** Optional live stage DOM element for SnapDOM capture when applicable. */
   stageElement?: Element | null;
-  /** Initial selected export format. Defaults to `"pdf-standard"`. */
+  /** Initial format hint (kept for backwards API compatibility). */
   defaultFormat?: ExportFormatId;
   /** Optional callback fired after download is triggered. */
   onExportComplete?: (event: ExportCompletedEvent) => void;
+  className?: string;
 }
 
-interface FormatOptionMeta {
-  id: ExportFormatId;
-  badge: string;
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
-  isPdf: boolean;
-  isRaster: boolean;
+interface ExportDialogCopy {
+  title: string;
+  subtitle: string;
+  pageCount: (count: number) => string;
+  currentPageMeta: (index: number, total: number) => string;
+  exporting: string;
+  preparing: string;
+  writing: string;
+  pageProgress: (params: { current: number; total: number }) => string;
+  pdfTitle: string;
+  pdfDesc: string;
+  pdfButton: string;
+  pngTitle: string;
+  pngDesc: string;
+  pngButton: string;
+  svgTitle: string;
+  svgDesc: string;
+  svgButton: string;
+  jsonTitle: string;
+  jsonDesc: string;
+  jsonButton: string;
 }
 
-const FORMAT_OPTIONS: readonly FormatOptionMeta[] = [
-  {
-    id: "pdf-standard",
-    badge: "PDF",
-    icon: FileText,
-    isPdf: true,
-    isRaster: true,
+const EXPORT_COPY: Record<FumettoLocale, ExportDialogCopy> = {
+  en: {
+    title: "Export",
+    subtitle: "Download this comic.",
+    pageCount: (count) => (count === 1 ? "1 page" : `${count} pages`),
+    currentPageMeta: (index, total) =>
+      total <= 1 ? "1 page" : `Page ${index + 1} of ${total}`,
+    exporting: "Exporting…",
+    preparing: "Preparing…",
+    writing: "Writing file…",
+    pageProgress: ({ current, total }) => `Page ${current} of ${total}`,
+    pdfTitle: "PDF",
+    pdfDesc: "Print-ready pages preserving your current comic view.",
+    pdfButton: "Download PDF",
+    pngTitle: "PNG",
+    pngDesc: "Crisp high-resolution image of the current page.",
+    pngButton: "Download PNG",
+    svgTitle: "SVG",
+    svgDesc: "Scalable vector artwork with clean speech bubbles.",
+    svgButton: "Download SVG",
+    jsonTitle: "JSON",
+    jsonDesc: "Complete comic model for backup or re-import.",
+    jsonButton: "Download JSON",
   },
-  {
-    id: "pdf-two-up",
-    badge: "2-UP",
-    icon: BookOpen,
-    isPdf: true,
-    isRaster: true,
+  cs: {
+    title: "Export",
+    subtitle: "Stáhněte tento komiks.",
+    pageCount: (count) =>
+      count === 1
+        ? "1 strana"
+        : count >= 2 && count <= 4
+          ? `${count} strany`
+          : `${count} stran`,
+    currentPageMeta: (index, total) =>
+      total <= 1 ? "1 strana" : `Strana ${index + 1} z ${total}`,
+    exporting: "Probíhá export…",
+    preparing: "Připravujeme export…",
+    writing: "Zapisujeme soubor…",
+    pageProgress: ({ current, total }) => `Strana ${current} z ${total}`,
+    pdfTitle: "PDF",
+    pdfDesc: "Stránky připravené k tisku v aktuální podobě komiksu.",
+    pdfButton: "Stáhnout PDF",
+    pngTitle: "PNG",
+    pngDesc: "Ostrý obrázek aktuální stránky ve vysokém rozlišení.",
+    pngButton: "Stáhnout PNG",
+    svgTitle: "SVG",
+    svgDesc: "Vektorová grafika s ostrými bublinami a panely.",
+    svgButton: "Stáhnout SVG",
+    jsonTitle: "JSON",
+    jsonDesc: "Kompletní model komiksu pro zálohu nebo opětovný import.",
+    jsonButton: "Stáhnout JSON",
   },
-  {
-    id: "pdf-coloring",
-    badge: "B&W",
-    icon: Palette,
-    isPdf: true,
-    isRaster: true,
+  sk: {
+    title: "Export",
+    subtitle: "Stiahnite tento komiks.",
+    pageCount: (count) =>
+      count === 1
+        ? "1 strana"
+        : count >= 2 && count <= 4
+          ? `${count} strany`
+          : `${count} strán`,
+    currentPageMeta: (index, total) =>
+      total <= 1 ? "1 strana" : `Strana ${index + 1} z ${total}`,
+    exporting: "Prebieha export…",
+    preparing: "Pripravujeme export…",
+    writing: "Zapisujeme súbor…",
+    pageProgress: ({ current, total }) => `Strana ${current} z ${total}`,
+    pdfTitle: "PDF",
+    pdfDesc: "Strany pripravené na tlač v aktuálnej podobe komiksu.",
+    pdfButton: "Stiahnuť PDF",
+    pngTitle: "PNG",
+    pngDesc: "Ostrý obrázok aktuálnej strany vo vysokom rozlíšení.",
+    pngButton: "Stiahnuť PNG",
+    svgTitle: "SVG",
+    svgDesc: "Vektorová grafika s ostrými bublinami a panelmi.",
+    svgButton: "Stiahnuť SVG",
+    jsonTitle: "JSON",
+    jsonDesc: "Kompletný model komiksu na zálohu alebo opätovný import.",
+    jsonButton: "Stiahnuť JSON",
   },
-  {
-    id: "pdf-worksheet",
-    badge: "WORKSHEET",
-    icon: ClipboardList,
-    isPdf: true,
-    isRaster: true,
+  pl: {
+    title: "Eksport",
+    subtitle: "Pobierz ten komiks.",
+    pageCount: (count) =>
+      count === 1
+        ? "1 strona"
+        : count % 10 >= 2 &&
+            count % 10 <= 4 &&
+            (count % 100 < 12 || count % 100 > 14)
+          ? `${count} strony`
+          : `${count} stron`,
+    currentPageMeta: (index, total) =>
+      total <= 1 ? "1 strona" : `Strona ${index + 1} z ${total}`,
+    exporting: "Trwa eksport…",
+    preparing: "Przygotowywanie eksportu…",
+    writing: "Zapisywanie pliku…",
+    pageProgress: ({ current, total }) => `Strona ${current} z ${total}`,
+    pdfTitle: "PDF",
+    pdfDesc: "Strony gotowe do druku w aktualnym widoku komiksu.",
+    pdfButton: "Pobierz PDF",
+    pngTitle: "PNG",
+    pngDesc: "Wyraźny obraz bieżącej strony w wysokiej rozdzielczości.",
+    pngButton: "Pobierz PNG",
+    svgTitle: "SVG",
+    svgDesc: "Skalowalna grafika wektorowa z czystymi dymkami.",
+    svgButton: "Pobierz SVG",
+    jsonTitle: "JSON",
+    jsonDesc: "Pełny model komiksu do kopii zapasowej lub importu.",
+    jsonButton: "Pobierz JSON",
   },
-  {
-    id: "png",
-    badge: "PNG",
-    icon: ImageIcon,
-    isPdf: false,
-    isRaster: true,
-  },
-  {
-    id: "svg",
-    badge: "SVG",
-    icon: FileCode2,
-    isPdf: false,
-    isRaster: false,
-  },
-  {
-    id: "wireframe",
-    badge: "PNG",
-    icon: LayoutGrid,
-    isPdf: false,
-    isRaster: true,
-  },
-  {
-    id: "json",
-    badge: "JSON",
-    icon: Braces,
-    isPdf: false,
-    isRaster: false,
-  },
-];
-
-function getDefaultFilename(title: string | undefined, format: ExportFormatId): string {
-  switch (format) {
-    case "pdf-standard":
-      return buildExportFilename(title, "pdf");
-    case "pdf-two-up":
-      return buildExportFilename(title, "pdf", "2up");
-    case "pdf-coloring":
-      return buildExportFilename(title, "pdf", "coloring");
-    case "pdf-worksheet":
-      return buildExportFilename(title, "pdf", "worksheet");
-    case "png":
-      return buildExportFilename(title, "png");
-    case "svg":
-      return buildExportFilename(title, "svg");
-    case "wireframe":
-      return buildExportFilename(title, "png", "wireframe");
-    case "json":
-      return buildExportFilename(title, "bubla.json");
-  }
-}
+};
 
 function getExtensionForFormat(format: ExportFormatId): string {
   switch (format) {
+    case "pdf":
     case "pdf-standard":
     case "pdf-two-up":
     case "pdf-coloring":
@@ -161,13 +200,12 @@ function getExtensionForFormat(format: ExportFormatId): string {
     case "svg":
       return ".svg";
     case "json":
-      return ".bubla.json";
+      return ".fumetto.json";
   }
 }
 
 /**
- * Rewrites a user-edited export filename's extension when switching export formats
- * so exported bytes never receive a mismatched stale extension (e.g. PNG saved as `.pdf`).
+ * Rewrites a filename's extension cleanly when switching export formats.
  */
 export function rewriteFilenameForFormat(
   filename: string,
@@ -176,43 +214,33 @@ export function rewriteFilenameForFormat(
   const trimmed = filename.trim();
   if (!trimmed) return trimmed;
   const nextExt = getExtensionForFormat(nextFormat);
-  const stripped = trimmed.replace(/\.(?:bubla\.json|pdf|png|svg|json)$/i, "");
-  const base = stripped.length > 0 ? stripped : "bubla-comic";
+  const stripped = trimmed.replace(/\.(?:fumetto\.json|pdf|png|svg|json)$/i, "");
+  const base = stripped.length > 0 ? stripped : "fumetto-comic";
   return `${base}${nextExt}`;
 }
 
-function pdfModeForFormat(format: ExportFormatId): PdfExportMode {
-  switch (format) {
-    case "pdf-two-up":
-      return "two-up";
-    case "pdf-coloring":
-      return "coloring";
-    case "pdf-worksheet":
-      return "worksheet";
-    default:
-      return "standard";
-  }
-}
+const yieldPaint = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
 
-export const ExportModal: React.FC<ExportModalProps> = (props) => {
-  if (!props.open) {
-    return null;
-  }
-  return <ExportModalDialog {...props} />;
-};
+export const ExportModal = memo((props: ExportModalProps) => {
+  const {
+    open,
+    onClose,
+    document: doc,
+    activePageIndex = 0,
+    stageElement = null,
+    onExportComplete,
+    className,
+  } = props;
 
-const ExportModalDialog: React.FC<ExportModalProps> = ({
-  onClose,
-  document: doc,
-  activePageIndex = 0,
-  stageElement = null,
-  defaultFormat = "pdf-standard",
-  onExportComplete,
-}) => {
   const i18n = useI18nContext();
-  const LL = i18n?.LL ?? getLL(doc.locale);
+  const locale: FumettoLocale =
+    (i18n?.locale as FumettoLocale | undefined) ?? doc.locale ?? "en";
+  const LL = i18n?.LL?.export ? i18n.LL : getLL(locale);
+  const copy = EXPORT_COPY[locale] ?? EXPORT_COPY.en;
   const titleId = useId();
-  const filenameId = useId();
 
   const safePageIndex = Math.max(
     0,
@@ -220,935 +248,346 @@ const ExportModalDialog: React.FC<ExportModalProps> = ({
   );
   const activePage = doc.pages[safePageIndex] ?? doc.pages[0];
 
-  const [selectedFormat, setSelectedFormat] =
-    useState<ExportFormatId>(defaultFormat);
-  const [scope, setScope] = useState<"all" | "current">(
-    doc.pages.length > 1 ? "all" : "current",
-  );
-  const [dpi, setDpi] = useState<150 | 300>(300);
-  const [includeBleed, setIncludeBleed] = useState(false);
-  const themeForcesColoring = Boolean(
-    getComicTheme(doc.themeId).forceColoringMode,
-  );
-  const [coloringOverride, setColoringOverride] = useState(
-    Boolean(doc.styleOptions.coloringMode) || themeForcesColoring,
-  );
-  const [wordlessOverride, setWordlessOverride] = useState(
-    Boolean(doc.styleOptions.wordlessMode),
-  );
-  const [worksheetOverride, setWorksheetOverride] = useState(
-    Boolean(doc.styleOptions.worksheetBlankBubbles),
-  );
-  const [wireframeShowOrder, setWireframeShowOrder] = useState(false);
-  const [wireframeShowPrompts, setWireframeShowPrompts] = useState(false);
-  const [wireframeShowBleed, setWireframeShowBleed] = useState(false);
-
-  const [customFilename, setCustomFilename] = useState<string | null>(null);
-  const filename =
-    customFilename ?? getDefaultFilename(doc.title, selectedFormat);
-
   const [exporting, setExporting] = useState(false);
-  const [progressPercent, setProgressPercent] = useState(0);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [exportProgress, setExportProgress] = useState(0);
+  const [exportPage, setExportPage] = useState(0);
+  const [exportPageTotal, setExportPageTotal] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Close on Escape unless currently exporting
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !exporting) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [exporting, onClose]);
+  const pageCountLabel = copy.pageCount(doc.pages.length);
+  const currentPageLabel = copy.currentPageMeta(safePageIndex, doc.pages.length);
 
-  const currentMeta = useMemo(
-    () =>
-      FORMAT_OPTIONS.find((item) => item.id === selectedFormat) ??
-      FORMAT_OPTIONS[0],
-    [selectedFormat],
+  const progressLabels = useMemo<JobProgressLabels>(
+    () => ({
+      running: copy.exporting,
+      preparing: copy.preparing,
+      finishing: copy.writing,
+      pageProgress: copy.pageProgress,
+    }),
+    [copy],
   );
 
-  const getFormatLabel = useCallback(
-    (id: ExportFormatId): string => {
-      switch (id) {
-        case "pdf-standard":
-          return LL.export.pdfA4();
-        case "pdf-two-up":
-          return LL.export.pdfTwoUp();
-        case "pdf-coloring":
-          return LL.export.pdfColoring();
-        case "pdf-worksheet":
-          return LL.export.pdfWorksheet();
-        case "png":
-          return LL.export.png();
-        case "svg":
-          return LL.export.svg();
-        case "wireframe":
-          return LL.export.wireframe();
-        case "json":
-          return LL.export.json();
-      }
-    },
-    [LL],
-  );
-
-  const handleExport = useCallback(async () => {
-    if (!activePage || exporting) return;
+  const downloadPdf = useCallback(async () => {
+    if (exporting || doc.pages.length === 0) return;
     setExporting(true);
     setErrorMessage(null);
-    setStatusMessage(null);
-    setProgressPercent(8);
-
-    const targetFilename =
-      filename.trim() || getDefaultFilename(doc.title, selectedFormat);
+    setExportProgress(0.06);
+    setExportPage(0);
+    setExportPageTotal(doc.pages.length);
+    await yieldPaint();
 
     try {
-      if (currentMeta.isPdf) {
-        const mode = pdfModeForFormat(selectedFormat);
-        const pageIndices =
-          scope === "current" ? [safePageIndex] : undefined;
-
-        const pdfResult = await exportComicPdf(doc, {
-          mode,
-          pageIndices,
-          dpi,
-          includeBleed: mode !== "two-up" && includeBleed,
-          coloringMode: mode === "coloring" ? true : coloringOverride,
-          wordlessMode: mode === "worksheet" ? false : wordlessOverride,
-          worksheetBlankBubbles:
-            mode === "worksheet" ? true : worksheetOverride,
-          onProgress: (progress) => {
-            setProgressPercent(Math.max(8, progress.percent));
-          },
-        });
-
-        triggerBrowserDownload(pdfResult.blob, targetFilename);
-        setProgressPercent(100);
-        setStatusMessage(LL.export.downloadReady());
-        onExportComplete?.({
-          format: selectedFormat,
-          filename: targetFilename,
-          mimeType: "application/pdf",
-          sizeBytes: pdfResult.blob.size,
-        });
-      } else if (selectedFormat === "png") {
-        setProgressPercent(35);
-        const pngResult = await exportPagePng(activePage, doc, {
-          dpi,
-          includeBleed,
-          coloringMode: coloringOverride,
-          wordlessMode: wordlessOverride,
-          worksheetBlankBubbles: worksheetOverride,
-          stageElement,
-        });
-        setProgressPercent(92);
-        triggerBrowserDownload(pngResult.blob, targetFilename);
-        setProgressPercent(100);
-        setStatusMessage(LL.export.downloadReady());
-        onExportComplete?.({
-          format: selectedFormat,
-          filename: targetFilename,
-          mimeType: pngResult.mimeType,
-          sizeBytes: pngResult.blob.size,
-        });
-      } else if (selectedFormat === "svg") {
-        setProgressPercent(40);
-        const svgResult = await exportPageSvg(activePage, doc, {
-          includeBleed,
-          coloringMode: coloringOverride,
-          wordlessMode: wordlessOverride,
-          worksheetBlankBubbles: worksheetOverride,
-        });
-        const svgBlob =
-          svgResult.blob ??
-          new Blob([svgResult.svg], { type: "image/svg+xml;charset=utf-8" });
-        setProgressPercent(92);
-        triggerBrowserDownload(svgBlob, targetFilename);
-        setProgressPercent(100);
-        setStatusMessage(LL.export.downloadReady());
-        onExportComplete?.({
-          format: selectedFormat,
-          filename: targetFilename,
-          mimeType: "image/svg+xml",
-          sizeBytes: svgBlob.size,
-        });
-      } else if (selectedFormat === "wireframe") {
-        setProgressPercent(45);
-        const wireResult = await exportWireframeBlob(activePage, doc.format, {
-          scale: dpi === 300 ? 2 : 1,
-          showReadingOrder: wireframeShowOrder,
-          showPrompts: wireframeShowPrompts,
-          showBleedGuides: wireframeShowBleed,
-        });
-        setProgressPercent(92);
-        triggerBrowserDownload(wireResult.blob, targetFilename);
-        setProgressPercent(100);
-        setStatusMessage(LL.export.downloadReady());
-        onExportComplete?.({
-          format: selectedFormat,
-          filename: targetFilename,
-          mimeType: "image/png",
-          sizeBytes: wireResult.blob.size,
-        });
-      } else if (selectedFormat === "json") {
-        setProgressPercent(50);
-        const serialized = serializeDocument(doc, { pretty: true });
-        const jsonBlob = new Blob([serialized], {
-          type: "application/json;charset=utf-8",
-        });
-        setProgressPercent(95);
-        triggerBrowserDownload(jsonBlob, targetFilename);
-        setProgressPercent(100);
-        setStatusMessage(LL.export.downloadReady());
-        onExportComplete?.({
-          format: selectedFormat,
-          filename: targetFilename,
-          mimeType: "application/json",
-          sizeBytes: jsonBlob.size,
-        });
-      }
+      const pdfResult = await exportComicPdf(doc, {
+        mode: "standard",
+        dpi: 200,
+        onProgress: (progress) => {
+          setExportProgress(Math.max(0.08, progress.percent / 100));
+          if (progress.phase === "rendering") {
+            setExportPage(Math.min(progress.total, progress.current + 1));
+          } else {
+            setExportPage(progress.total + 1);
+          }
+          setExportPageTotal(progress.total);
+        },
+      });
+      const filename = buildExportFilename(doc.title, "pdf");
+      setExportProgress(1);
+      triggerBrowserDownload(pdfResult.blob, filename);
+      onExportComplete?.({
+        format: "pdf-standard",
+        filename,
+        mimeType: "application/pdf",
+        sizeBytes: pdfResult.blob.size,
+      });
+      onClose();
     } catch {
       setErrorMessage(LL.export.exportError());
-      setProgressPercent(0);
+      setExportProgress(0);
     } finally {
       setExporting(false);
     }
-  }, [
-    activePage,
-    exporting,
-    filename,
-    doc,
-    selectedFormat,
-    currentMeta.isPdf,
-    scope,
-    safePageIndex,
-    dpi,
-    includeBleed,
-    coloringOverride,
-    wordlessOverride,
-    worksheetOverride,
-    stageElement,
-    wireframeShowOrder,
-    wireframeShowPrompts,
-    wireframeShowBleed,
-    LL,
-    onExportComplete,
-  ]);
+  }, [exporting, doc, onExportComplete, onClose, LL]);
 
-  const effectiveColoringChecked =
-    selectedFormat === "pdf-coloring" ? true : coloringOverride;
-  const effectiveWordlessChecked =
-    selectedFormat === "pdf-worksheet" ? false : wordlessOverride;
-  const effectiveWorksheetChecked =
-    selectedFormat === "pdf-worksheet" ? true : worksheetOverride;
-  const showStyleOverrides =
-    selectedFormat !== "wireframe" && selectedFormat !== "json";
-  const showBleedOption =
-    selectedFormat !== "pdf-two-up" &&
-    selectedFormat !== "wireframe" &&
-    selectedFormat !== "json";
+  const downloadPng = useCallback(async () => {
+    if (exporting || !activePage) return;
+    setExporting(true);
+    setErrorMessage(null);
+    setExportProgress(0.15);
+    setExportPage(1);
+    setExportPageTotal(1);
+    await yieldPaint();
+
+    try {
+      setExportProgress(0.45);
+      const pngResult = await exportPagePng(activePage, doc, {
+        dpi: 300,
+        stageElement,
+      });
+      setExportPage(2);
+      setExportProgress(0.95);
+      const filename = buildExportFilename(doc.title, "png");
+      triggerBrowserDownload(pngResult.blob, filename);
+      setExportProgress(1);
+      onExportComplete?.({
+        format: "png",
+        filename,
+        mimeType: pngResult.mimeType,
+        sizeBytes: pngResult.blob.size,
+      });
+      onClose();
+    } catch {
+      setErrorMessage(LL.export.exportError());
+      setExportProgress(0);
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, activePage, doc, stageElement, onExportComplete, onClose, LL]);
+
+  const downloadSvg = useCallback(async () => {
+    if (exporting || !activePage) return;
+    setExporting(true);
+    setErrorMessage(null);
+    setExportProgress(0.2);
+    setExportPage(1);
+    setExportPageTotal(1);
+    await yieldPaint();
+
+    try {
+      setExportProgress(0.5);
+      const svgResult = await exportPageSvg(activePage, doc);
+      const svgBlob =
+        svgResult.blob ??
+        new Blob([svgResult.svg], { type: "image/svg+xml;charset=utf-8" });
+      setExportPage(2);
+      setExportProgress(0.95);
+      const filename = buildExportFilename(doc.title, "svg");
+      triggerBrowserDownload(svgBlob, filename);
+      setExportProgress(1);
+      onExportComplete?.({
+        format: "svg",
+        filename,
+        mimeType: "image/svg+xml",
+        sizeBytes: svgBlob.size,
+      });
+      onClose();
+    } catch {
+      setErrorMessage(LL.export.exportError());
+      setExportProgress(0);
+    } finally {
+      setExporting(false);
+    }
+  }, [exporting, activePage, doc, onExportComplete, onClose, LL]);
+
+  const downloadJson = useCallback(() => {
+    if (exporting) return;
+    setErrorMessage(null);
+    try {
+      const serialized = serializeDocument(doc, { pretty: true });
+      const blob = new Blob([serialized], {
+        type: "application/json;charset=utf-8",
+      });
+      const filename = buildExportFilename(doc.title, "fumetto.json");
+      triggerBrowserDownload(blob, filename);
+      onExportComplete?.({
+        format: "json",
+        filename,
+        mimeType: "application/json",
+        sizeBytes: blob.size,
+      });
+      onClose();
+    } catch {
+      setErrorMessage(LL.export.exportError());
+    }
+  }, [exporting, doc, onExportComplete, onClose, LL]);
 
   return (
-    <div
-      className="bubla-export-backdrop"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !exporting) {
-          onClose();
-        }
-      }}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1000,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 16,
-        backgroundColor: "rgba(24, 24, 27, 0.42)",
-        backdropFilter: "blur(3px)",
-      }}
-    >
-      <div
-        className="bubla-export-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        style={{
-          width: "100%",
-          maxWidth: 620,
-          maxHeight: "90vh",
-          display: "flex",
-          flexDirection: "column",
-          backgroundColor: "var(--bubla-paper, #ffffff)",
-          color: "var(--bubla-text, #3f3f46)",
-          borderRadius: "var(--bubla-pane-radius, 12px)",
-          border: "1px solid var(--bubla-border, #e4e4e7)",
-          boxShadow:
-            "0 20px 50px rgba(24, 24, 27, 0.16), 0 4px 12px rgba(24, 24, 27, 0.08)",
-          overflow: "hidden",
-          fontFamily: "var(--bubla-font-ui, sans-serif)",
+    <>
+      <InkModal
+        visible={open}
+        width={540}
+        closeButton={!exporting}
+        closeOnClickMask={!exporting}
+        closeOnEsc={!exporting}
+        ariaLabelledBy={titleId}
+        onUpdateVisible={(nextVisible) => {
+          if (!nextVisible && !exporting) {
+            setErrorMessage(null);
+            onClose();
+          }
         }}
       >
-        {/* Header */}
         <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "16px 20px",
-            borderBottom: "1px solid var(--bubla-border, #e4e4e7)",
-          }}
+          className={[styles["export-dialog"], className ?? ""]
+            .filter(Boolean)
+            .join(" ")}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <Download size={18} strokeWidth={2} color="var(--bubla-ink, #18181b)" />
-            <h2
-              id={titleId}
-              style={{
-                margin: 0,
-                fontSize: 16,
-                fontWeight: 600,
-                color: "var(--bubla-ink, #18181b)",
-              }}
-            >
-              {LL.export.title()}
-            </h2>
+          <div className={styles.intro}>
+            <div className={styles.title} id={titleId}>
+              {copy.title}
+            </div>
+            <div className={styles.subtitle}>{copy.subtitle}</div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={exporting}
-            aria-label={LL.common.close()}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 32,
-              height: 32,
-              borderRadius: 8,
-              border: "none",
-              background: "transparent",
-              color: "var(--bubla-muted, #71717a)",
-              cursor: exporting ? "not-allowed" : "pointer",
-            }}
-          >
-            <X size={18} />
-          </button>
-        </div>
 
-        {/* Body */}
-        <div
-          style={{
-            padding: "18px 20px",
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 18,
-          }}
-        >
-          {/* Format Grid */}
-          <div
-            role="radiogroup"
-            aria-label={LL.export.title()}
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-              gap: 8,
-            }}
-          >
-            {FORMAT_OPTIONS.map((option) => {
-              const Icon = option.icon;
-              const isSelected = option.id === selectedFormat;
-              return (
+          <div className={styles.formats}>
+            <article
+              className={[
+                styles["format-card"],
+                exporting ? styles.busy : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              onClick={() => void downloadPdf()}
+            >
+              <div className={styles.glyph} aria-hidden="true">
+                PDF
+              </div>
+              <div className={styles.body}>
+                <div className={styles.name}>{copy.pdfTitle}</div>
+                <div className={styles.desc}>{copy.pdfDesc}</div>
+                <div className={styles.meta}>{pageCountLabel}</div>
+              </div>
+              <div
+                className={styles.btns}
+                onClick={(event) => event.stopPropagation()}
+              >
                 <button
-                  key={option.id}
                   type="button"
-                  role="radio"
-                  aria-checked={isSelected}
+                  className={`${styles.btn} ${styles.export}`}
+                  data-export-format="pdf"
                   disabled={exporting}
-                  onClick={() => {
-                    setSelectedFormat(option.id);
-                    setCustomFilename((prev) =>
-                      prev !== null
-                        ? rewriteFilenameForFormat(prev, option.id)
-                        : null,
-                    );
-                    setStatusMessage(null);
-                    setErrorMessage(null);
-                  }}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 10,
-                    padding: "10px 12px",
-                    borderRadius: "var(--bubla-radius, 8px)",
-                    border: isSelected
-                      ? "1.5px solid var(--bubla-ink, #18181b)"
-                      : "1px solid var(--bubla-border, #e4e4e7)",
-                    backgroundColor: isSelected
-                      ? "var(--bubla-surface, #f4f4f5)"
-                      : "var(--bubla-paper, #ffffff)",
-                    color: "var(--bubla-ink, #18181b)",
-                    textAlign: "left",
-                    cursor: exporting ? "not-allowed" : "pointer",
-                    transition: "background-color 140ms ease, border-color 140ms ease",
-                  }}
+                  onClick={() => void downloadPdf()}
                 >
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 9,
-                      minWidth: 0,
-                    }}
-                  >
-                    <Icon size={16} strokeWidth={2} />
-                    <span
-                      style={{
-                        fontSize: 13,
-                        fontWeight: isSelected ? 600 : 500,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {getFormatLabel(option.id)}
-                    </span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 600,
-                      letterSpacing: "0.04em",
-                      padding: "2px 6px",
-                      borderRadius: 5,
-                      backgroundColor: isSelected
-                        ? "var(--bubla-ink, #18181b)"
-                        : "var(--bubla-surface, #f4f4f5)",
-                      color: isSelected
-                        ? "var(--bubla-paper, #ffffff)"
-                        : "var(--bubla-muted, #71717a)",
-                      flexShrink: 0,
-                    }}
-                  >
-                    {option.badge}
-                  </span>
+                  <Download size={14} strokeWidth={2} />
+                  <span>{copy.pdfButton}</span>
                 </button>
-              );
-            })}
-          </div>
+              </div>
+            </article>
 
-          {/* Scope & DPI Controls */}
-          {(currentMeta.isPdf || currentMeta.isRaster) && (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns:
-                  currentMeta.isPdf && doc.pages.length > 1
-                    ? "repeat(2, minmax(0, 1fr))"
-                    : "minmax(0, 1fr)",
-                gap: 12,
-              }}
+            <article
+              className={[
+                styles["format-card"],
+                exporting ? styles.busy : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              onClick={() => void downloadPng()}
             >
-              {currentMeta.isPdf && doc.pages.length > 1 && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: "var(--bubla-muted, #71717a)",
-                    }}
-                  >
-                    {LL.pages.title()}
-                  </span>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: 4,
-                      padding: 3,
-                      borderRadius: 8,
-                      backgroundColor: "var(--bubla-surface, #f4f4f5)",
-                    }}
-                  >
-                    {(["all", "current"] as const).map((nextScope) => {
-                      const active = scope === nextScope;
-                      return (
-                        <button
-                          key={nextScope}
-                          type="button"
-                          disabled={exporting}
-                          onClick={() => setScope(nextScope)}
-                          style={{
-                            padding: "6px 8px",
-                            borderRadius: 6,
-                            border: "none",
-                            fontSize: 12,
-                            fontWeight: active ? 600 : 500,
-                            backgroundColor: active
-                              ? "var(--bubla-paper, #ffffff)"
-                              : "transparent",
-                            color: active
-                              ? "var(--bubla-ink, #18181b)"
-                              : "var(--bubla-muted, #71717a)",
-                            boxShadow: active
-                              ? "0 1px 2px rgba(24, 24, 27, 0.08)"
-                              : "none",
-                            cursor: exporting ? "not-allowed" : "pointer",
-                          }}
-                        >
-                          {nextScope === "all"
-                            ? LL.export.scopeAllPages()
-                            : LL.export.scopeCurrentPage()}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {currentMeta.isRaster && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: "var(--bubla-muted, #71717a)",
-                    }}
-                  >
-                    {LL.export.dpi()}
-                  </span>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: 4,
-                      padding: 3,
-                      borderRadius: 8,
-                      backgroundColor: "var(--bubla-surface, #f4f4f5)",
-                    }}
-                  >
-                    {([150, 300] as const).map((nextDpi) => {
-                      const active = dpi === nextDpi;
-                      return (
-                        <button
-                          key={nextDpi}
-                          type="button"
-                          disabled={exporting}
-                          onClick={() => setDpi(nextDpi)}
-                          style={{
-                            padding: "6px 8px",
-                            borderRadius: 6,
-                            border: "none",
-                            fontSize: 12,
-                            fontWeight: active ? 600 : 500,
-                            backgroundColor: active
-                              ? "var(--bubla-paper, #ffffff)"
-                              : "transparent",
-                            color: active
-                              ? "var(--bubla-ink, #18181b)"
-                              : "var(--bubla-muted, #71717a)",
-                            boxShadow: active
-                              ? "0 1px 2px rgba(24, 24, 27, 0.08)"
-                              : "none",
-                            cursor: exporting ? "not-allowed" : "pointer",
-                          }}
-                        >
-                          {nextDpi === 150
-                            ? LL.export.dpiScreen()
-                            : LL.export.dpiPrint()}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Style Overrides */}
-          {showStyleOverrides && (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-                padding: 12,
-                borderRadius: "var(--bubla-radius, 8px)",
-                backgroundColor: "var(--bubla-surface, #f4f4f5)",
-                border: "1px solid var(--bubla-border, #e4e4e7)",
-              }}
-            >
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  fontSize: 13,
-                  color: "var(--bubla-ink, #18181b)",
-                  cursor:
-                    exporting || selectedFormat === "pdf-coloring"
-                      ? "default"
-                      : "pointer",
-                  opacity: selectedFormat === "pdf-coloring" ? 0.78 : 1,
-                }}
+              <div className={styles.glyph} aria-hidden="true">
+                PNG
+              </div>
+              <div className={styles.body}>
+                <div className={styles.name}>{copy.pngTitle}</div>
+                <div className={styles.desc}>{copy.pngDesc}</div>
+                <div className={styles.meta}>{currentPageLabel}</div>
+              </div>
+              <div
+                className={styles.btns}
+                onClick={(event) => event.stopPropagation()}
               >
-                <input
-                  type="checkbox"
-                  checked={effectiveColoringChecked}
-                  disabled={exporting || selectedFormat === "pdf-coloring"}
-                  onChange={(e) => setColoringOverride(e.target.checked)}
-                />
-                <span>{LL.export.coloringOverride()}</span>
-              </label>
-
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  fontSize: 13,
-                  color: "var(--bubla-ink, #18181b)",
-                  cursor:
-                    exporting || selectedFormat === "pdf-worksheet"
-                      ? "default"
-                      : "pointer",
-                  opacity: selectedFormat === "pdf-worksheet" ? 0.78 : 1,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={effectiveWordlessChecked}
-                  disabled={exporting || selectedFormat === "pdf-worksheet"}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setWordlessOverride(checked);
-                    if (checked) {
-                      setWorksheetOverride(false);
-                    }
-                  }}
-                />
-                <span>{LL.export.wordlessOverride()}</span>
-              </label>
-
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  fontSize: 13,
-                  color: "var(--bubla-ink, #18181b)",
-                  cursor:
-                    exporting || selectedFormat === "pdf-worksheet"
-                      ? "default"
-                      : "pointer",
-                  opacity: selectedFormat === "pdf-worksheet" ? 0.78 : 1,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={effectiveWorksheetChecked}
-                  disabled={exporting || selectedFormat === "pdf-worksheet"}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setWorksheetOverride(checked);
-                    if (checked) {
-                      setWordlessOverride(false);
-                    }
-                  }}
-                />
-                <span>{LL.export.worksheetOverride()}</span>
-              </label>
-
-              {showBleedOption && (
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 9,
-                    fontSize: 13,
-                    color: "var(--bubla-ink, #18181b)",
-                    cursor: exporting ? "default" : "pointer",
-                  }}
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.export}`}
+                  data-export-format="png"
+                  disabled={exporting}
+                  onClick={() => void downloadPng()}
                 >
-                  <input
-                    type="checkbox"
-                    checked={includeBleed}
-                    disabled={exporting}
-                    onChange={(e) => setIncludeBleed(e.target.checked)}
-                  />
-                  <span>{LL.export.includeBleed()}</span>
-                </label>
-              )}
-            </div>
-          )}
+                  <Download size={14} strokeWidth={2} />
+                  <span>{copy.pngButton}</span>
+                </button>
+              </div>
+            </article>
 
-          {/* Wireframe-specific Options */}
-          {selectedFormat === "wireframe" && (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-                padding: 12,
-                borderRadius: "var(--bubla-radius, 8px)",
-                backgroundColor: "var(--bubla-surface, #f4f4f5)",
-                border: "1px solid var(--bubla-border, #e4e4e7)",
-              }}
+            <article
+              className={[
+                styles["format-card"],
+                exporting ? styles.busy : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              onClick={() => void downloadSvg()}
             >
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  fontSize: 13,
-                  color: "var(--bubla-ink, #18181b)",
-                  cursor: exporting ? "default" : "pointer",
-                }}
+              <div className={styles.glyph} aria-hidden="true">
+                SVG
+              </div>
+              <div className={styles.body}>
+                <div className={styles.name}>{copy.svgTitle}</div>
+                <div className={styles.desc}>{copy.svgDesc}</div>
+                <div className={styles.meta}>{currentPageLabel}</div>
+              </div>
+              <div
+                className={styles.btns}
+                onClick={(event) => event.stopPropagation()}
               >
-                <input
-                  type="checkbox"
-                  checked={wireframeShowOrder}
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.export}`}
+                  data-export-format="svg"
                   disabled={exporting}
-                  onChange={(e) => setWireframeShowOrder(e.target.checked)}
-                />
-                <span>{LL.export.wireframeShowOrder()}</span>
-              </label>
+                  onClick={() => void downloadSvg()}
+                >
+                  <Download size={14} strokeWidth={2} />
+                  <span>{copy.svgButton}</span>
+                </button>
+              </div>
+            </article>
 
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  fontSize: 13,
-                  color: "var(--bubla-ink, #18181b)",
-                  cursor: exporting ? "default" : "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={wireframeShowPrompts}
-                  disabled={exporting}
-                  onChange={(e) => setWireframeShowPrompts(e.target.checked)}
-                />
-                <span>{LL.export.wireframeShowPrompts()}</span>
-              </label>
-
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 9,
-                  fontSize: 13,
-                  color: "var(--bubla-ink, #18181b)",
-                  cursor: exporting ? "default" : "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={wireframeShowBleed}
-                  disabled={exporting}
-                  onChange={(e) => setWireframeShowBleed(e.target.checked)}
-                />
-                <span>{LL.export.wireframeShowBleed()}</span>
-              </label>
-            </div>
-          )}
-
-          {/* Filename Input */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <label
-              htmlFor={filenameId}
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: "var(--bubla-muted, #71717a)",
-              }}
+            <article
+              className={[
+                styles["format-card"],
+                exporting ? styles.busy : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              onClick={() => downloadJson()}
             >
-              {LL.export.filename()}
-            </label>
-            <input
-              id={filenameId}
-              type="text"
-              value={filename}
-              disabled={exporting}
-              onChange={(event) => {
-                setCustomFilename(event.target.value);
-              }}
-              style={{
-                width: "100%",
-                padding: "8px 11px",
-                borderRadius: "var(--bubla-radius, 8px)",
-                border: "1px solid var(--bubla-border, #e4e4e7)",
-                backgroundColor: "var(--bubla-paper, #ffffff)",
-                color: "var(--bubla-ink, #18181b)",
-                fontSize: 13,
-                outline: "none",
-              }}
-            />
+              <div
+                className={`${styles.glyph} ${styles["glyph-json"]}`}
+                aria-hidden="true"
+              >
+                {"{ }"}
+              </div>
+              <div className={styles.body}>
+                <div className={styles.name}>{copy.jsonTitle}</div>
+                <div className={styles.desc}>{copy.jsonDesc}</div>
+                <div className={styles.meta}>{pageCountLabel}</div>
+              </div>
+              <div
+                className={styles.btns}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.export}`}
+                  data-export-format="json"
+                  disabled={exporting}
+                  onClick={downloadJson}
+                >
+                  <Download size={14} strokeWidth={2} />
+                  <span>{copy.jsonButton}</span>
+                </button>
+              </div>
+            </article>
           </div>
 
-          {/* Live Progress Bar */}
-          {(exporting || progressPercent > 0) && (
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progressPercent}
-              style={{ display: "flex", flexDirection: "column", gap: 6 }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  fontSize: 12,
-                  color: "var(--bubla-muted, #71717a)",
-                }}
-              >
-                <span>
-                  {exporting
-                    ? LL.export.exporting()
-                    : statusMessage ?? LL.export.downloadReady()}
-                </span>
-                <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
-                  {progressPercent}%
-                </span>
-              </div>
-              <div
-                style={{
-                  height: 6,
-                  width: "100%",
-                  borderRadius: 999,
-                  backgroundColor: "var(--bubla-surface, #f4f4f5)",
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    height: "100%",
-                    width: `${progressPercent}%`,
-                    backgroundColor: "var(--bubla-ink, #18181b)",
-                    borderRadius: 999,
-                    transition: "width 200ms cubic-bezier(0.16, 1, 0.3, 1)",
-                  }}
-                />
-              </div>
+          {errorMessage ? (
+            <div className={styles.error} role="alert">
+              {errorMessage}
             </div>
-          )}
-
-          {/* Status / Error Banner */}
-          {statusMessage && !exporting && !errorMessage && (
-            <div
-              role="status"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "9px 12px",
-                borderRadius: 8,
-                backgroundColor: "var(--bubla-surface, #f4f4f5)",
-                border: "1px solid var(--bubla-border, #e4e4e7)",
-                color: "var(--bubla-ink, #18181b)",
-                fontSize: 13,
-                fontWeight: 500,
-              }}
-            >
-              <Check size={15} />
-              <span>{statusMessage}</span>
-            </div>
-          )}
-
-          {errorMessage && (
-            <div
-              role="alert"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "9px 12px",
-                borderRadius: 8,
-                backgroundColor: "var(--bubla-danger-surface, #fef2f2)",
-                border: "1px solid var(--bubla-danger, #dc2626)",
-                color: "var(--bubla-danger, #dc2626)",
-                fontSize: 13,
-                fontWeight: 500,
-              }}
-            >
-              <AlertCircle size={15} />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+          ) : null}
         </div>
+      </InkModal>
 
-        {/* Footer */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            gap: 10,
-            padding: "14px 20px",
-            borderTop: "1px solid var(--bubla-border, #e4e4e7)",
-            backgroundColor: "var(--bubla-surface, #f4f4f5)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={exporting}
-            style={{
-              padding: "8px 14px",
-              borderRadius: "var(--bubla-radius, 8px)",
-              border: "1px solid var(--bubla-border, #e4e4e7)",
-              backgroundColor: "var(--bubla-paper, #ffffff)",
-              color: "var(--bubla-text, #3f3f46)",
-              fontSize: 13,
-              fontWeight: 500,
-              cursor: exporting ? "not-allowed" : "pointer",
-            }}
-          >
-            {LL.common.cancel()}
-          </button>
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={exporting || !activePage}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 16px",
-              borderRadius: "var(--bubla-radius, 8px)",
-              border: "1px solid var(--bubla-ink, #18181b)",
-              backgroundColor: "var(--bubla-ink, #18181b)",
-              color: "var(--bubla-paper, #ffffff)",
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: exporting || !activePage ? "not-allowed" : "pointer",
-              opacity: exporting || !activePage ? 0.7 : 1,
-            }}
-          >
-            {exporting ? (
-              <>
-                <Loader2 size={15} className="bubla-spin" />
-                <span>{LL.export.exporting()}</span>
-              </>
-            ) : (
-              <>
-                <Download size={15} />
-                <span>{LL.export.exportAction()}</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
+      <JobProgressOverlay
+        loading={exporting}
+        progress={exportProgress}
+        current={exportPage}
+        total={exportPageTotal}
+        labels={progressLabels}
+      />
+    </>
   );
-};
+});
+
+ExportModal.displayName = "ExportModal";
 
 export default ExportModal;

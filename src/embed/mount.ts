@@ -2,28 +2,28 @@ import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createComicStore } from "@/store/comicStore";
 import { createUiStore, useUiStore } from "@/store/uiStore";
-import { createBublaController } from "./createController";
+import { createFumettoController } from "./createController";
 import { EmbedRoot } from "./EmbedRoot";
 import { ensureEmbedLocalesLoaded, normalizeEmbedLocale } from "./localeBridge";
 import type {
-  BublaController,
-  BublaMountOptions,
-  BublaMountResult,
+  FumettoController,
+  FumettoMountOptions,
+  FumettoMountResult,
 } from "./types";
 
-const activeMountsByHost = new WeakMap<HTMLElement, BublaMountResult>();
-const activeTeardownByController = new WeakMap<BublaController, () => void>();
+const activeMountsByHost = new WeakMap<HTMLElement, FumettoMountResult>();
+const activeTeardownByController = new WeakMap<FumettoController, () => void>();
 
 /**
- * Mounts the embedded Bubla educational comic editor into `host` using React 19 `createRoot`,
- * wired to the typed Agentic Bridge and imperative `BublaController`.
+ * Mounts the embedded Fumetto educational comic editor into `host` using React 19 `createRoot`,
+ * wired to the typed Agentic Bridge and imperative `FumettoController`.
  */
-export function mountBubla(
+export function mountFumetto(
   host: HTMLElement,
-  options: BublaMountOptions = {},
-): BublaMountResult {
+  options: FumettoMountOptions = {},
+): FumettoMountResult {
   if (!host || typeof host.appendChild !== "function") {
-    throw new Error("mountBubla requires a valid host HTMLElement.");
+    throw new Error("mountFumetto requires a valid host HTMLElement.");
   }
 
   // Deterministically tear down any previous mount on the same host element
@@ -49,7 +49,7 @@ export function mountBubla(
 
   // Create an isolated container inside `host` so remounts never reuse a React 19 root node
   const mountContainer = host.ownerDocument.createElement("div");
-  mountContainer.setAttribute("data-bubla-mount", "true");
+  mountContainer.setAttribute("data-fumetto-mount", "true");
   mountContainer.style.width = "100%";
   mountContainer.style.height = "100%";
   mountContainer.style.minWidth = "0";
@@ -62,8 +62,8 @@ export function mountBubla(
 
   let tornDown = false;
   let root: Root | null = null;
-  let controller!: BublaController;
-  let mountResult!: BublaMountResult;
+  let controller!: FumettoController;
+  let mountResult!: FumettoMountResult;
 
   const teardown = (): void => {
     if (tornDown) return;
@@ -96,7 +96,7 @@ export function mountBubla(
     }
   };
 
-  controller = createBublaController({
+  controller = createFumettoController({
     initialDocument: options.document,
     initialLocale,
     initialReadOnly: options.readOnly ?? false,
@@ -148,11 +148,11 @@ export function mountBubla(
 }
 
 /**
- * Deterministically unmounts a mounted Bubla instance by host `HTMLElement`,
- * `BublaMountResult`, or `BublaController`.
+ * Deterministically unmounts a mounted Fumetto instance by host `HTMLElement`,
+ * `FumettoMountResult`, or `FumettoController`.
  */
-export function unmountBubla(
-  target: HTMLElement | BublaMountResult | BublaController | null | undefined,
+export function unmountFumetto(
+  target: HTMLElement | FumettoMountResult | FumettoController | null | undefined,
 ): void {
   if (!target) return;
 
@@ -167,7 +167,7 @@ export function unmountBubla(
       target.destroy();
       return;
     }
-    const teardown = activeTeardownByController.get(target as BublaController);
+    const teardown = activeTeardownByController.get(target as FumettoController);
     if (teardown) {
       teardown();
       return;

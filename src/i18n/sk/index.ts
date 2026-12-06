@@ -228,7 +228,7 @@ const sk = {
     png: "Obrázok PNG",
     svg: "Vektorové SVG",
     wireframe: "Náčrt rozloženia",
-    json: "Súbor Bubla JSON",
+    json: "Súbor Fumetto JSON",
     scopeCurrentPage: "Aktuálna strana",
     scopeAllPages: "Všetky strany",
     dpi: "Rozlíšenie",

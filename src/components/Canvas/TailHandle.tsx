@@ -460,7 +460,7 @@ export function TailHandle({
     <g
       ref={groupRef}
       className={styles.tailHandleGroup}
-      data-bubla-ui-chrome="true"
+      data-fumetto-ui-chrome="true"
       data-bubble-tail-handles={bubble.id}
     >
       {/* Dashed amber guide connecting bubble rim -> bend control -> tip */}

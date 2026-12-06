@@ -1,6 +1,6 @@
 /**
  * Scopes every non-`@keyframes`, non-`@font-face`, non-`@scope` rule in
- * `dist/embed/bubla-embed.css` under `.bubla-embed-root` so embedding Bubla
+ * `dist/embed/fumetto-embed.css` under `.fumetto-embed-root` so embedding Fumetto
  * inside host applications (e.g. sciobot-next) never leaks global styles.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,8 +10,8 @@ import postcss from "postcss";
 import selectorParser from "postcss-selector-parser";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const defaultCssPath = join(root, "dist/embed/bubla-embed.css");
-export const DEFAULT_ROOT_CLASS = "bubla-embed-root";
+const defaultCssPath = join(root, "dist/embed/fumetto-embed.css");
+export const DEFAULT_ROOT_CLASS = "fumetto-embed-root";
 
 function hasAtRuleAncestor(rule, namePattern) {
   let parent = rule.parent;
@@ -33,7 +33,7 @@ function shouldSkipRule(rule) {
 
 function collapseRedundantBodyAfterRoot(selectorNode, rootNode) {
   // Collapse patterns like `html body .foo` or `html > body` that became
-  // `.bubla-embed-root body .foo` after replacing leading `html`.
+  // `.fumetto-embed-root body .foo` after replacing leading `html`.
   const nodes = selectorNode.nodes;
   const idx = nodes.indexOf(rootNode);
   if (idx < 0) return;
@@ -152,7 +152,7 @@ export function findForbiddenCssDirectives(css, from = defaultCssPath) {
 export function scopeEmbedCssFile(cssPath = defaultCssPath, rootClass = DEFAULT_ROOT_CLASS) {
   if (!existsSync(cssPath)) {
     throw new Error(
-      `dist/embed/bubla-embed.css missing — run \`rsbuild build --config rsbuild.config.embed.ts\` first`,
+      `dist/embed/fumetto-embed.css missing — run \`rsbuild build --config rsbuild.config.embed.ts\` first`,
     );
   }
   const css = readFileSync(cssPath, "utf8");

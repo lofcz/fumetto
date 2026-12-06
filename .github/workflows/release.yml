@@ -84,7 +84,7 @@ jobs:
         id: pack
         run: |
           NPM="$(dirname "$(command -v node)")/npm"
-          DEST="${RUNNER_TEMP}/bubla-pack"
+          DEST="${RUNNER_TEMP}/fumetto-pack"
           mkdir -p "${DEST}"
           "${NPM}" pack --pack-destination "${DEST}" --ignore-scripts
           TARBALL="$(find "${DEST}" -maxdepth 1 -name '*.tgz' -print -quit)"

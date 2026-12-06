@@ -38,6 +38,7 @@ export interface PageSidebarProps {
   onExecuteCommand?: <T extends ComicCommandType>(
     command: ComicCommandEnvelope<T>,
   ) => ComicCommandResult | unknown;
+  className?: string;
 }
 
 function pointsToSvg(points: readonly Point2D[]): string {
@@ -231,7 +232,8 @@ const SortablePageCard: React.FC<SortablePageCardProps> = ({
           <button
             type="button"
             className={styles.dragHandleBtn}
-            title={reorderLabel}
+            data-tooltip={reorderLabel}
+            data-tooltip-placement="right"
             aria-label={reorderLabel}
             onClick={(e) => e.stopPropagation()}
             {...attributes}
@@ -258,7 +260,8 @@ const SortablePageCard: React.FC<SortablePageCardProps> = ({
             <button
               type="button"
               className={styles.pageMiniBtn}
-              title={duplicateLabel}
+              data-tooltip={duplicateLabel}
+              data-tooltip-placement="top"
               aria-label={duplicateLabel}
               onClick={() => onDuplicate(page.id)}
             >
@@ -268,7 +271,8 @@ const SortablePageCard: React.FC<SortablePageCardProps> = ({
               type="button"
               className={`${styles.pageMiniBtn} ${styles.pageMiniBtnDanger}`}
               disabled={!canDelete}
-              title={deleteLabel}
+              data-tooltip={deleteLabel}
+              data-tooltip-placement="top"
               aria-label={deleteLabel}
               onClick={() => onDelete(page.id, index)}
             >
@@ -285,6 +289,7 @@ export const PageSidebar: React.FC<PageSidebarProps> = ({
   comicStore = useComicStore,
   uiStore = useUiStore,
   onExecuteCommand,
+  className,
 }) => {
   const doc = useStore(comicStore, (s) => s.document);
   const activePageId = useStore(uiStore, (s) => s.activePageId);
@@ -438,7 +443,7 @@ export const PageSidebar: React.FC<PageSidebarProps> = ({
 
   return (
     <aside
-      className={styles.leftRail}
+      className={className ? `${styles.leftRail} ${className}` : styles.leftRail}
       aria-label={LL.a11y.pageList()}
     >
       <div className={styles.railHeader}>

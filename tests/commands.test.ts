@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@rstest/core";
 import { createBlankDocument } from "@/model/presets";
 import {
-  BublaDocumentSchema,
+  FumettoDocumentSchema,
   cloneDocument,
   deserializeDocument,
   isBannedFontFamily,
-  migrateBublaDocument,
-  parseBublaDocument,
+  migrateFumettoDocument,
+  parseFumettoDocument,
   serializeDocument,
   stripBase64Images,
   validateDocument,
@@ -18,7 +18,7 @@ import {
   createComicStore,
   executeComicBatch,
   executeComicCommand,
-  importBublaDocumentFromFile,
+  importFumettoDocumentFromFile,
   isComicCommandType,
   isQuotaExceededError,
   listDocumentDrafts,
@@ -28,14 +28,14 @@ import {
   saveDocumentDraft,
   saveDocumentDraftSafe,
   saveHistorySnapshot,
-  type BublaDatabase,
+  type FumettoDatabase,
   type ComicCommandEnvelope,
   type ComicCommandEvent,
   type StoredDraftPayloadRecord,
   type StoredDraftRecord,
   type StoredHistoryRecord,
 } from "@/store";
-import type { BublaLocale } from "@/types/comic";
+import type { FumettoLocale } from "@/types/comic";
 
 describe("commands: typed command envelopes across domains", () => {
   it("executes command envelopes, emits events, preserves LTR, and guards banned fonts & unknown types", () => {
@@ -478,8 +478,8 @@ describe("commands: Zod serialization round-trip, validation & migration", () =>
       expect(parsed.document).toEqual(doc);
     }
 
-    expect(parseBublaDocument(json)).toEqual(doc);
-    expect(BublaDocumentSchema.parse(JSON.parse(json))).toEqual(doc);
+    expect(parseFumettoDocument(json)).toEqual(doc);
+    expect(FumettoDocumentSchema.parse(JSON.parse(json))).toEqual(doc);
 
     // stripBase64Images redacts data:image URLs without mutating the source document
     const stripped = stripBase64Images(doc);
@@ -488,12 +488,12 @@ describe("commands: Zod serialization round-trip, validation & migration", () =>
     expect(doc.pages[0].panels[panelId].imageUrl).toMatch(/^data:image\/png;base64,/);
 
     // Every starter comic across all 4 locales round-trips cleanly through Zod
-    const locales: readonly BublaLocale[] = ["en", "cs", "sk", "pl"];
+    const locales: readonly FumettoLocale[] = ["en", "cs", "sk", "pl"];
     for (const starter of STARTER_COMICS) {
       for (const locale of locales) {
         const starterDoc = createStarterDocument(starter.id, locale);
         expect(starterDoc.readingDirection).toBe("ltr");
-        const roundTripped = parseBublaDocument(serializeDocument(starterDoc));
+        const roundTripped = parseFumettoDocument(serializeDocument(starterDoc));
         expect(roundTripped).toEqual(starterDoc);
       }
     }
@@ -523,7 +523,7 @@ describe("commands: Zod serialization round-trip, validation & migration", () =>
     expect(emptyPages.ok).toBe(false);
 
     // Legacy migration normalizes partial payload, enforces LTR, and replaces banned fonts
-    const migrated = migrateBublaDocument({
+    const migrated = migrateFumettoDocument({
       title: "Legacy Teacher Comic",
       readingDirection: "rtl",
       styleOptions: {
@@ -728,11 +728,11 @@ describe("commands & serialization regressions: validation, patches, non-atomic 
     });
     expect(validateDocument(badBubbleFont).ok).toBe(false);
 
-    // validateDocument rejects dangling frameTree leaf panelId; migrateBublaDocument repairs it
+    // validateDocument rejects dangling frameTree leaf panelId; migrateFumettoDocument repairs it
     const dangling = cloneDocument(valid);
     dangling.pages[0].panels = {};
     expect(validateDocument(dangling).ok).toBe(false);
-    const repaired = migrateBublaDocument(dangling);
+    const repaired = migrateFumettoDocument(dangling);
     expect(repaired.ok).toBe(true);
     if (repaired.ok) {
       expect(Object.keys(repaired.document.pages[0].panels).length).toBeGreaterThan(0);
@@ -746,26 +746,26 @@ describe("commands & serialization regressions: validation, patches, non-atomic 
     expect(() => cloneDocument(circularDoc)).not.toThrow();
     expect(() => stripBase64Images(circularDoc)).not.toThrow();
 
-    // Arbitrary non-comic JSON is rejected by migrateBublaDocument and importBublaDocumentFromFile
-    expect(migrateBublaDocument({}).ok).toBe(false);
-    expect(migrateBublaDocument({ error: 500, message: "boom" }).ok).toBe(false);
+    // Arbitrary non-comic JSON is rejected by migrateFumettoDocument and importFumettoDocumentFromFile
+    expect(migrateFumettoDocument({}).ok).toBe(false);
+    expect(migrateFumettoDocument({ error: 500, message: "boom" }).ok).toBe(false);
     expect(
-      migrateBublaDocument({
-        name: "bubla",
+      migrateFumettoDocument({
+        name: "fumetto",
         version: "0.1.0",
         scripts: { build: "rsbuild build" },
       }).ok,
     ).toBe(false);
     expect(
-      migrateBublaDocument({ pages: [{ url: "https://example.com" }] }).ok,
+      migrateFumettoDocument({ pages: [{ url: "https://example.com" }] }).ok,
     ).toBe(false);
 
     const fakePkgFile = new File(
-      [JSON.stringify({ name: "bubla", version: "0.1.0", dependencies: {} })],
+      [JSON.stringify({ name: "fumetto", version: "0.1.0", dependencies: {} })],
       "package.json",
       { type: "application/json" },
     );
-    const imported = await importBublaDocumentFromFile(fakePkgFile);
+    const imported = await importFumettoDocumentFromFile(fakePkgFile);
     expect(imported.ok).toBe(false);
   });
 
@@ -823,7 +823,7 @@ describe("commands & serialization regressions: validation, patches, non-atomic 
       transaction: async (_mode: string, _t1: unknown, _t2: unknown, fn: () => Promise<void>) => {
         await fn();
       },
-    } as unknown as BublaDatabase;
+    } as unknown as FumettoDatabase;
 
     const preciousDoc = createBlankDocument({
       id: "doc-precious",
@@ -886,7 +886,7 @@ describe("commands & serialization regressions: validation, patches, non-atomic 
       transaction: async () => {
         throw quotaErr;
       },
-    } as unknown as BublaDatabase;
+    } as unknown as FumettoDatabase;
     const safeRes = await saveDocumentDraftSafe(preciousDoc, quotaDb);
     expect(safeRes.ok).toBe(false);
     if (!safeRes.ok) {

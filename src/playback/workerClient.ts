@@ -94,8 +94,8 @@ function resolveConfiguredWorkerUrl(
   if (explicit) return explicit;
   if (configuredDefaultWorkerUrl) return configuredDefaultWorkerUrl;
   const globalCandidate = (
-    globalThis as { __BUBLA_TRACE_WORKER_URL__?: unknown }
-  ).__BUBLA_TRACE_WORKER_URL__;
+    globalThis as { __FUMETTO_TRACE_WORKER_URL__?: unknown }
+  ).__FUMETTO_TRACE_WORKER_URL__;
   if (
     typeof globalCandidate === "string" &&
     globalCandidate.trim().length > 0

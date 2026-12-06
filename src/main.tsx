@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import "@/assets/styles/fonts.scss";
 import "@/assets/styles/global.scss";
 import { loadAllLocales } from "@/i18n/i18n-util.sync";
-import { getBublaLocale, setBublaLocale } from "@/i18n/locale";
+import { getFumettoLocale, setFumettoLocale } from "@/i18n/locale";
 import { loadUiPreferences } from "@/store/persistence";
 import { useUiStore } from "@/store/uiStore";
 import { App } from "./App";
@@ -11,13 +11,13 @@ import { App } from "./App";
 loadAllLocales();
 
 const savedPrefs = loadUiPreferences();
-const initialLocale = savedPrefs.locale ?? getBublaLocale();
-setBublaLocale(initialLocale);
+const initialLocale = savedPrefs.locale ?? getFumettoLocale();
+setFumettoLocale(initialLocale);
 useUiStore.getState().setLocale(initialLocale);
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
-  throw new Error("Bubla mount root element (#root) was not found.");
+  throw new Error("Fumetto mount root element (#root) was not found.");
 }
 
 createRoot(rootElement).render(

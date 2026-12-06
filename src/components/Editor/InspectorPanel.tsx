@@ -22,6 +22,7 @@ import {
   EDUCATIONAL_STICKERS,
   renderStickerGraphic,
 } from "@/components/Canvas/StickerLayer";
+import { InkSwitch } from "@/components/ui";
 import {
   COMIC_FONTS,
   FONT_SIZE_PRESETS,
@@ -33,6 +34,7 @@ import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
 import { getPageFormat, PAGE_FORMAT_IDS } from "@/model/pageFormats";
 import { DEFAULT_IMAGE_TRANSFORM } from "@/model/presets";
+import type { ColoringFilterStyle } from "@/playback/coloringFilter";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import type {
   ComicCommandEnvelope,
@@ -40,6 +42,7 @@ import type {
 } from "@/store/commands";
 import { useUiStore, type UiStore } from "@/store/uiStore";
 import type {
+  FumettoLocale,
   BubbleTailStyle,
   BubbleVariant,
   ComicPage,
@@ -59,7 +62,40 @@ export interface InspectorPanelProps {
     command: ComicCommandEnvelope<T>,
   ) => unknown;
   onDropPanelImageFile?: (panelId: string, file: File) => void | Promise<void>;
+  className?: string;
 }
+
+const COLORING_STYLE_COPY: Readonly<
+  Record<
+    FumettoLocale,
+    {
+      label: string;
+      coloringBook: string;
+      comicHalftone: string;
+    }
+  >
+> = {
+  en: {
+    label: "B&W ink style",
+    coloringBook: "Coloring Book",
+    comicHalftone: "Comic Halftone",
+  },
+  cs: {
+    label: "Styl černobílé kresby",
+    coloringBook: "Omalovánka",
+    comicHalftone: "Komiksový rastr",
+  },
+  sk: {
+    label: "Štýl čiernobielej kresby",
+    coloringBook: "Omaľovanka",
+    comicHalftone: "Komiksový raster",
+  },
+  pl: {
+    label: "Styl tuszu cz.-b.",
+    coloringBook: "Kolorowanka",
+    comicHalftone: "Raster komiksowy",
+  },
+};
 
 const FORMAT_I18N_KEY: Record<
   PageFormatId,
@@ -146,6 +182,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   activePage: explicitPage,
   onExecuteCommand,
   onDropPanelImageFile,
+  className,
 }) => {
   const doc = useStore(comicStore, (s) => s.document);
   const activePageId = useStore(uiStore, (s) => s.activePageId);
@@ -169,7 +206,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   );
 
   const i18nCtx = useI18nContext();
-  const LL = i18nCtx?.LL?.inspector ? i18nCtx.LL : getLL(locale ?? doc.locale);
+  const effectiveLocale: FumettoLocale = locale ?? doc.locale ?? "en";
+  const LL = i18nCtx?.LL?.inspector ? i18nCtx.LL : getLL(effectiveLocale);
+  const coloringStyleCopy =
+    COLORING_STYLE_COPY[effectiveLocale] ?? COLORING_STYLE_COPY.en;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [imageUrlEdit, setImageUrlEdit] = useState<{
@@ -230,6 +270,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       return comicStore.getState().execute(command);
     },
     [onExecuteCommand, comicStore],
+  );
+
+  const activeColoringStyle: ColoringFilterStyle =
+    doc.styleOptions.coloringStyle === "comic-halftone"
+      ? "comic-halftone"
+      : "coloring";
+
+  const handleChangeColoringStyle = useCallback(
+    (nextStyle: ColoringFilterStyle) => {
+      if (readOnly || nextStyle === activeColoringStyle) return;
+      dispatchCommand({
+        type: "comic.setStyleOptions",
+        payload: {
+          coloringStyle: nextStyle,
+        },
+        meta: { source: "ui", label: "Change B&W ink style", commit: true },
+      });
+    },
+    [readOnly, activeColoringStyle, dispatchCommand],
   );
 
   const handlePanelFileChange = useCallback(
@@ -326,7 +385,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   if (!activePage) {
     return (
-      <aside className={styles.rightDrawer} aria-label={LL.a11y.inspectorRegion()}>
+      <aside
+        className={className ? `${styles.rightDrawer} ${className}` : styles.rightDrawer}
+        aria-label={LL.a11y.inspectorRegion()}
+      >
         <div className={styles.inspectorHeader}>
           <span className={styles.inspectorTitle}>{LL.inspector.title()}</span>
         </div>
@@ -364,7 +426,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   return (
     <aside
-      className={styles.rightDrawer}
+      className={className ? `${styles.rightDrawer} ${className}` : styles.rightDrawer}
       aria-label={LL.a11y.inspectorRegion()}
     >
       <div className={styles.inspectorHeader}>
@@ -377,7 +439,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             type="button"
             className={styles.inspectorBackBtn}
             onClick={clearSelection}
-            title={LL.inspector.pageTab()}
+            data-tooltip={LL.inspector.pageTab()}
+            data-tooltip-placement="bottom"
           >
             <ChevronLeft size={12} />
             <span>{LL.inspector.pageTab()}</span>
@@ -395,11 +458,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <span className={styles.sectionTitle}>{LL.inspector.pageTab()}</span>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-page-format">
+                <label className={styles.fieldLabel} htmlFor="fumetto-page-format">
                   {LL.inspector.formatLabel()}
                 </label>
                 <select
-                  id="bubla-page-format"
+                  id="fumetto-page-format"
                   className={styles.selectInput}
                   value={doc.format}
                   disabled={readOnly}
@@ -420,11 +483,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-page-title">
+                <label className={styles.fieldLabel} htmlFor="fumetto-page-title">
                   {LL.inspector.titleLabel()}
                 </label>
                 <input
-                  id="bubla-page-title"
+                  id="fumetto-page-title"
                   type="text"
                   className={styles.textInput}
                   value={activePage.title ?? ""}
@@ -456,13 +519,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               <div className={styles.field}>
                 <div className={styles.fieldLabelRow}>
-                  <label className={styles.fieldLabel} htmlFor="bubla-page-margin">
+                  <label className={styles.fieldLabel} htmlFor="fumetto-page-margin">
                     {LL.inspector.margin()}
                   </label>
                   <span className={styles.fieldValue}>{activePage.margin} px</span>
                 </div>
                 <input
-                  id="bubla-page-margin"
+                  id="fumetto-page-margin"
                   type="range"
                   className={styles.rangeSlider}
                   min={0}
@@ -490,13 +553,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               <div className={styles.field}>
                 <div className={styles.fieldLabelRow}>
-                  <label className={styles.fieldLabel} htmlFor="bubla-page-gutter">
+                  <label className={styles.fieldLabel} htmlFor="fumetto-page-gutter">
                     {LL.inspector.gutter()}
                   </label>
                   <span className={styles.fieldValue}>{activePage.gutter} px</span>
                 </div>
                 <input
-                  id="bubla-page-gutter"
+                  id="fumetto-page-gutter"
                   type="range"
                   className={styles.rangeSlider}
                   min={0}
@@ -559,6 +622,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             : ""
                         }`}
                         style={{ backgroundColor: swatch }}
+                        data-tooltip={swatch.toUpperCase()}
+                        data-tooltip-placement="top"
                         aria-label={swatch}
                         onClick={() =>
                           dispatchCommand({
@@ -629,6 +694,41 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 })}
               </div>
 
+              {doc.styleOptions.coloringMode && (
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>{coloringStyleCopy.label}</span>
+                  <div className={styles.segmentedGroup}>
+                    {(
+                      [
+                        {
+                          id: "coloring",
+                          label: coloringStyleCopy.coloringBook,
+                        },
+                        {
+                          id: "comic-halftone",
+                          label: coloringStyleCopy.comicHalftone,
+                        },
+                      ] as Array<{ id: ColoringFilterStyle; label: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={readOnly}
+                        aria-pressed={activeColoringStyle === opt.id}
+                        className={`${styles.segmentedBtn} ${
+                          activeColoringStyle === opt.id
+                            ? styles.segmentedBtnActive
+                            : ""
+                        }`}
+                        onClick={() => handleChangeColoringStyle(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className={styles.field}>
                 <span className={styles.fieldLabel}>{LL.inspector.borderStyle()}</span>
                 <div className={styles.segmentedGroup}>
@@ -665,7 +765,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               <div className={styles.field}>
                 <div className={styles.fieldLabelRow}>
-                  <label className={styles.fieldLabel} htmlFor="bubla-border-width">
+                  <label className={styles.fieldLabel} htmlFor="fumetto-border-width">
                     {LL.inspector.borderWidth()}
                   </label>
                   <span className={styles.fieldValue}>
@@ -673,7 +773,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </span>
                 </div>
                 <input
-                  id="bubla-border-width"
+                  id="fumetto-border-width"
                   type="range"
                   className={styles.rangeSlider}
                   min={0}
@@ -697,11 +797,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-default-font">
+                <label className={styles.fieldLabel} htmlFor="fumetto-default-font">
                   {LL.inspector.fontFamily()}
                 </label>
                 <select
-                  id="bubla-default-font"
+                  id="fumetto-default-font"
                   className={styles.selectInput}
                   disabled={readOnly}
                   value={resolvedDefaultFont}
@@ -732,33 +832,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <span className={styles.toggleLabel}>
                   {LL.export.wireframeShowOrder()}
                 </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showReadingOrderBadges}
-                  className={styles.togglePill}
-                  onClick={() =>
-                    setPreference(
-                      "showReadingOrderBadges",
-                      !showReadingOrderBadges,
-                    )
+                <InkSwitch
+                  checked={showReadingOrderBadges}
+                  aria-label={LL.export.wireframeShowOrder()}
+                  onChange={(next) =>
+                    setPreference("showReadingOrderBadges", next)
                   }
-                >
-                  <span className={styles.toggleThumb} />
-                </button>
+                />
               </div>
 
               <div className={styles.toggleRow}>
                 <span className={styles.toggleLabel}>{LL.layouts.categoryGrid()}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showGrid}
-                  className={styles.togglePill}
-                  onClick={() => setPreference("showGrid", !showGrid)}
-                >
-                  <span className={styles.toggleThumb} />
-                </button>
+                <InkSwitch
+                  checked={showGrid}
+                  aria-label={LL.layouts.categoryGrid()}
+                  onChange={(next) => setPreference("showGrid", next)}
+                />
               </div>
 
               {!readOnly && activePage.inkStrokes.length > 0 && (
@@ -883,7 +972,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <>
                   <div className={styles.field}>
                     <div className={styles.fieldLabelRow}>
-                      <label className={styles.fieldLabel} htmlFor="bubla-panel-zoom">
+                      <label className={styles.fieldLabel} htmlFor="fumetto-panel-zoom">
                         {LL.inspector.imageZoom()}
                       </label>
                       <span className={styles.fieldValue}>
@@ -891,7 +980,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       </span>
                     </div>
                     <input
-                      id="bubla-panel-zoom"
+                      id="fumetto-panel-zoom"
                       type="range"
                       className={styles.rangeSlider}
                       min={0.5}
@@ -921,7 +1010,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <div className={styles.fieldRow}>
                     <div className={styles.field}>
                       <div className={styles.fieldLabelRow}>
-                        <label className={styles.fieldLabel} htmlFor="bubla-panel-panx">
+                        <label className={styles.fieldLabel} htmlFor="fumetto-panel-panx">
                           X
                         </label>
                         <span className={styles.fieldValue}>
@@ -929,7 +1018,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         </span>
                       </div>
                       <input
-                        id="bubla-panel-panx"
+                        id="fumetto-panel-panx"
                         type="range"
                         className={styles.rangeSlider}
                         min={-240}
@@ -958,7 +1047,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                     <div className={styles.field}>
                       <div className={styles.fieldLabelRow}>
-                        <label className={styles.fieldLabel} htmlFor="bubla-panel-pany">
+                        <label className={styles.fieldLabel} htmlFor="fumetto-panel-pany">
                           Y
                         </label>
                         <span className={styles.fieldValue}>
@@ -966,7 +1055,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         </span>
                       </div>
                       <input
-                        id="bubla-panel-pany"
+                        id="fumetto-panel-pany"
                         type="range"
                         className={styles.rangeSlider}
                         min={-240}
@@ -996,7 +1085,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                   <div className={styles.field}>
                     <div className={styles.fieldLabelRow}>
-                      <label className={styles.fieldLabel} htmlFor="bubla-panel-rot">
+                      <label className={styles.fieldLabel} htmlFor="fumetto-panel-rot">
                         {LL.inspector.imageRotation()}
                       </label>
                       <span className={styles.fieldValue}>
@@ -1004,7 +1093,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       </span>
                     </div>
                     <input
-                      id="bubla-panel-rot"
+                      id="fumetto-panel-rot"
                       type="range"
                       className={styles.rangeSlider}
                       min={-180}
@@ -1087,6 +1176,42 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 })}
               </div>
 
+              {(doc.styleOptions.coloringMode ||
+                selectedPanel.filter === "coloring") && (
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>{coloringStyleCopy.label}</span>
+                  <div className={styles.segmentedGroup}>
+                    {(
+                      [
+                        {
+                          id: "coloring",
+                          label: coloringStyleCopy.coloringBook,
+                        },
+                        {
+                          id: "comic-halftone",
+                          label: coloringStyleCopy.comicHalftone,
+                        },
+                      ] as Array<{ id: ColoringFilterStyle; label: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={readOnly}
+                        aria-pressed={activeColoringStyle === opt.id}
+                        className={`${styles.segmentedBtn} ${
+                          activeColoringStyle === opt.id
+                            ? styles.segmentedBtnActive
+                            : ""
+                        }`}
+                        onClick={() => handleChangeColoringStyle(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className={styles.field}>
                 <span className={styles.fieldLabel}>{LL.inspector.backgroundColor()}</span>
                 <div className={styles.colorFieldRow}>
@@ -1151,11 +1276,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             {/* Caption & Prompts */}
             <section className={styles.inspectorSection}>
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-panel-caption">
+                <label className={styles.fieldLabel} htmlFor="fumetto-panel-caption">
                   {LL.inspector.panelCaption()}
                 </label>
                 <input
-                  id="bubla-panel-caption"
+                  id="fumetto-panel-caption"
                   type="text"
                   className={styles.textInput}
                   disabled={readOnly}
@@ -1217,11 +1342,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-panel-placeholder">
+                <label className={styles.fieldLabel} htmlFor="fumetto-panel-placeholder">
                   {LL.inspector.placeholderPrompt()}
                 </label>
                 <textarea
-                  id="bubla-panel-placeholder"
+                  id="fumetto-panel-placeholder"
                   className={styles.textArea}
                   disabled={readOnly}
                   value={selectedPanel.placeholderPrompt ?? ""}
@@ -1247,11 +1372,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-panel-alt">
+                <label className={styles.fieldLabel} htmlFor="fumetto-panel-alt">
                   {LL.inspector.altText()}
                 </label>
                 <input
-                  id="bubla-panel-alt"
+                  id="fumetto-panel-alt"
                   type="text"
                   className={styles.textInput}
                   disabled={readOnly}
@@ -1458,11 +1583,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-bubble-text">
+                <label className={styles.fieldLabel} htmlFor="fumetto-bubble-text">
                   {LL.inspector.bubbleText()}
                 </label>
                 <textarea
-                  id="bubla-bubble-text"
+                  id="fumetto-bubble-text"
                   className={styles.textArea}
                   disabled={readOnly}
                   value={selectedBubble.text}
@@ -1486,13 +1611,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-bubble-speaker">
+                <label className={styles.fieldLabel} htmlFor="fumetto-bubble-speaker">
                   {LL.inspector.bubbleSpeaker()}
                 </label>
                 <input
-                  id="bubla-bubble-speaker"
+                  id="fumetto-bubble-speaker"
                   type="text"
-                  list="bubla-speaker-suggestions"
+                  list="fumetto-speaker-suggestions"
                   className={styles.textInput}
                   disabled={readOnly}
                   value={selectedBubble.speaker ?? ""}
@@ -1514,7 +1639,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   }
                 />
                 {doc.characters.length > 0 && (
-                  <datalist id="bubla-speaker-suggestions">
+                  <datalist id="fumetto-speaker-suggestions">
                     {doc.characters.map((char) => (
                       <option key={char.id} value={char.name} />
                     ))}
@@ -1526,11 +1651,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             {/* Typography (CS/SK/PL Verified Fonts Only) */}
             <section className={styles.inspectorSection}>
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-bubble-font">
+                <label className={styles.fieldLabel} htmlFor="fumetto-bubble-font">
                   {LL.inspector.fontFamily()}
                 </label>
                 <select
-                  id="bubla-bubble-font"
+                  id="fumetto-bubble-font"
                   className={styles.selectInput}
                   disabled={readOnly}
                   value={
@@ -1565,7 +1690,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               <div className={styles.field}>
                 <div className={styles.fieldLabelRow}>
-                  <label className={styles.fieldLabel} htmlFor="bubla-bubble-size">
+                  <label className={styles.fieldLabel} htmlFor="fumetto-bubble-size">
                     {LL.inspector.fontSize()}
                   </label>
                   <span className={styles.fieldValue}>
@@ -1573,7 +1698,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </span>
                 </div>
                 <input
-                  id="bubla-bubble-size"
+                  id="fumetto-bubble-size"
                   type="range"
                   className={styles.rangeSlider}
                   min={10}
@@ -1654,7 +1779,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         key={align.id}
                         type="button"
                         disabled={readOnly}
-                        title={align.label}
+                        data-tooltip={align.label}
+                        data-tooltip-placement="top"
                         aria-label={align.label}
                         aria-pressed={active}
                         className={`${styles.segmentedBtn} ${
@@ -1868,26 +1994,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               <div className={styles.toggleRow}>
                 <span className={styles.toggleLabel}>{LL.inspector.roughEdge()}</span>
-                <button
-                  type="button"
-                  role="switch"
+                <InkSwitch
+                  checked={Boolean(selectedBubble.rough)}
                   disabled={readOnly}
-                  aria-checked={Boolean(selectedBubble.rough)}
-                  className={styles.togglePill}
-                  onClick={() =>
+                  aria-label={LL.inspector.roughEdge()}
+                  onChange={(next) =>
                     dispatchCommand({
                       type: "bubbles.update",
                       payload: {
                         pageId: activePage.id,
                         bubbleId: selectedBubble.id,
-                        patch: { rough: !selectedBubble.rough },
+                        patch: { rough: next },
                       },
                       meta: { source: "ui", label: "Toggle rough ink edge", commit: true },
                     })
                   }
-                >
-                  <span className={styles.toggleThumb} />
-                </button>
+                />
               </div>
             </section>
 
@@ -1895,26 +2017,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <section className={styles.inspectorSection}>
               <div className={styles.toggleRow}>
                 <span className={styles.toggleLabel}>{LL.inspector.tailEnabled()}</span>
-                <button
-                  type="button"
-                  role="switch"
+                <InkSwitch
+                  checked={Boolean(selectedBubble.tail?.enabled)}
                   disabled={readOnly}
-                  aria-checked={Boolean(selectedBubble.tail?.enabled)}
-                  className={styles.togglePill}
-                  onClick={() =>
+                  aria-label={LL.inspector.tailEnabled()}
+                  onChange={(next) =>
                     dispatchCommand({
                       type: "bubbles.setTail",
                       payload: {
                         pageId: activePage.id,
                         bubbleId: selectedBubble.id,
-                        tail: { enabled: !selectedBubble.tail?.enabled },
+                        tail: { enabled: next },
                       },
                       meta: { source: "ui", label: "Toggle bubble tail", commit: true },
                     })
                   }
-                >
-                  <span className={styles.toggleThumb} />
-                </button>
+                />
               </div>
 
               {selectedBubble.tail?.enabled && (
@@ -1965,7 +2083,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                   <div className={styles.field}>
                     <div className={styles.fieldLabelRow}>
-                      <label className={styles.fieldLabel} htmlFor="bubla-tail-bend">
+                      <label className={styles.fieldLabel} htmlFor="fumetto-tail-bend">
                         {LL.inspector.tailBend()}
                       </label>
                       <span className={styles.fieldValue}>
@@ -1973,7 +2091,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       </span>
                     </div>
                     <input
-                      id="bubla-tail-bend"
+                      id="fumetto-tail-bend"
                       type="range"
                       className={styles.rangeSlider}
                       min={-120}
@@ -2008,25 +2126,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <section className={styles.inspectorSection}>
                 <div className={styles.toggleRow}>
                   <span className={styles.toggleLabel}>{LL.inspector.lockItem()}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={Boolean(selectedBubble.locked)}
-                    className={styles.togglePill}
-                    onClick={() =>
+                  <InkSwitch
+                    checked={Boolean(selectedBubble.locked)}
+                    aria-label={LL.inspector.lockItem()}
+                    onChange={(next) =>
                       dispatchCommand({
                         type: "bubbles.update",
                         payload: {
                           pageId: activePage.id,
                           bubbleId: selectedBubble.id,
-                          patch: { locked: !selectedBubble.locked },
+                          patch: { locked: next },
                         },
                         meta: { source: "ui", label: "Toggle lock bubble", commit: true },
                       })
                     }
-                  >
-                    <span className={styles.toggleThumb} />
-                  </button>
+                  />
                 </div>
 
                 <div className={styles.buttonRowSpread}>
@@ -2128,7 +2242,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       type="button"
                       disabled={readOnly}
                       aria-pressed={active}
-                      title={stickerLabel}
+                      data-tooltip={stickerLabel}
+                      data-tooltip-placement="top"
                       aria-label={stickerLabel}
                       className={`${styles.stickerOptionBtn} ${
                         active ? styles.stickerOptionActive : ""
@@ -2154,11 +2269,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={styles.field}>
-                <label className={styles.fieldLabel} htmlFor="bubla-sticker-label">
+                <label className={styles.fieldLabel} htmlFor="fumetto-sticker-label">
                   {LL.inspector.stickerLabel()}
                 </label>
                 <input
-                  id="bubla-sticker-label"
+                  id="fumetto-sticker-label"
                   type="text"
                   className={styles.textInput}
                   disabled={readOnly}
@@ -2244,7 +2359,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               <div className={styles.field}>
                 <div className={styles.fieldLabelRow}>
-                  <label className={styles.fieldLabel} htmlFor="bubla-sticker-rot">
+                  <label className={styles.fieldLabel} htmlFor="fumetto-sticker-rot">
                     {LL.inspector.imageRotation()}
                   </label>
                   <span className={styles.fieldValue}>
@@ -2252,7 +2367,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </span>
                 </div>
                 <input
-                  id="bubla-sticker-rot"
+                  id="fumetto-sticker-rot"
                   type="range"
                   className={styles.rangeSlider}
                   min={-180}

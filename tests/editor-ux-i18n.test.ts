@@ -23,7 +23,7 @@ import sk from "@/i18n/sk";
 import { getPageFormat } from "@/model/pageFormats";
 import { createComicStore } from "@/store/comicStore";
 import { createUiStore, MIN_ZOOM } from "@/store/uiStore";
-import type { BublaLocale } from "@/types/comic";
+import type { FumettoLocale } from "@/types/comic";
 
 loadAllLocales();
 
@@ -123,7 +123,7 @@ describe("P1 #6: TopBar locale switch re-localizes unmodified starter comics", (
     const uiStore = createUiStore({ locale: "pl" });
     let starterVersion = comicStore.getState().documentVersion;
 
-    const hostOnLocaleChange = (nextLocale: BublaLocale) => {
+    const hostOnLocaleChange = (nextLocale: FumettoLocale) => {
       if (comicStore.getState().documentVersion === starterVersion) {
         const localized = createDemoStarterDocument("photosynthesis", nextLocale);
         comicStore.getState().resetDocument(localized);
@@ -183,7 +183,7 @@ describe("P1 #6: TopBar locale switch re-localizes unmodified starter comics", (
       meta: { source: "ui", commit: true },
     });
 
-    const hostOnLocaleChange = (nextLocale: BublaLocale) => {
+    const hostOnLocaleChange = (nextLocale: FumettoLocale) => {
       if (comicStore.getState().documentVersion === starterVersion) {
         const localized = createDemoStarterDocument("photosynthesis", nextLocale);
         comicStore.getState().resetDocument(localized);
@@ -206,7 +206,7 @@ describe("P1 #6: TopBar locale switch re-localizes unmodified starter comics", (
 });
 
 describe("P2 & P3: 4-locale i18n, plurals, terminology, and DemoGallery parity", () => {
-  const locales: readonly BublaLocale[] = ["en", "cs", "sk", "pl"];
+  const locales: readonly FumettoLocale[] = ["en", "cs", "sk", "pl"];
 
   it("P2 #7: knife hints accurately describe click-to-split, Shift direction, and Alt angle in all 4 locales", () => {
     for (const locale of locales) {

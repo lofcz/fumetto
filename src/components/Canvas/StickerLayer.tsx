@@ -1020,7 +1020,7 @@ function StickerItem({
 
       {/* Selection frame & 4 corner resize handles */}
       {isSelected && !readOnly && (
-        <g className={styles.selectionChrome} data-bubla-ui-chrome="true">
+        <g className={styles.selectionChrome} data-fumetto-ui-chrome="true">
           <rect
             className={styles.selectionFrame}
             x={sticker.x - framePad}
@@ -1189,7 +1189,7 @@ export function StickerLayer({
   );
 
   const content = (
-    <g data-bubla-layer="stickers">
+    <g data-fumetto-layer="stickers">
       {sortedStickers.map((sticker) => (
         <StickerItem
           key={sticker.id}
@@ -1214,7 +1214,7 @@ export function StickerLayer({
           y={0}
           width={pageWidth}
           height={pageHeight}
-          data-bubla-ui-chrome="true"
+          data-fumetto-ui-chrome="true"
           data-sticker-placement-kind={normalizeStickerKind(activeStickerKind)}
           onPointerDown={handlePlacementPointerDown}
         />

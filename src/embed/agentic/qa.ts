@@ -1,6 +1,6 @@
 import { getPageFormat, PAGE_FORMATS } from "@/model/pageFormats";
 import type {
-  BublaDocument,
+  FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicStyleOptions,
@@ -1057,9 +1057,9 @@ function summarizeReport<TIssue extends { severity: "error" | "warn" }>(
 }
 
 /**
- * Deterministic, DOM-free QA validator for a complete BublaDocument.
+ * Deterministic, DOM-free QA validator for a complete FumettoDocument.
  */
-export function validateDocument(doc: BublaDocument): QaReport {
+export function validateDocument(doc: FumettoDocument): QaReport {
   const issues: QaIssue[] = [];
   const format = getPageFormatSpec(doc.format);
 
@@ -1110,7 +1110,7 @@ export function validateComicPage(
 /**
  * Snake-case QA report wrapper for full-document validation.
  */
-export function validateComicDocument(doc: BublaDocument): ComicQaReport {
+export function validateComicDocument(doc: FumettoDocument): ComicQaReport {
   const report = validateDocument(doc);
   return summarizeReport(report.issues.map(toComicQaIssue));
 }

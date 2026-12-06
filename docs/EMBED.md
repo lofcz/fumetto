@@ -1,40 +1,40 @@
-# Embedding Bubla (`bubla/embed`)
+# Embedding Fumetto (`fumetto/embed`)
 
-This guide explains how to embed the Bubla comic editor inside a host web application (such as a learning platform, CMS, or teacher authoring studio) with zero CSS leakage and full programmatic control.
+This guide explains how to embed the Fumetto comic editor inside a host web application (such as a learning platform, CMS, or teacher authoring studio) with zero CSS leakage and full programmatic control.
 
 ---
 
 ## 1. Installation & Imports
 
 ```bash
-npm install bubla
+npm install fumetto
 # or
-bun add bubla
+bun add fumetto
 ```
 
 Import the embed mount function, its scoped stylesheet, and (optionally) the DOM-free model helpers:
 
 ```ts
 import {
-  mountBubla,
-  type BublaController,
-  type BublaMountOptions,
-  type BublaMountResult,
-} from "bubla/embed";
-import { createBlankDocument, createStarterDocument } from "bubla/model";
-import "bubla/embed.css";
+  mountFumetto,
+  type FumettoController,
+  type FumettoMountOptions,
+  type FumettoMountResult,
+} from "fumetto/embed";
+import { createBlankDocument, createStarterDocument } from "fumetto/model";
+import "fumetto/embed.css";
 ```
 
-> **Peer dependencies:** `react >= 19.0.0` and `react-dom >= 19.0.0` are externalized from `bubla-embed.js` so the embedded editor shares the host's React runtime cleanly.
+> **Peer dependencies:** `react >= 19.0.0` and `react-dom >= 19.0.0` are externalized from `fumetto-embed.js` so the embedded editor shares the host's React runtime cleanly.
 
 ---
 
-## 2. `mountBubla(container, options)`
+## 2. `mountFumetto(container, options)`
 
-Mounts an isolated Bubla editor instance inside `container` (wrapped in `.bubla-embed-root`) and returns a `BublaMountResult`:
+Mounts an isolated Fumetto editor instance inside `container` (wrapped in `.fumetto-embed-root`) and returns a `FumettoMountResult`:
 
 ```ts
-const mount = mountBubla(hostElement, {
+const mount = mountFumetto(hostElement, {
   document: initialDocument,
   locale: "cs",
   readOnly: false,
@@ -48,44 +48,44 @@ const mount = mountBubla(hostElement, {
 const { controller, destroy } = mount;
 ```
 
-### `BublaMountOptions`
+### `FumettoMountOptions`
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `document` | `BublaDocument` | Blank A4 comic | Initial canonical Western/European LTR comic document (`version: 1`). |
+| `document` | `FumettoDocument` | Blank A4 comic | Initial canonical Western/European LTR comic document (`version: 1`). |
 | `locale` | `"en" \| "cs" \| "sk" \| "pl"` | `"en"` | Initial UI locale. All four dictionaries load synchronously with zero flicker. |
 | `readOnly` | `boolean` | `false` | Locks direct UI editing for student presentation/viewing while host & agent commands remain callable. |
-| `onChange` | `(doc: BublaDocument) => void` | `undefined` | Debounced notification fired after user or agent edits. Suppressed when the host calls `controller.setDocument()`. |
+| `onChange` | `(doc: FumettoDocument) => void` | `undefined` | Debounced notification fired after user or agent edits. Suppressed when the host calls `controller.setDocument()`. |
 | `onChangeDebounceMs` | `number` | `400` | Debounce window in milliseconds for `onChange`. |
-| `onReady` | `(controller: BublaController) => void` | `undefined` | Invoked once the mounted editor and imperative controller are ready. |
+| `onReady` | `(controller: FumettoController) => void` | `undefined` | Invoked once the mounted editor and imperative controller are ready. |
 | `onMediaUpload` | `(file: File, ctx?: { panelId?: string; pageId?: string }) => Promise<string> \| string` | `undefined` | Custom upload handler when teachers drop or pick an illustration file for a panel or character sheet. Return a hosted URL or data URL. |
 | `showTopBar` | `boolean` | `true` | Toggle the embedded top Ink toolbar when the host provides its own header chrome. |
-| `className` | `string` | `undefined` | Extra CSS class appended to `.bubla-embed-root`. |
+| `className` | `string` | `undefined` | Extra CSS class appended to `.fumetto-embed-root`. |
 | `assetBaseUrl` | `string` | `undefined` | Optional base URL if the host serves bundled `@fontsource` WOFF2 font files from a custom static path. |
 | `enableKeyboardShortcuts` | `boolean` | `true` | Enable stage keyboard shortcuts (`Cmd/Ctrl+Z`, tool hotkeys, delete) scoped to the editor. |
-| `portalContainer` | `HTMLElement \| null` | `.bubla-embed-portal` | Override container for modals, export dialogs, and popovers. |
+| `portalContainer` | `HTMLElement \| null` | `.fumetto-embed-portal` | Override container for modals, export dialogs, and popovers. |
 
 ---
 
-## 3. `BublaController` Imperative API
+## 3. `FumettoController` Imperative API
 
-`BublaController` extends `BublaAgentApi` (see [`docs/AGENTIC_BRIDGE.md`](./AGENTIC_BRIDGE.md)), adding direct host lifecycle, rendering, and export helpers:
+`FumettoController` extends `FumettoAgentApi` (see [`docs/AGENTIC_BRIDGE.md`](./AGENTIC_BRIDGE.md)), adding direct host lifecycle, rendering, and export helpers:
 
 ```ts
-interface BublaController extends BublaAgentApi {
-  getDocument(): BublaDocument;
-  setDocument(document: BublaDocument): void;
-  setLocale(locale: BublaLocale): void;
+interface FumettoController extends FumettoAgentApi {
+  getDocument(): FumettoDocument;
+  setDocument(document: FumettoDocument): void;
+  setLocale(locale: FumettoLocale): void;
   setReadOnly(readOnly: boolean): void;
   isReadOnly(): boolean;
   renderPageImage(
     pageRef?: string | number,
-    options?: BublaRenderPageImageOptions,
-  ): Promise<BublaPageImageResult>;
+    options?: FumettoRenderPageImageOptions,
+  ): Promise<FumettoPageImageResult>;
   renderPagePng(
     pageRef?: string | number,
-    options?: BublaRenderPageImageOptions,
-  ): Promise<BublaPageImageResult>;
+    options?: FumettoRenderPageImageOptions,
+  ): Promise<FumettoPageImageResult>;
   exportPdf(options?: ExportPdfOptions): Promise<ExportPdfResult>;
   exportWireframe(
     pageRef?: string | number,
@@ -150,15 +150,15 @@ await controller.playback.play();
 
 ## 4. Scoped CSS & Font Asset Bundling
 
-`dist/embed/bubla-embed.css` is processed by `scripts/merge-embed-css.mjs` and `scripts/scope-embed-css.mjs`:
+`dist/embed/fumetto-embed.css` is processed by `scripts/merge-embed-css.mjs` and `scripts/scope-embed-css.mjs`:
 
-- All reset rules, CSS custom properties (`--bubla-ink`, `--bubla-paper`, `--bubla-surface`, `--bubla-border`, etc.), and component styles are scoped under `.bubla-embed-root`.
+- All reset rules, CSS custom properties (`--fumetto-ink`, `--fumetto-paper`, `--fumetto-surface`, `--fumetto-border`, etc.), and component styles are scoped under `.fumetto-embed-root`.
 - Global selectors (`html`, `body`, `:root`, unscoped `*`) are stripped/rewritten and verified during `bun run pack:verify` so host Tailwind/Bootstrap/custom stylesheets are never disturbed.
-- Bundled `@fontsource` fonts (`Comic Relief`, `Balsamiq Sans`, `Shantell Sans`, `Patrick Hand`, `Bangers`, `Nunito`) are emitted to `dist/embed/fonts/`. If your bundler serves `bubla/embed.css` from a custom public directory (for example `/bubla-assets/`), rebase relative `./fonts/...` URLs in the CSS or copy `dist/embed/fonts/` alongside the served CSS file.
+- Bundled `@fontsource` fonts (`Comic Relief`, `Balsamiq Sans`, `Shantell Sans`, `Patrick Hand`, `Bangers`, `Nunito`) are emitted to `dist/embed/fonts/`. If your bundler serves `fumetto/embed.css` from a custom public directory (for example `/fumetto-assets/`), rebase relative `./fonts/...` URLs in the CSS or copy `dist/embed/fonts/` alongside the served CSS file.
 
 ### Layout Sizing Requirements
 
-Give the host container an explicit height (`height: 100%`, `min-height: 640px`, or a flex item with `min-height: 0`). Bubla fills `100%` of its host container and manages its own internal scroll areas and modals:
+Give the host container an explicit height (`height: 100%`, `min-height: 640px`, or a flex item with `min-height: 0`). Fumetto fills `100%` of its host container and manages its own internal scroll areas and modals:
 
 ```tsx
 <div
@@ -173,26 +173,26 @@ Give the host container an explicit height (`height: 100%`, `min-height: 640px`,
 
 ```tsx
 import { useEffect, useRef } from "react";
-import { mountBubla, type BublaController } from "bubla/embed";
-import type { BublaDocument, BublaLocale } from "bubla/model";
-import "bubla/embed.css";
+import { mountFumetto, type FumettoController } from "fumetto/embed";
+import type { FumettoDocument, FumettoLocale } from "fumetto/model";
+import "fumetto/embed.css";
 
 interface Props {
-  initialDocument: BublaDocument;
-  locale: BublaLocale;
+  initialDocument: FumettoDocument;
+  locale: FumettoLocale;
   readOnly?: boolean;
-  onSave: (doc: BublaDocument) => void;
+  onSave: (doc: FumettoDocument) => void;
 }
 
 export function ComicHost({ initialDocument, locale, readOnly = false, onSave }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const controllerRef = useRef<BublaController | null>(null);
+  const controllerRef = useRef<FumettoController | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
-    const { controller, destroy } = mountBubla(el, {
+    const { controller, destroy } = mountFumetto(el, {
       document: initialDocument,
       locale,
       readOnly,

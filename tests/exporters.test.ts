@@ -30,7 +30,7 @@ import {
 import { createBubbleDefaults } from "@/geometry/bubbles";
 import { getPageFormat, PAGE_FORMAT_IDS } from "@/model/pageFormats";
 import { createStarterDocument } from "@/model/starterComics";
-import type { BublaDocument, ComicSticker, PageFormatId } from "@/types/comic";
+import type { FumettoDocument, ComicSticker, PageFormatId } from "@/types/comic";
 
 // ---------------------------------------------------------------------------
 // Real PNG generator (valid CRC32 + IHDR/IDAT/IEND for @cantoo/pdf-lib)
@@ -455,7 +455,7 @@ function installMockBrowserDom(hooks: MockDomHooks = {}): MockBrowserSession {
   } else {
     URL.createObjectURL = () => {
       objectUrlSeq += 1;
-      const url = `blob:bubla-test/${objectUrlSeq}`;
+      const url = `blob:fumetto-test/${objectUrlSeq}`;
       session.createdObjectUrls.push(url);
       return url;
     };
@@ -1258,7 +1258,7 @@ describe("P2: SVG XML escaping, clipPath uniqueness, blob: embedding, defaultFon
     const pngBytes = makeSolidPngBytes(4, 4);
     const prevFetch = globalThis.fetch;
     (globalThis as Record<string, unknown>).fetch = async (url: string) => {
-      if (url === "blob:https://app.bubla.test/ephemeral-upload-1") {
+      if (url === "blob:https://app.fumetto.test/ephemeral-upload-1") {
         return new Response(pngBytes, { status: 200, headers: { "Content-Type": "image/png" } });
       }
       throw new Error(`Unexpected fetch: ${url}`);
@@ -1268,11 +1268,11 @@ describe("P2: SVG XML escaping, clipPath uniqueness, blob: embedding, defaultFon
       const doc = createStarterDocument("illustrated-science", "en");
       const page = doc.pages[0];
       const firstPanelId = Object.keys(page.panels)[0];
-      page.panels[firstPanelId].imageUrl = "blob:https://app.bubla.test/ephemeral-upload-1";
+      page.panels[firstPanelId].imageUrl = "blob:https://app.fumetto.test/ephemeral-upload-1";
 
       const svgRes = await exportPageSvg(page, doc, { embedImages: true });
       assertValidSvgXml(svgRes.svg);
-      expect(svgRes.svg).not.toContain("blob:https://app.bubla.test/ephemeral-upload-1");
+      expect(svgRes.svg).not.toContain("blob:https://app.fumetto.test/ephemeral-upload-1");
       expect(svgRes.svg).toContain("data:image/png;base64,");
     } finally {
       (globalThis as Record<string, unknown>).fetch = prevFetch;
@@ -1352,9 +1352,9 @@ describe("P2/P3: ExportModal format-switch extension rewrite, forceColoringMode 
       "custom-teacher-handout.svg",
     );
     expect(rewriteFilenameForFormat("custom-teacher-handout.svg", "json")).toBe(
-      "custom-teacher-handout.bubla.json",
+      "custom-teacher-handout.fumetto.json",
     );
-    expect(rewriteFilenameForFormat("custom-teacher-handout.bubla.json", "pdf-two-up")).toBe(
+    expect(rewriteFilenameForFormat("custom-teacher-handout.fumetto.json", "pdf-two-up")).toBe(
       "custom-teacher-handout.pdf",
     );
     expect(rewriteFilenameForFormat("custom-teacher-handout.pdf", "wireframe")).toBe(
@@ -1365,18 +1365,23 @@ describe("P2/P3: ExportModal format-switch extension rewrite, forceColoringMode 
     );
   });
 
-  it("initializes ExportModal coloring checkbox from theme.forceColoringMode and unchecks/disables wordless in pdf-worksheet", () => {
+  it("renders ExportModal with PDF/PNG/SVG/JSON cards and respects forceColoringMode & worksheet style resolution", () => {
     const prevReact = (globalThis as Record<string, unknown>).React;
     (globalThis as Record<string, unknown>).React = React;
     try {
-      // 1. Coloring-book theme forces coloring even if doc.styleOptions.coloringMode === false
-      const coloringDoc: BublaDocument = {
+      // 1. Coloring-book theme forces coloring in resolved export style even if doc.styleOptions.coloringMode === false
+      const coloringDoc: FumettoDocument = {
         ...createStarterDocument("coloring-fable", "cs"),
         themeId: "coloring-book",
       };
       coloringDoc.styleOptions = { ...coloringDoc.styleOptions, coloringMode: false };
+      const resolvedColoring = resolveEffectiveExportStyle(
+        coloringDoc.pages[0],
+        coloringDoc,
+      );
+      expect(resolvedColoring.coloringMode).toBe(true);
 
-      const coloringHtml = renderToStaticMarkup(
+      const modalHtml = renderToStaticMarkup(
         React.createElement(ExportModal, {
           open: true,
           onClose: () => {},
@@ -1384,31 +1389,21 @@ describe("P2/P3: ExportModal format-switch extension rewrite, forceColoringMode 
           defaultFormat: "pdf-standard",
         }),
       );
-      // First checkbox in style overrides is coloringOverride -> must be checked!
-      const checkboxes = [...coloringHtml.matchAll(/<input type="checkbox"([^>]*)\/>/g)].map(
-        (m) => m[1],
-      );
-      expect(checkboxes.length).toBeGreaterThanOrEqual(3);
-      expect(checkboxes[0]).toContain("checked");
+      expect(modalHtml).toContain('data-export-format="pdf"');
+      expect(modalHtml).toContain('data-export-format="png"');
+      expect(modalHtml).toContain('data-export-format="svg"');
+      expect(modalHtml).toContain('data-export-format="json"');
+      expect(modalHtml).not.toContain('type="checkbox"');
 
-      // 2. Wordless comic opened in pdf-worksheet mode -> wordless checkbox must be unchecked & disabled!
+      // 2. Wordless comic exported with worksheetBlankBubbles override turns wordlessMode off
       const wordlessDoc = createStarterDocument("wordless-first-aid", "cs");
-      const wsHtml = renderToStaticMarkup(
-        React.createElement(ExportModal, {
-          open: true,
-          onClose: () => {},
-          document: wordlessDoc,
-          defaultFormat: "pdf-worksheet",
-        }),
+      const resolvedWs = resolveEffectiveExportStyle(
+        wordlessDoc.pages[0],
+        wordlessDoc,
+        { worksheetBlankBubbles: true },
       );
-      const wsCheckboxes = [...wsHtml.matchAll(/<input type="checkbox"([^>]*)\/>/g)].map(
-        (m) => m[1],
-      );
-      // Index 1 = wordlessOverride, Index 2 = worksheetOverride
-      expect(wsCheckboxes[1]).not.toContain("checked");
-      expect(wsCheckboxes[1]).toContain("disabled");
-      expect(wsCheckboxes[2]).toContain("checked");
-      expect(wsCheckboxes[2]).toContain("disabled");
+      expect(resolvedWs.worksheetBlankBubbles).toBe(true);
+      expect(resolvedWs.wordlessMode).toBe(false);
     } finally {
       (globalThis as Record<string, unknown>).React = prevReact;
     }

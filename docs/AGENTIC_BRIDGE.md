@@ -1,6 +1,6 @@
-# Bubla Agentic Bridge (`v1`)
+# Fumetto Agentic Bridge (`v1`)
 
-Bubla exposes a typed, serialized, atomic command bridge (`BublaAgentApi`) directly on every `BublaController` returned by `mountBubla()`, paired with a machine-readable `bubla/agentic-manifest.json` verified by 3-way parity checks.
+Fumetto exposes a typed, serialized, atomic command bridge (`FumettoAgentApi`) directly on every `FumettoController` returned by `mountFumetto()`, paired with a machine-readable `fumetto/agentic-manifest.json` verified by 3-way parity checks.
 
 ---
 
@@ -28,7 +28,7 @@ Bubla exposes a typed, serialized, atomic command bridge (`BublaAgentApi`) direc
 ## 3. Command Envelope & Result Contract
 
 ```ts
-interface BublaAgentCommand<TPayload = unknown, TType extends BublaCommandType = BublaCommandType> {
+interface FumettoAgentCommand<TPayload = unknown, TType extends FumettoCommandType = FumettoCommandType> {
   id?: string;
   type: TType;
   payload?: TPayload;
@@ -41,10 +41,10 @@ interface BublaAgentCommand<TPayload = unknown, TType extends BublaCommandType =
   };
 }
 
-interface BublaCommandResult<TData = unknown> {
+interface FumettoCommandResult<TData = unknown> {
   ok: boolean;
   commandId?: string;
-  type: BublaCommandType;
+  type: FumettoCommandType;
   changed: boolean;
   changedPageIds?: string[];
   documentVersion: number;
@@ -188,10 +188,10 @@ controller.listCommands();           // All 73 known command types
 controller.domains();                // 11 domain summaries
 controller.describe("comic.compose");// Detailed params, returns, example & notes
 controller.guides();                 // Pedagogy, diacritics & QA design guides
-controller.docs();                   // Complete BublaAgenticDocs payload
+controller.docs();                   // Complete FumettoAgenticDocs payload
 ```
 
-The static manifest is shipped at `bubla/agentic-manifest.json` (`dist/embed/agentic-manifest.json`) and checked against `src/embed/agentic/types.ts`, `src/embed/agentic/createAgenticApi.ts`, and `src/embed/agentic/docs.json` via:
+The static manifest is shipped at `fumetto/agentic-manifest.json` (`dist/embed/agentic-manifest.json`) and checked against `src/embed/agentic/types.ts`, `src/embed/agentic/createAgenticApi.ts`, and `src/embed/agentic/docs.json` via:
 
 ```bash
 bun run agentic:manifest:check

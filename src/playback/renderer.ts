@@ -3,7 +3,7 @@ import { getComicTheme } from "@/configs/themes";
 import { buildBubbleSvg, getDefaultBubbleStyle } from "@/geometry/bubbles";
 import { fitTextInBubble } from "@/geometry/textFit";
 import type {
-  BublaDocument,
+  FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicPanel,
@@ -43,7 +43,7 @@ export type PanelImageSource =
   | OffscreenCanvas;
 
 export interface PlaybackRendererConfig {
-  doc: BublaDocument;
+  doc: FumettoDocument;
   page: ComicPage;
   timeline: PlaybackTimeline;
   /** Optional map of panelId -> loaded image source for final color-wash blend / reduced-motion reveal. */
@@ -605,7 +605,7 @@ export function drawColorWashStrokeProgress(
 export function drawComicBubbleOnCanvas(
   ctx: Canvas2DLike,
   bubble: ComicBubble,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   popProgress: number,
   reducedMotion: boolean,
 ): void {
@@ -1070,7 +1070,7 @@ function drawPanelImageCover(
  * - Spotlight Panel Camera & `prefers-reduced-motion` crossfade mode
  */
 export class PlaybackRenderer {
-  private readonly doc: BublaDocument;
+  private readonly doc: FumettoDocument;
   private readonly page: ComicPage;
   private readonly _timeline: PlaybackTimeline;
   private readonly pixelRatio: number;

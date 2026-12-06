@@ -1,14 +1,14 @@
 import type { StoreApi } from "zustand";
 import { loadAllLocales, loadLocale } from "@/i18n/i18n-util.sync";
 import {
-  bublaDefaultLocale,
-  isBublaLocale,
-  setBublaLocale,
+  fumettoDefaultLocale,
+  isFumettoLocale,
+  setFumettoLocale,
 } from "@/i18n/locale";
 import { useUiStore, type UiStore } from "@/store/uiStore";
-import type { BublaLocale } from "@/types/comic";
+import type { FumettoLocale } from "@/types/comic";
 
-export type EmbedI18nLocaleSetter = (locale: BublaLocale) => void;
+export type EmbedI18nLocaleSetter = (locale: FumettoLocale) => void;
 
 export interface ApplyEmbedLocaleOptions {
   /** Optional isolated UI store instance (also updates shared `useUiStore`). */
@@ -21,24 +21,24 @@ let allLocalesPreloaded = false;
 const activeI18nSetters = new Set<EmbedI18nLocaleSetter>();
 
 /**
- * Normalizes any host-provided locale string to a supported Bubla locale (`en`, `cs`, `sk`, `pl`).
+ * Normalizes any host-provided locale string to a supported Fumetto locale (`en`, `cs`, `sk`, `pl`).
  */
-export function normalizeEmbedLocale(locale: unknown): BublaLocale {
+export function normalizeEmbedLocale(locale: unknown): FumettoLocale {
   if (typeof locale === "string") {
     const trimmed = locale.trim().toLowerCase();
-    if (isBublaLocale(trimmed)) {
+    if (isFumettoLocale(trimmed)) {
       return trimmed;
     }
     const base = trimmed.split(/[-_]/)[0];
-    if (base && isBublaLocale(base)) {
+    if (base && isFumettoLocale(base)) {
       return base;
     }
   }
-  return bublaDefaultLocale;
+  return fumettoDefaultLocale;
 }
 
 /**
- * Synchronously loads all four Bubla translation dictionaries (`en`, `cs`, `sk`, `pl`)
+ * Synchronously loads all four Fumetto translation dictionaries (`en`, `cs`, `sk`, `pl`)
  * into `typesafe-i18n` so switching locales never flickers or suspends.
  */
 export function ensureEmbedLocalesLoaded(): void {
@@ -61,18 +61,18 @@ export function registerEmbedLocaleSetter(
 }
 
 /**
- * Applies a Bubla UI locale across `TypesafeI18n`, `setBublaLocale`, and `useUiStore`
+ * Applies a Fumetto UI locale across `TypesafeI18n`, `setFumettoLocale`, and `useUiStore`
  * (plus any isolated embed `uiStore` passed via `options`).
  */
 export function applyEmbedLocale(
-  locale: BublaLocale | string,
+  locale: FumettoLocale | string,
   options?: ApplyEmbedLocaleOptions,
-): BublaLocale {
+): FumettoLocale {
   const normalized = normalizeEmbedLocale(locale);
 
   ensureEmbedLocalesLoaded();
   loadLocale(normalized);
-  setBublaLocale(normalized);
+  setFumettoLocale(normalized);
 
   const isIsolatedStore = Boolean(options?.uiStore && options.uiStore !== useUiStore);
 

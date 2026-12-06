@@ -2,7 +2,7 @@ import { Check, FilePlus2, Palette, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useId, useMemo } from "react";
 import { getLL } from "@/i18n/getLL";
-import type { BublaLocale } from "@/types/comic";
+import type { FumettoLocale } from "@/types/comic";
 import {
   createDemoStarterDocument,
   DEMO_GALLERY_COPY,
@@ -24,7 +24,7 @@ export {
 export interface DemoGalleryProps {
   open: boolean;
   activeStarterId?: DemoStarterId | null;
-  locale: BublaLocale;
+  locale: FumettoLocale;
   onSelectStarter: (id: DemoStarterId) => void;
   onClose: () => void;
 }

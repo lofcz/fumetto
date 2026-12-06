@@ -8,7 +8,7 @@ import { polygonToPointsAttr } from "@/geometry/polygon";
 import { getLL } from "@/i18n/getLL";
 import { imageUrlToColoringDataUrl } from "@/playback/coloringFilter";
 import type {
-  BublaLocale,
+  FumettoLocale,
   ComicPanel,
   ComicStyleOptions,
   ComicThemeId,
@@ -94,7 +94,7 @@ export interface PanelViewProps {
   panel: ComicPanel;
   styleOptions: ComicStyleOptions;
   themeId: ComicThemeId;
-  locale?: BublaLocale;
+  locale?: FumettoLocale;
   zoom?: number;
   activeTool?: EditorTool;
   isSelected?: boolean;
@@ -133,7 +133,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
   onUpdateImageTransform,
 }) {
   const [clipId] = useState(
-    () => `bubla-panel-clip-${++panelClipIdCounter}-${nanoid(6)}`,
+    () => `fumetto-panel-clip-${++panelClipIdCounter}-${nanoid(6)}`,
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
@@ -157,6 +157,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
 
   const [coloringResult, setColoringResult] = useState<{
     src: string;
+    style: "coloring" | "comic-halftone";
     dataUrl: string;
   } | null>(null);
 
@@ -167,6 +168,10 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
   const isColoringActive = Boolean(
     styleOptions.coloringMode || panel.filter === "coloring",
   );
+  const coloringStyle: "coloring" | "comic-halftone" =
+    styleOptions.coloringStyle === "comic-halftone"
+      ? "comic-halftone"
+      : "coloring";
   const imageUrl = panel.imageUrl;
 
   // Track Shift key while panel is selected with an image so cursor hints pan affordance
@@ -214,15 +219,18 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
     if (!isColoringActive || !imageUrl) {
       return;
     }
-    if (coloringResult?.src === imageUrl) {
+    if (
+      coloringResult?.src === imageUrl &&
+      coloringResult.style === coloringStyle
+    ) {
       return;
     }
 
     let cancelled = false;
-    imageUrlToColoringDataUrl(imageUrl, 1600)
+    imageUrlToColoringDataUrl(imageUrl, 1600, { style: coloringStyle })
       .then((dataUrl) => {
         if (!cancelled) {
-          setColoringResult({ src: imageUrl, dataUrl });
+          setColoringResult({ src: imageUrl, style: coloringStyle, dataUrl });
         }
       })
       .catch(() => {
@@ -232,10 +240,19 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
     return () => {
       cancelled = true;
     };
-  }, [isColoringActive, imageUrl, coloringResult?.src]);
+  }, [
+    isColoringActive,
+    imageUrl,
+    coloringStyle,
+    coloringResult?.src,
+    coloringResult?.style,
+  ]);
 
   const activeColoringUrl =
-    isColoringActive && imageUrl && coloringResult?.src === imageUrl
+    isColoringActive &&
+    imageUrl &&
+    coloringResult?.src === imageUrl &&
+    coloringResult.style === coloringStyle
       ? coloringResult.dataUrl
       : null;
   const useColoringCssFallback =
@@ -671,7 +688,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
         {showReadingOrderBadge ? (
           <span
             className={styles.readingOrderBadge}
-            data-bubla-ui-chrome="true"
+            data-fumetto-ui-chrome="true"
             aria-label={LL.stage.panelOrder({ index: readingOrder + 1 })}
           >
             {LL.stage.panelOrder({ index: readingOrder + 1 })}
@@ -682,7 +699,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
         {useColoringCssFallback ? (
           <span
             className={styles.coloringBusyPill}
-            data-bubla-ui-chrome="true"
+            data-fumetto-ui-chrome="true"
             aria-live="polite"
           >
             {LL.inspector.filterColoring()}
@@ -691,7 +708,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
 
         {/* File drag-over highlight banner */}
         {isDragOver ? (
-          <div className={styles.panelDropBanner} data-bubla-ui-chrome="true">
+          <div className={styles.panelDropBanner} data-fumetto-ui-chrome="true">
             <span className={styles.panelDropPill}>
               <Upload size={13} strokeWidth={2} aria-hidden="true" />
               <span>{LL.stage.dropImageHint()}</span>
@@ -738,10 +755,10 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
           <polygon
             points={polygonPointsAttr}
             className={styles.panelDropPolygon}
-            data-bubla-ui-chrome="true"
+            data-fumetto-ui-chrome="true"
           />
         ) : isSelected ? (
-          <g data-bubla-ui-chrome="true">
+          <g data-fumetto-ui-chrome="true">
             <polygon
               points={polygonPointsAttr}
               className={styles.panelSelectedHalo}
@@ -755,7 +772,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
           <polygon
             points={polygonPointsAttr}
             className={styles.panelHoverOutline}
-            data-bubla-ui-chrome="true"
+            data-fumetto-ui-chrome="true"
           />
         ) : null}
       </svg>

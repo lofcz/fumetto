@@ -1,7 +1,6 @@
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EditorShell } from "@/components/Editor/EditorShell";
-import { DemoBanner } from "@/demo/DemoBanner";
 import {
   createDemoStarterDocument,
   type DemoStarterId,
@@ -9,12 +8,12 @@ import {
 import styles from "@/demo/Demo.module.scss";
 import { loadAllLocales, loadLocale } from "@/i18n/i18n-util.sync";
 import {
-  getBublaLocale,
-  isBublaLocale,
-  setBublaLocale,
-  subscribeBublaLocale,
+  getFumettoLocale,
+  isFumettoLocale,
+  setFumettoLocale,
+  subscribeFumettoLocale,
 } from "@/i18n/locale";
-import { BublaI18nProvider, useI18nContext } from "@/i18n/useI18n";
+import { FumettoI18nProvider, useI18nContext } from "@/i18n/useI18n";
 import { useComicStore } from "@/store/comicStore";
 import {
   loadDraftFromIndexedDb,
@@ -23,7 +22,8 @@ import {
   saveUiPreferences,
 } from "@/store/persistence";
 import { useUiStore } from "@/store/uiStore";
-import type { BublaDocument, BublaLocale } from "@/types/comic";
+import type { FumettoDocument, FumettoLocale } from "@/types/comic";
+import { bindTooltips } from "@/utils/tooltipBindCore";
 
 const VALID_DEMO_STARTER_IDS: ReadonlySet<string> = new Set<DemoStarterId>([
   "photosynthesis",
@@ -49,7 +49,7 @@ function readStarterFromUrl(): DemoStarterId | null {
   return null;
 }
 
-function inferStarterIdFromDoc(doc: BublaDocument): DemoStarterId | null {
+function inferStarterIdFromDoc(doc: FumettoDocument): DemoStarterId | null {
   const demoId = doc.meta?.demoStarterId;
   if (typeof demoId === "string" && VALID_DEMO_STARTER_IDS.has(demoId)) {
     return demoId as DemoStarterId;
@@ -63,8 +63,8 @@ function inferStarterIdFromDoc(doc: BublaDocument): DemoStarterId | null {
   return null;
 }
 
-function resolveInitialLocale(explicitLocale?: BublaLocale): BublaLocale {
-  if (explicitLocale && isBublaLocale(explicitLocale)) {
+function resolveInitialLocale(explicitLocale?: FumettoLocale): FumettoLocale {
+  if (explicitLocale && isFumettoLocale(explicitLocale)) {
     return explicitLocale;
   }
   if (typeof window !== "undefined") {
@@ -72,7 +72,7 @@ function resolveInitialLocale(explicitLocale?: BublaLocale): BublaLocale {
       const urlLocale = new URLSearchParams(window.location.search).get(
         "locale",
       );
-      if (urlLocale && isBublaLocale(urlLocale)) {
+      if (urlLocale && isFumettoLocale(urlLocale)) {
         return urlLocale;
       }
     } catch {
@@ -80,14 +80,14 @@ function resolveInitialLocale(explicitLocale?: BublaLocale): BublaLocale {
     }
   }
   const saved = loadUiPreferences();
-  if (saved.locale && isBublaLocale(saved.locale)) {
+  if (saved.locale && isFumettoLocale(saved.locale)) {
     return saved.locale;
   }
-  return getBublaLocale();
+  return getFumettoLocale();
 }
 
 interface I18nLocaleSyncProps {
-  locale: BublaLocale;
+  locale: FumettoLocale;
 }
 
 const I18nLocaleSync: React.FC<I18nLocaleSyncProps> = ({ locale }) => {
@@ -104,20 +104,20 @@ const I18nLocaleSync: React.FC<I18nLocaleSyncProps> = ({ locale }) => {
 };
 
 export interface AppProps {
-  initialLocale?: BublaLocale;
+  initialLocale?: FumettoLocale;
   initialStarterId?: DemoStarterId;
+  /** @deprecated DemoBanner has been removed; kept optional for caller compatibility. */
   showDemoBanner?: boolean;
 }
 
 export const App: React.FC<AppProps> = ({
   initialLocale: explicitLocale,
   initialStarterId,
-  showDemoBanner = true,
 }) => {
-  const [locale, setLocaleState] = useState<BublaLocale>(() => {
+  const [locale, setLocaleState] = useState<FumettoLocale>(() => {
     loadAllLocales();
     const resolved = resolveInitialLocale(explicitLocale);
-    setBublaLocale(resolved);
+    setFumettoLocale(resolved);
     return resolved;
   });
 
@@ -126,11 +126,19 @@ export const App: React.FC<AppProps> = ({
   );
   const [hydrated, setHydrated] = useState(false);
 
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const starterVersionRef = useRef<number>(0);
   const skipAutosaveRef = useRef<boolean>(true);
 
+  // Bind delegated Fika Tippy tooltips on mount
+  useEffect(() => {
+    const root = shellRef.current;
+    if (!root) return;
+    return bindTooltips(root);
+  }, []);
+
   const loadDocumentIntoStores = useCallback(
-    (doc: BublaDocument, starterId: DemoStarterId | null) => {
+    (doc: FumettoDocument, starterId: DemoStarterId | null) => {
       useComicStore.getState().resetDocument(doc);
       const nextVersion = useComicStore.getState().documentVersion;
       starterVersionRef.current = nextVersion;
@@ -152,7 +160,7 @@ export const App: React.FC<AppProps> = ({
       useUiStore.getState().setLocale(locale);
     }
 
-    return subscribeBublaLocale((nextLocale) => {
+    return subscribeFumettoLocale((nextLocale) => {
       setLocaleState((prev) => (prev === nextLocale ? prev : nextLocale));
       if (useUiStore.getState().locale !== nextLocale) {
         useUiStore.getState().setLocale(nextLocale);
@@ -177,7 +185,7 @@ export const App: React.FC<AppProps> = ({
         return;
       }
 
-      let draft: BublaDocument | null = null;
+      let draft: FumettoDocument | null = null;
       try {
         draft = await loadDraftFromIndexedDb();
       } catch {
@@ -245,11 +253,18 @@ export const App: React.FC<AppProps> = ({
     [loadDocumentIntoStores, locale],
   );
 
+  const handleImportDocument = useCallback((nextDoc: FumettoDocument) => {
+    setActiveStarterId(inferStarterIdFromDoc(nextDoc));
+    void saveDraftToIndexedDb(nextDoc).catch(() => {
+      // Ignore IndexedDB errors in restricted environments
+    });
+  }, []);
+
   const handleChangeLocale = useCallback(
-    (nextLocale: BublaLocale) => {
-      if (!isBublaLocale(nextLocale)) return;
+    (nextLocale: FumettoLocale) => {
+      if (!isFumettoLocale(nextLocale)) return;
       loadLocale(nextLocale);
-      setBublaLocale(nextLocale);
+      setFumettoLocale(nextLocale);
       setLocaleState(nextLocale);
       useUiStore.getState().setLocale(nextLocale);
       saveUiPreferences({ locale: nextLocale });
@@ -271,29 +286,25 @@ export const App: React.FC<AppProps> = ({
   );
 
   return (
-    <BublaI18nProvider locale={locale}>
+    <FumettoI18nProvider locale={locale}>
       <I18nLocaleSync locale={locale} />
-      <div id="bubla-shell" className={styles.appShell}>
-        {showDemoBanner && (
-          <DemoBanner
-            activeStarterId={activeStarterId}
-            locale={locale}
-            onSelectStarter={handleSelectStarter}
-            onChangeLocale={handleChangeLocale}
-          />
-        )}
+      <div id="fumetto-shell" ref={shellRef} className={styles.appShell}>
         <div className={styles.editorViewport}>
           {hydrated ? (
-            <EditorShell onLocaleChange={handleChangeLocale} />
+            <EditorShell
+              activeStarterId={activeStarterId}
+              onSelectStarter={handleSelectStarter}
+              onImportDocument={handleImportDocument}
+              onLocaleChange={handleChangeLocale}
+            />
           ) : (
-            <div className={styles.loadingScreen} role="status">
+            <div className={styles.loadingScreen} role="status" aria-label="Loading">
               <span className={styles.loadingDot} aria-hidden="true" />
-              <span>Bubla</span>
             </div>
           )}
         </div>
       </div>
-    </BublaI18nProvider>
+    </FumettoI18nProvider>
   );
 };
 

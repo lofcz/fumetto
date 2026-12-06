@@ -705,7 +705,7 @@ describe("regression P1 #2: curved tail non-self-intersection & single-region po
 describe("regression P1 #3: placementSurface renders above existing bubbles & stickers", () => {
   it("renders placementSurface AFTER sortedBubbles in BubbleLayer SVG DOM order", async () => {
     const src = await readRepoFile("../src/components/Canvas/BubbleLayer.tsx");
-    const layerStart = src.indexOf('data-bubla-layer="bubbles"');
+    const layerStart = src.indexOf('data-fumetto-layer="bubbles"');
     const layerSlice = src.slice(layerStart);
     const bubblesIdx = layerSlice.indexOf("sortedBubbles.map");
     const placementIdx = layerSlice.indexOf("data-bubble-placement-tool");
@@ -718,7 +718,7 @@ describe("regression P1 #3: placementSurface renders above existing bubbles & st
 
   it("renders placementSurface AFTER sortedStickers in StickerLayer SVG DOM order", async () => {
     const src = await readRepoFile("../src/components/Canvas/StickerLayer.tsx");
-    const layerStart = src.indexOf('data-bubla-layer="stickers"');
+    const layerStart = src.indexOf('data-fumetto-layer="stickers"');
     const layerSlice = src.slice(layerStart);
     const stickersIdx = layerSlice.indexOf("sortedStickers.map");
     const placementIdx = layerSlice.indexOf("data-sticker-placement-kind");

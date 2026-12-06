@@ -6,10 +6,10 @@ import {
   DEFAULT_IMAGE_TRANSFORM,
   getComicTheme,
 } from "@/model/presets";
-import { createStarterDocument } from "@/model/starterComics";
+import { createStarterDocument, exampleArt } from "@/model/starterComics";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   CharacterSheet,
   ComicBubble,
   ComicPanel,
@@ -42,138 +42,17 @@ export interface DemoStarterOption {
   previewImageUrl: string;
 }
 
-function svgDataUri(viewBox: string, body: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%">${body}</svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
 // ---------------------------------------------------------------------------
 // Velvet Revolution (November 1989) — 16:9 Classroom Projection 4-Panel Comic
-// Clean Franco-Belgian ligne-claire text-free SVG artwork
+// Real Franco-Belgian ligne-claire WebP artwork (public/examples/velvet-*.webp)
 // ---------------------------------------------------------------------------
 
-const VELVET_REVOLUTION_ART: readonly string[] = [
-  // Panel 1: Evening student candlelit march along Prague street (17 Nov 1989)
-  svgDataUri(
-    "0 0 600 320",
-    `
-    <rect width="600" height="215" fill="#1e293b"/>
-    <rect y="215" width="600" height="105" fill="#cbd5e1"/>
-    <line x1="0" y1="215" x2="600" y2="215" stroke="#18181b" stroke-width="3"/>
-    <rect x="24" y="68" width="110" height="147" fill="#475569" stroke="#18181b" stroke-width="3"/>
-    <polygon points="18,68 79,28 140,68" fill="#991b1b" stroke="#18181b" stroke-width="3"/>
-    <rect x="460" y="76" width="116" height="139" fill="#334155" stroke="#18181b" stroke-width="3"/>
-    <polygon points="454,76 518,36 582,76" fill="#7f1d1d" stroke="#18181b" stroke-width="3"/>
-    <g fill="#fef08a" stroke="#18181b" stroke-width="2">
-      <rect x="44" y="96" width="22" height="28" rx="2"/>
-      <rect x="86" y="96" width="22" height="28" rx="2"/>
-      <rect x="484" y="102" width="22" height="28" rx="2"/>
-      <rect x="526" y="102" width="22" height="28" rx="2"/>
-    </g>
-    <g stroke="#18181b" stroke-width="3">
-      <circle cx="210" cy="186" r="20" fill="#fed7aa"/>
-      <path d="M188 210 L232 210 L240 284 L180 284 Z" fill="#2563eb"/>
-      <circle cx="298" cy="180" r="21" fill="#fde68a"/>
-      <path d="M276 205 L320 205 L328 284 L268 284 Z" fill="#0d9488"/>
-      <circle cx="388" cy="186" r="20" fill="#fed7aa"/>
-      <path d="M366 210 L410 210 L418 284 L358 284 Z" fill="#d97706"/>
-    </g>
-    <g>
-      <rect x="242" y="218" width="8" height="26" rx="2" fill="#ffffff" stroke="#18181b" stroke-width="2"/>
-      <ellipse cx="246" cy="209" rx="7" ry="10" fill="#facc15" stroke="#ea580c" stroke-width="2"/>
-      <rect x="334" y="214" width="8" height="28" rx="2" fill="#ffffff" stroke="#18181b" stroke-width="2"/>
-      <ellipse cx="338" cy="205" rx="7" ry="10" fill="#facc15" stroke="#ea580c" stroke-width="2"/>
-      <rect x="424" y="220" width="8" height="24" rx="2" fill="#ffffff" stroke="#18181b" stroke-width="2"/>
-      <ellipse cx="428" cy="211" rx="7" ry="10" fill="#facc15" stroke="#ea580c" stroke-width="2"/>
-    </g>
-    `,
-  ),
-  // Panel 2: Raised hands jingling keys over Wenceslas Square crowd
-  svgDataUri(
-    "0 0 600 320",
-    `
-    <rect width="600" height="320" fill="#dbeafe"/>
-    <rect y="220" width="600" height="100" fill="#94a3b8"/>
-    <g fill="#475569" stroke="#18181b" stroke-width="2.5">
-      <circle cx="80" cy="238" r="22"/>
-      <circle cx="145" cy="244" r="22"/>
-      <circle cx="220" cy="236" r="24"/>
-      <circle cx="305" cy="242" r="24"/>
-      <circle cx="390" cy="236" r="24"/>
-      <circle cx="470" cy="244" r="22"/>
-      <circle cx="535" cy="238" r="22"/>
-    </g>
-    <g stroke="#18181b" stroke-width="3" fill="#fed7aa" stroke-linejoin="round">
-      <rect x="172" y="156" width="28" height="90" rx="12"/>
-      <rect x="288" y="138" width="32" height="108" rx="13"/>
-      <rect x="406" y="158" width="28" height="88" rx="12"/>
-    </g>
-    <g fill="#facc15" stroke="#18181b" stroke-width="2.5">
-      <circle cx="186" cy="140" r="14" fill="none" stroke-width="4"/>
-      <rect x="182" y="114" width="8" height="26" rx="2"/>
-      <circle cx="304" cy="118" r="16" fill="none" stroke-width="4"/>
-      <rect x="299" y="88" width="10" height="30" rx="2"/>
-      <rect x="309" y="96" width="8" height="5"/>
-      <circle cx="420" cy="142" r="14" fill="none" stroke-width="4"/>
-      <rect x="416" y="116" width="8" height="26" rx="2"/>
-    </g>
-    <g stroke="#f59e0b" stroke-width="3" stroke-linecap="round">
-      <path d="M268 106 Q258 96 268 86" fill="none"/>
-      <path d="M340 106 Q350 96 340 86" fill="none"/>
-      <path d="M156 126 Q148 118 156 110" fill="none"/>
-      <path d="M448 128 Q456 120 448 112" fill="none"/>
-    </g>
-    `,
-  ),
-  // Panel 3: Balcony speech with microphones and tricolor ribbon
-  svgDataUri(
-    "0 0 600 320",
-    `
-    <rect width="600" height="320" fill="#fef3c7"/>
-    <rect x="70" y="34" width="460" height="286" fill="#f5e6cc" stroke="#18181b" stroke-width="3"/>
-    <rect x="112" y="180" width="376" height="114" fill="#d6d3d1" stroke="#18181b" stroke-width="3.5"/>
-    <line x1="112" y1="204" x2="488" y2="204" stroke="#18181b" stroke-width="3"/>
-    <g stroke="#18181b" stroke-width="3">
-      <circle cx="300" cy="116" r="28" fill="#fed7aa"/>
-      <path d="M272 108 C276 80, 324 80, 328 108" fill="#92400e"/>
-      <path d="M254 148 L346 148 L354 204 L246 204 Z" fill="#334155"/>
-    </g>
-    <rect x="266" y="158" width="12" height="26" rx="2" fill="#ffffff" stroke="#18181b" stroke-width="2"/>
-    <rect x="278" y="158" width="12" height="26" rx="2" fill="#dc2626" stroke="#18181b" stroke-width="2"/>
-    <rect x="290" y="158" width="12" height="26" rx="2" fill="#2563eb" stroke="#18181b" stroke-width="2"/>
-    <line x1="342" y1="204" x2="328" y2="144" stroke="#18181b" stroke-width="4" stroke-linecap="round"/>
-    <circle cx="326" cy="140" r="8" fill="#18181b"/>
-    `,
-  ),
-  // Panel 4: Bright morning over Prague skyline with peaceful tricolor flags
-  svgDataUri(
-    "0 0 600 320",
-    `
-    <rect width="600" height="235" fill="#bae6fd"/>
-    <circle cx="495" cy="78" r="38" fill="#facc15" stroke="#18181b" stroke-width="3"/>
-    <rect y="235" width="600" height="85" fill="#e2e8f0"/>
-    <line x1="0" y1="235" x2="600" y2="235" stroke="#18181b" stroke-width="3"/>
-    <path d="M60 235 L60 155 L110 120 L160 155 L160 235 Z" fill="#fef3c7" stroke="#18181b" stroke-width="3"/>
-    <path d="M200 235 L200 135 L235 90 L270 135 L270 235 Z" fill="#fde68a" stroke="#18181b" stroke-width="3"/>
-    <path d="M310 235 L310 165 L395 165 L395 235 Z" fill="#fed7aa" stroke="#18181b" stroke-width="3"/>
-    <g stroke="#18181b" stroke-width="3">
-      <line x1="235" y1="90" x2="235" y2="48"/>
-      <polygon points="235,48 292,62 235,76" fill="#2563eb"/>
-      <rect x="235" y="48" width="57" height="14" fill="#ffffff"/>
-      <rect x="235" y="62" width="57" height="14" fill="#dc2626"/>
-      <polygon points="235,48 263,62 235,76" fill="#2563eb"/>
-    </g>
-    <g stroke="#18181b" stroke-width="3">
-      <circle cx="185" cy="240" r="18" fill="#fed7aa"/>
-      <path d="M164 260 L206 260 L212 315 L158 315 Z" fill="#2563eb"/>
-      <circle cx="315" cy="240" r="18" fill="#fde68a"/>
-      <path d="M294 260 L336 260 L342 315 L288 315 Z" fill="#0d9488"/>
-      <circle cx="435" cy="240" r="18" fill="#fed7aa"/>
-      <path d="M414 260 L456 260 L462 315 L408 315 Z" fill="#ea580c"/>
-    </g>
-    `,
-  ),
-];
+const VELVET_REVOLUTION_ART_FILES = [
+  "velvet-1.webp",
+  "velvet-2.webp",
+  "velvet-3.webp",
+  "velvet-4.webp",
+] as const;
 
 interface VelvetCopy {
   title: string;
@@ -188,7 +67,7 @@ interface VelvetCopy {
   bubbles: readonly [string, string, string, string];
 }
 
-const VELVET_COPY: Readonly<Record<BublaLocale, VelvetCopy>> = {
+const VELVET_COPY: Readonly<Record<FumettoLocale, VelvetCopy>> = {
   en: {
     title: "Velvet Revolution 1989: Peaceful Change",
     description:
@@ -283,7 +162,7 @@ const VELVET_COPY: Readonly<Record<BublaLocale, VelvetCopy>> = {
   },
 };
 
-function buildVelvetRevolution(locale: BublaLocale): BublaDocument {
+function buildVelvetRevolution(locale: FumettoLocale): FumettoDocument {
   const copy = VELVET_COPY[locale];
   const theme = getComicTheme("franco-belgian");
   const { frameTree, panels: builtPanels } = buildLayoutFrameTree(
@@ -315,7 +194,7 @@ function buildVelvetRevolution(locale: BublaLocale): BublaDocument {
   panelIds.forEach((panelId, i) => {
     panels[panelId] = {
       id: panelId,
-      imageUrl: VELVET_REVOLUTION_ART[i],
+      imageUrl: exampleArt(VELVET_REVOLUTION_ART_FILES[i]!),
       imageTransform: { ...DEFAULT_IMAGE_TRANSFORM },
       backgroundColor: theme.panelBackground,
       caption: copy.captions[i],
@@ -398,9 +277,9 @@ function buildVelvetRevolution(locale: BublaLocale): BublaDocument {
 
 export function createDemoStarterDocument(
   id: DemoStarterId,
-  locale: BublaLocale = "en",
-): BublaDocument {
-  let doc: BublaDocument;
+  locale: FumettoLocale = "en",
+): FumettoDocument {
+  let doc: FumettoDocument;
   switch (id) {
     case "photosynthesis":
       doc = createStarterDocument("illustrated-science", locale);
@@ -460,7 +339,7 @@ export interface DemoGalleryCopy {
   >;
 }
 
-export const DEMO_GALLERY_COPY: Readonly<Record<BublaLocale, DemoGalleryCopy>> = {
+export const DEMO_GALLERY_COPY: Readonly<Record<FumettoLocale, DemoGalleryCopy>> = {
   en: {
     modalTitle: "Educational Starter Comics",
     modalSubtitle:
@@ -701,23 +580,14 @@ export const DEMO_GALLERY_COPY: Readonly<Record<BublaLocale, DemoGalleryCopy>> =
 
 function getStarterPreviewUrl(id: DemoStarterId): string {
   switch (id) {
-    case "photosynthesis": {
-      const sample = createStarterDocument("illustrated-science", "en");
-      const firstPanel = Object.values(sample.pages[0]?.panels ?? {})[0];
-      return firstPanel?.imageUrl ?? "";
-    }
+    case "photosynthesis":
+      return exampleArt("photo-1.webp");
     case "velvet-revolution":
-      return VELVET_REVOLUTION_ART[1];
-    case "first-aid": {
-      const sample = createStarterDocument("wordless-first-aid", "en");
-      const firstPanel = Object.values(sample.pages[0]?.panels ?? {})[0];
-      return firstPanel?.imageUrl ?? "";
-    }
-    case "bees-worksheet": {
-      const sample = createStarterDocument("worksheet-dialogue", "en");
-      const firstPanel = Object.values(sample.pages[0]?.panels ?? {})[0];
-      return firstPanel?.imageUrl ?? "";
-    }
+      return exampleArt("velvet-2.webp");
+    case "first-aid":
+      return exampleArt("firstaid-1.webp");
+    case "bees-worksheet":
+      return exampleArt("bees-1.webp");
     case "coloring-fable": {
       const sample = createStarterDocument("coloring-fable", "en");
       const firstPanel = Object.values(sample.pages[0]?.panels ?? {})[0];
@@ -728,18 +598,9 @@ function getStarterPreviewUrl(id: DemoStarterId): string {
   }
 }
 
-const PREVIEW_CACHE: Partial<Record<DemoStarterId, string>> = {};
-
-function getCachedPreview(id: DemoStarterId): string {
-  if (PREVIEW_CACHE[id] === undefined) {
-    PREVIEW_CACHE[id] = getStarterPreviewUrl(id);
-  }
-  return PREVIEW_CACHE[id] ?? "";
-}
-
 export function getDemoStarterMeta(
   id: DemoStarterId,
-  locale: BublaLocale,
+  locale: FumettoLocale,
 ): DemoStarterOption {
   const copy = DEMO_GALLERY_COPY[locale] ?? DEMO_GALLERY_COPY.en;
   const entry = copy.starters[id];
@@ -766,6 +627,6 @@ export function getDemoStarterMeta(
     formatLabel: entry.formatLabel,
     panelCount: spec.panelCount,
     grades: spec.grades,
-    previewImageUrl: getCachedPreview(id),
+    previewImageUrl: getStarterPreviewUrl(id),
   };
 }

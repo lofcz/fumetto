@@ -1,8 +1,8 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   BubbleTail,
   BubbleTailStyle,
   BubbleVariant,
@@ -62,7 +62,7 @@ function collectFrameTreeLeafPanelIds(
   return out;
 }
 
-export const BublaLocaleSchema: z.ZodType<BublaLocale> = z.enum([
+export const FumettoLocaleSchema: z.ZodType<FumettoLocale> = z.enum([
   "en",
   "cs",
   "sk",
@@ -276,8 +276,11 @@ export const ComicThemeIdSchema: z.ZodType<ComicThemeId> = z.enum([
   "chalkboard",
 ]);
 
+export const ColoringStyleSchema = z.enum(["coloring", "comic-halftone"]);
+
 export const ComicStyleOptionsSchema: z.ZodType<ComicStyleOptions> = z.object({
   coloringMode: z.boolean(),
+  coloringStyle: ColoringStyleSchema.optional(),
   wordlessMode: z.boolean(),
   worksheetBlankBubbles: z.boolean(),
   borderStyle: PanelBorderStyleSchema,
@@ -293,14 +296,14 @@ export const ComicStyleOptionsSchema: z.ZodType<ComicStyleOptions> = z.object({
   defaultFontSize: z.number().finite().positive(),
 });
 
-export const BublaDocumentSchema: z.ZodType<BublaDocument> = z.object({
+export const FumettoDocumentSchema: z.ZodType<FumettoDocument> = z.object({
   version: z.literal(1),
   id: z.string().min(1),
   title: z.string(),
   description: z.string().optional(),
   subject: z.string().optional(),
   gradeLevel: z.string().optional(),
-  locale: BublaLocaleSchema,
+  locale: FumettoLocaleSchema,
   format: PageFormatIdSchema,
   themeId: ComicThemeIdSchema,
   readingDirection: z.literal("ltr"),
@@ -316,11 +319,11 @@ export interface ValidationIssue {
 }
 
 export type DeserializeResult =
-  | { ok: true; document: BublaDocument }
+  | { ok: true; document: FumettoDocument }
   | { ok: false; error: string; issues: ValidationIssue[] };
 
 export function validateDocument(input: unknown): DeserializeResult {
-  const parsed = BublaDocumentSchema.safeParse(input);
+  const parsed = FumettoDocumentSchema.safeParse(input);
   if (parsed.success) {
     return { ok: true, document: parsed.data };
   }
@@ -338,21 +341,21 @@ export function validateDocument(input: unknown): DeserializeResult {
   return {
     ok: false,
     error: summary
-      ? `Invalid BublaDocument: ${summary}`
-      : "Invalid BublaDocument",
+      ? `Invalid FumettoDocument: ${summary}`
+      : "Invalid FumettoDocument",
     issues,
   };
 }
 
 export function serializeDocument(
-  doc: BublaDocument,
+  doc: FumettoDocument,
   options?: { pretty?: boolean },
 ): string {
   return JSON.stringify(doc, null, options?.pretty ? 2 : undefined);
 }
 
-export function serializeBublaDocument(
-  doc: BublaDocument,
+export function serializeFumettoDocument(
+  doc: FumettoDocument,
   options?: { pretty?: boolean },
 ): string {
   return serializeDocument(doc, options);
@@ -376,7 +379,7 @@ export function deserializeDocument(raw: string | unknown): DeserializeResult {
   return validateDocument(candidate);
 }
 
-export function parseBublaDocument(raw: string | unknown): BublaDocument {
+export function parseFumettoDocument(raw: string | unknown): FumettoDocument {
   const result = deserializeDocument(raw);
   if (!result.ok) {
     throw new Error(result.error);
@@ -424,7 +427,7 @@ function deepCloneValue<T>(
   }
 }
 
-export function cloneDocument(doc: BublaDocument): BublaDocument {
+export function cloneDocument(doc: FumettoDocument): FumettoDocument {
   return deepCloneValue(doc);
 }
 
@@ -491,7 +494,7 @@ function stripBase64InUnknown(
 }
 
 /** Returns a copy with `data:image/...` URLs replaced by `[base64-omitted:<bytes>]` for compact agentic reads. */
-export function stripBase64Images(doc: BublaDocument): BublaDocument {
+export function stripBase64Images(doc: FumettoDocument): FumettoDocument {
   const cloned = cloneDocument(doc);
 
   for (const page of cloned.pages) {
@@ -836,10 +839,10 @@ function hasRecognizableComicStructure(
 }
 
 /**
- * Gracefully normalizes partial or legacy document payloads into a validated v1 BublaDocument.
+ * Gracefully normalizes partial or legacy document payloads into a validated v1 FumettoDocument.
  * Always enforces educational LTR reading order and CS/SK/PL-safe comic typography.
  */
-export function migrateBublaDocument(raw: unknown): DeserializeResult {
+export function migrateFumettoDocument(raw: unknown): DeserializeResult {
   let input: unknown = raw;
   if (typeof raw === "string") {
     try {
@@ -858,7 +861,7 @@ export function migrateBublaDocument(raw: unknown): DeserializeResult {
   if (!isRecord(input)) {
     return {
       ok: false,
-      error: "Invalid BublaDocument: root payload must be an object",
+      error: "Invalid FumettoDocument: root payload must be an object",
       issues: [{ path: "$", message: "Expected an object" }],
     };
   }
@@ -866,25 +869,28 @@ export function migrateBublaDocument(raw: unknown): DeserializeResult {
   if (!hasRecognizableComicStructure(input)) {
     return {
       ok: false,
-      error: "Invalid BublaDocument: payload is not a valid Bubla comic document",
+      error: "Invalid FumettoDocument: payload is not a valid Fumetto comic document",
       issues: [
         {
           path: "$",
           message:
-            "Missing recognizable Bubla comic fields (pages, styleOptions, themeId, format, readingDirection, or characters)",
+            "Missing recognizable Fumetto comic fields (pages, styleOptions, themeId, format, readingDirection, or characters)",
         },
       ],
     };
   }
 
-  const localeParsed = BublaLocaleSchema.safeParse(input.locale);
+  const localeParsed = FumettoLocaleSchema.safeParse(input.locale);
   const formatParsed = PageFormatIdSchema.safeParse(input.format);
   const themeParsed = ComicThemeIdSchema.safeParse(input.themeId);
   const rawStyle = isRecord(input.styleOptions) ? input.styleOptions : {};
   const borderStyleParsed = PanelBorderStyleSchema.safeParse(rawStyle.borderStyle);
 
+  const coloringStyleParsed = ColoringStyleSchema.safeParse(rawStyle.coloringStyle);
+
   const styleOptions: ComicStyleOptions = {
     coloringMode: Boolean(rawStyle.coloringMode),
+    ...(coloringStyleParsed.success ? { coloringStyle: coloringStyleParsed.data } : {}),
     wordlessMode: Boolean(rawStyle.wordlessMode),
     worksheetBlankBubbles: Boolean(rawStyle.worksheetBlankBubbles),
     borderStyle: borderStyleParsed.success ? borderStyleParsed.data : "clean",
@@ -934,7 +940,7 @@ export function migrateBublaDocument(raw: unknown): DeserializeResult {
     : [{}];
   const pages = rawPages.map((page) => migratePage(page));
 
-  const migrated: BublaDocument = {
+  const migrated: FumettoDocument = {
     version: 1,
     id:
       typeof input.id === "string" && input.id.length > 0

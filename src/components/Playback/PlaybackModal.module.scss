@@ -1,7 +1,7 @@
-// Bubla Classroom Drawing Playback Modal — Ink Design System (Fika Parity)
+// Fumetto Classroom Drawing Playback Modal — Ink Design System (Fika Parity)
 // variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
 
-@keyframes bubla-playback-fade-in {
+@keyframes fumetto-playback-fade-in {
   from {
     opacity: 0;
   }
@@ -10,7 +10,7 @@
   }
 }
 
-@keyframes bubla-pill-enter {
+@keyframes fumetto-pill-enter {
   from {
     opacity: 0;
     transform: translate(-50%, 10px) scale(0.97);
@@ -21,7 +21,7 @@
   }
 }
 
-@keyframes bubla-spin {
+@keyframes fumetto-spin {
   from {
     transform: rotate(0deg);
   }
@@ -30,7 +30,7 @@
   }
 }
 
-@keyframes bubla-pulse-dot {
+@keyframes fumetto-pulse-dot {
   0%,
   100% {
     opacity: 0.45;
@@ -54,7 +54,7 @@
   font-family: $uiFont;
   user-select: none;
   outline: none;
-  animation: bubla-playback-fade-in 220ms $inkEase both;
+  animation: fumetto-playback-fade-in 220ms $inkEase both;
 
   // Default dark Ink theater surface for classroom projectors
   background-color: #111113;
@@ -306,7 +306,7 @@
 }
 
 .spinner {
-  animation: bubla-spin 900ms linear infinite;
+  animation: fumetto-spin 900ms linear infinite;
   flex-shrink: 0;
 }
 
@@ -333,7 +333,7 @@
     0 18px 40px rgba(0, 0, 0, 0.42),
     0 0 0 1px rgba(24, 24, 27, 0.5);
   color: $paper;
-  animation: bubla-pill-enter 260ms $inkEase both;
+  animation: fumetto-pill-enter 260ms $inkEase both;
 
   .overlay[data-surface="light"] & {
     background-color: $ink;
@@ -352,7 +352,7 @@
   background-color: #fbbf24;
   box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.22);
   flex-shrink: 0;
-  animation: bubla-pulse-dot 1.8s ease-in-out infinite;
+  animation: fumetto-pulse-dot 1.8s ease-in-out infinite;
 }
 
 .discussionCopy {

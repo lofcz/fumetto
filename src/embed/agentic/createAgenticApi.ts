@@ -14,8 +14,8 @@ import { cloneDocument, serializeDocument } from "@/model/serialization";
 import type { ComicStore, ComicStoreFullSnapshot } from "@/store/comicStore";
 import { createUiStore, type UiStore } from "@/store/uiStore";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   BubbleTail,
   BubbleVariant,
   CharacterSheet,
@@ -57,76 +57,76 @@ import {
   listLayoutRecipes,
 } from "./recipes";
 import type {
-  BublaAgentApi,
-  BublaAgentCommand,
-  BublaBatchOptions,
-  BublaBridgeEvent,
-  BublaBridgeListener,
-  BublaBridgeState,
-  BublaBubbleAutoPlacePayload,
-  BublaBubbleCreatePayload,
-  BublaBubbleListPayload,
-  BublaBubbleRefPayload,
-  BublaBubbleReorderPayload,
-  BublaBubbleSelectPayload,
-  BublaBubbleSetTailPayload,
-  BublaBubbleSetTextPayload,
-  BublaBubbleUpdatePayload,
-  BublaCharacterDeletePayload,
-  BublaCharacterUpsertPayload,
-  BublaComicApplyPayload,
-  BublaComicComposePayload,
-  BublaComicOperation,
-  BublaComicReadOptions,
-  BublaComicSetDocumentPayload,
-  BublaComicSetFormatPayload,
-  BublaComicSetMetaPayload,
-  BublaComicSetStylePayload,
-  BublaComicSetThemePayload,
-  BublaComicValidatePayload,
-  BublaCommandIssue,
-  BublaCommandMeta,
-  BublaCommandPayloadMap,
-  BublaCommandResult,
-  BublaCommandResultDataMap,
-  BublaCommandSource,
-  BublaCommandType,
-  BublaExportJsonPayload,
-  BublaExportPdfPayload,
-  BublaExportPngPayload,
-  BublaExportSvgPayload,
-  BublaHistoryCommitPayload,
-  BublaHistoryStepsPayload,
-  BublaKnownCommandType,
-  BublaOptionalPageRefPayload,
-  BublaPageApplyRecipePayload,
-  BublaPageCreatePayload,
-  BublaPageDuplicatePayload,
-  BublaPageRefPayload,
-  BublaPageReorderPayload,
-  BublaPageUpdatePayload,
-  BublaPanelRefPayload,
-  BublaPanelSelectPayload,
-  BublaPanelSetBleedPayload,
-  BublaPanelSetFilterPayload,
-  BublaPanelSetImagePayload,
-  BublaPanelSetSplitRatioPayload,
-  BublaPanelSplitPayload,
-  BublaPanelUpdatePayload,
-  BublaPlaybackSeekPayload,
-  BublaPlaybackSetOptionsPayload,
-  BublaPlaybackStatusResult,
-  BublaScreenshotResult,
-  BublaStickerCreatePayload,
-  BublaStickerDeletePayload,
-  BublaStickerUpdatePayload,
-  BublaThemeSummary,
-  BublaUnsubscribe,
-  BublaViewScreenshotPayload,
-  BublaViewSetLocalePayload,
-  BublaViewSetReadOnlyPayload,
-  BublaViewSetToolPayload,
-  BublaViewSetZoomPayload,
+  FumettoAgentApi,
+  FumettoAgentCommand,
+  FumettoBatchOptions,
+  FumettoBridgeEvent,
+  FumettoBridgeListener,
+  FumettoBridgeState,
+  FumettoBubbleAutoPlacePayload,
+  FumettoBubbleCreatePayload,
+  FumettoBubbleListPayload,
+  FumettoBubbleRefPayload,
+  FumettoBubbleReorderPayload,
+  FumettoBubbleSelectPayload,
+  FumettoBubbleSetTailPayload,
+  FumettoBubbleSetTextPayload,
+  FumettoBubbleUpdatePayload,
+  FumettoCharacterDeletePayload,
+  FumettoCharacterUpsertPayload,
+  FumettoComicApplyPayload,
+  FumettoComicComposePayload,
+  FumettoComicOperation,
+  FumettoComicReadOptions,
+  FumettoComicSetDocumentPayload,
+  FumettoComicSetFormatPayload,
+  FumettoComicSetMetaPayload,
+  FumettoComicSetStylePayload,
+  FumettoComicSetThemePayload,
+  FumettoComicValidatePayload,
+  FumettoCommandIssue,
+  FumettoCommandMeta,
+  FumettoCommandPayloadMap,
+  FumettoCommandResult,
+  FumettoCommandResultDataMap,
+  FumettoCommandSource,
+  FumettoCommandType,
+  FumettoExportJsonPayload,
+  FumettoExportPdfPayload,
+  FumettoExportPngPayload,
+  FumettoExportSvgPayload,
+  FumettoHistoryCommitPayload,
+  FumettoHistoryStepsPayload,
+  FumettoKnownCommandType,
+  FumettoOptionalPageRefPayload,
+  FumettoPageApplyRecipePayload,
+  FumettoPageCreatePayload,
+  FumettoPageDuplicatePayload,
+  FumettoPageRefPayload,
+  FumettoPageReorderPayload,
+  FumettoPageUpdatePayload,
+  FumettoPanelRefPayload,
+  FumettoPanelSelectPayload,
+  FumettoPanelSetBleedPayload,
+  FumettoPanelSetFilterPayload,
+  FumettoPanelSetImagePayload,
+  FumettoPanelSetSplitRatioPayload,
+  FumettoPanelSplitPayload,
+  FumettoPanelUpdatePayload,
+  FumettoPlaybackSeekPayload,
+  FumettoPlaybackSetOptionsPayload,
+  FumettoPlaybackStatusResult,
+  FumettoScreenshotResult,
+  FumettoStickerCreatePayload,
+  FumettoStickerDeletePayload,
+  FumettoStickerUpdatePayload,
+  FumettoThemeSummary,
+  FumettoUnsubscribe,
+  FumettoViewScreenshotPayload,
+  FumettoViewSetLocalePayload,
+  FumettoViewSetReadOnlyPayload,
+  FumettoViewSetToolPayload,
+  FumettoViewSetZoomPayload,
 } from "./types";
 import {
   AgenticCommandError,
@@ -166,12 +166,12 @@ interface HistoryEntry {
   inversePatches: Patch[];
   label?: string;
   timestamp: number;
-  source: BublaCommandSource;
+  source: FumettoCommandSource;
   coalesceKey?: string;
 }
 
 interface InternalSnapshot {
-  document: BublaDocument;
+  document: FumettoDocument;
   comicStoreSnapshot?: ComicStoreFullSnapshot;
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
@@ -185,7 +185,7 @@ interface InternalSnapshot {
   selectedStickerId: string | null;
 }
 
-export interface BublaPlaybackAdapter {
+export interface FumettoPlaybackAdapter {
   open?: (pageId: string) => void | Promise<void>;
   close?: () => void | Promise<void>;
   play?: () => void | Promise<void>;
@@ -194,14 +194,14 @@ export interface BublaPlaybackAdapter {
     | { currentMs: number; totalDurationMs: number }
     | Promise<{ currentMs: number; totalDurationMs: number }>;
   setOptions?: (options: Partial<PlaybackOptions>) => PlaybackOptions | Promise<PlaybackOptions>;
-  getStatus?: () => BublaPlaybackStatusResult;
+  getStatus?: () => FumettoPlaybackStatusResult;
 }
 
-export interface BublaExportAdapter {
+export interface FumettoExportAdapter {
   screenshot?: (
     page: ComicPage,
     options: { mimeType: "image/png" | "image/webp"; scale: number },
-  ) => Promise<BublaScreenshotResult>;
+  ) => Promise<FumettoScreenshotResult>;
   svg?: (
     page: ComicPage,
     options: { includeBubbles: boolean; coloringMode: boolean },
@@ -211,40 +211,40 @@ export interface BublaExportAdapter {
     options: { scale: number; includeBubbles: boolean; coloringMode: boolean },
   ) => Promise<{ dataUrl: string; width: number; height: number }>;
   pdf?: (
-    doc: BublaDocument,
+    doc: FumettoDocument,
     options: { coloringMode: boolean; includeBubbles: boolean },
   ) => Promise<{ dataUrl: string; pageCount: number; filename: string }>;
 }
 
 export interface CreateAgenticApiOptions {
-  initialDocument?: BublaDocument;
+  initialDocument?: FumettoDocument;
   /** Optional single-source-of-truth ComicStore sharing document state and infinite undo/redo history. */
   comicStore?: StoreApi<ComicStore>;
   /** Optional hook wrapping writes to `comicStore` (e.g. for host onChange echo suppression). */
   wrapStoreWrite?: <T>(fn: () => T) => T;
-  getDocument?: () => BublaDocument;
+  getDocument?: () => FumettoDocument;
   setDocument?: (
-    doc: BublaDocument,
-    meta?: { source?: BublaCommandSource; label?: string; commit?: boolean },
+    doc: FumettoDocument,
+    meta?: { source?: FumettoCommandSource; label?: string; commit?: boolean },
   ) => void;
   uiStore?: StoreApi<UiStore>;
-  initialLocale?: BublaLocale;
+  initialLocale?: FumettoLocale;
   initialReadOnly?: boolean;
-  onLocaleChange?: (locale: BublaLocale) => void | Promise<void>;
-  playbackAdapter?: BublaPlaybackAdapter;
-  exportAdapter?: BublaExportAdapter;
-  onDocumentChange?: (doc: BublaDocument, changedPageIds: string[]) => void;
+  onLocaleChange?: (locale: FumettoLocale) => void | Promise<void>;
+  playbackAdapter?: FumettoPlaybackAdapter;
+  exportAdapter?: FumettoExportAdapter;
+  onDocumentChange?: (doc: FumettoDocument, changedPageIds: string[]) => void;
 }
 
 interface CommandContext {
-  meta: BublaCommandMeta;
-  source: BublaCommandSource;
+  meta: FumettoCommandMeta;
+  source: FumettoCommandSource;
   markChangedPages: (pageIds: string[]) => void;
-  mutateDocument: (recipe: (draft: BublaDocument) => void, label?: string) => boolean;
-  setWholeDocument: (nextDoc: BublaDocument, label?: string) => void;
+  mutateDocument: (recipe: (draft: FumettoDocument) => void, label?: string) => boolean;
+  setWholeDocument: (nextDoc: FumettoDocument, label?: string) => void;
   markSelectionChanged: () => void;
   markPlaybackChanged: () => void;
-  addWarnings: (issues: BublaCommandIssue[]) => void;
+  addWarnings: (issues: FumettoCommandIssue[]) => void;
 }
 
 interface RegisteredCommand {
@@ -252,7 +252,7 @@ interface RegisteredCommand {
   handler: (payload: unknown, ctx: CommandContext) => unknown | Promise<unknown>;
 }
 
-function createDefaultDocument(locale: BublaLocale = "en"): BublaDocument {
+function createDefaultDocument(locale: FumettoLocale = "en"): FumettoDocument {
   return buildComicFromRecipe({
     recipeId: "explainer-4",
     title: "Untitled Comic",
@@ -272,7 +272,7 @@ function cloneHistoryEntry(entry: HistoryEntry): HistoryEntry {
   };
 }
 
-function qaIssuesToCommandWarnings(issues: readonly QaIssue[]): BublaCommandIssue[] {
+function qaIssuesToCommandWarnings(issues: readonly QaIssue[]): FumettoCommandIssue[] {
   return issues
     .filter((issue) => ACTIONABLE_QA_CODES.has(issue.code))
     .map((issue) =>
@@ -384,9 +384,9 @@ function remapPageForDuplicate(source: ComicPage): ComicPage {
   };
 }
 
-export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAgentApi {
+export function createAgenticApi(options: CreateAgenticApiOptions = {}): FumettoAgentApi {
   const comicStore = options.comicStore;
-  let internalDoc: BublaDocument = options.initialDocument
+  let internalDoc: FumettoDocument = options.initialDocument
     ? cloneDocument(options.initialDocument)
     : comicStore
       ? cloneDocument(comicStore.getState().document)
@@ -417,7 +417,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
   let pendingInversePatches: Patch[] = [];
 
   // Default headless playback state (overridden when playbackAdapter is supplied)
-  const playbackState: BublaPlaybackStatusResult = {
+  const playbackState: FumettoPlaybackStatusResult = {
     active: false,
     playing: false,
     currentMs: 0,
@@ -432,15 +432,15 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     },
   };
 
-  const listeners = new Set<BublaBridgeListener>();
-  const registry = new Map<BublaKnownCommandType, RegisteredCommand>();
+  const listeners = new Set<FumettoBridgeListener>();
+  const registry = new Map<FumettoKnownCommandType, RegisteredCommand>();
   let executionQueue: Promise<unknown> = Promise.resolve();
 
   function runStoreWrite<T>(fn: () => T): T {
     return options.wrapStoreWrite ? options.wrapStoreWrite(fn) : fn();
   }
 
-  function getDoc(): BublaDocument {
+  function getDoc(): FumettoDocument {
     if (comicStore) {
       internalDoc = comicStore.getState().document;
       return internalDoc;
@@ -481,7 +481,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     };
   }
 
-  function writeDoc(nextDoc: BublaDocument, meta?: { source?: BublaCommandSource; label?: string; commit?: boolean }): void {
+  function writeDoc(nextDoc: FumettoDocument, meta?: { source?: FumettoCommandSource; label?: string; commit?: boolean }): void {
     internalDoc = nextDoc;
     if (options.setDocument) {
       options.setDocument(nextDoc, meta);
@@ -508,7 +508,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     });
   }
 
-  function emit(event: BublaBridgeEvent): void {
+  function emit(event: FumettoBridgeEvent): void {
     for (const listener of Array.from(listeners)) {
       try {
         listener(event);
@@ -564,12 +564,12 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
   function recordPatches(
     patches: Patch[],
     inversePatches: Patch[],
-    meta: BublaCommandMeta,
+    meta: FumettoCommandMeta,
     fallbackLabel?: string,
   ): void {
     if (patches.length === 0 && inversePatches.length === 0) return;
 
-    const source: BublaCommandSource = meta.source ?? "agent";
+    const source: FumettoCommandSource = meta.source ?? "agent";
     const label = meta.label ?? fallbackLabel;
 
     if (meta.commit === false) {
@@ -602,12 +602,12 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     redoStack = [];
   }
 
-  function register<TType extends BublaKnownCommandType>(
+  function register<TType extends FumettoKnownCommandType>(
     type: TType,
     handler: (
-      payload: BublaCommandPayloadMap[TType],
+      payload: FumettoCommandPayloadMap[TType],
       ctx: CommandContext,
-    ) => BublaCommandResultDataMap[TType] | Promise<BublaCommandResultDataMap[TType]>,
+    ) => FumettoCommandResultDataMap[TType] | Promise<FumettoCommandResultDataMap[TType]>,
     config: { mutates: boolean },
   ): void {
     registry.set(type, {
@@ -617,7 +617,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
   }
 
   function applyClearPageOp(
-    op: Extract<BublaComicOperation, { op: "clearPage" }>,
+    op: Extract<FumettoComicOperation, { op: "clearPage" }>,
     ctx: CommandContext,
   ): string {
     const doc = getDoc();
@@ -649,7 +649,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.get",
-    (payload?: BublaComicReadOptions) => {
+    (payload?: FumettoComicReadOptions) => {
       return buildCompactComicSummary(getDoc(), {
         ...payload,
         activePageIndex0: getActivePageIndex0(),
@@ -661,7 +661,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.apply",
-    async (payload: BublaComicApplyPayload, ctx) => {
+    async (payload: FumettoComicApplyPayload, ctx) => {
       const changedPageIds = new Set<string>();
       const createdIds: Record<string, string> = {};
       let applied = 0;
@@ -686,7 +686,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
         const subCommands = expandComicApplyOperations([op]);
         for (const subCmd of subCommands) {
-          const knownType = subCmd.type as BublaKnownCommandType;
+          const knownType = subCmd.type as FumettoKnownCommandType;
           const entry = registry.get(knownType);
           if (!entry) {
             throw new AgenticCommandError(
@@ -763,7 +763,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.setDocument",
-    (payload: BublaComicSetDocumentPayload, ctx) => {
+    (payload: FumettoComicSetDocumentPayload, ctx) => {
       const next = cloneDocument(payload.document);
       ctx.setWholeDocument(next, "comic.setDocument");
       syncActivePage(0);
@@ -780,7 +780,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.setMeta",
-    async (payload: BublaComicSetMetaPayload, ctx) => {
+    async (payload: FumettoComicSetMetaPayload, ctx) => {
       ctx.mutateDocument((draft) => {
         if (payload.title !== undefined) draft.title = payload.title;
         if (payload.description !== undefined) draft.description = payload.description;
@@ -809,7 +809,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.setStyle",
-    (payload: BublaComicSetStylePayload, ctx) => {
+    (payload: FumettoComicSetStylePayload, ctx) => {
       ctx.mutateDocument((draft) => {
         Object.assign(draft.styleOptions, payload.patch);
       }, "comic.setStyle");
@@ -822,7 +822,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.setTheme",
-    (payload: BublaComicSetThemePayload, ctx) => {
+    (payload: FumettoComicSetThemePayload, ctx) => {
       const theme = getComicTheme(payload.themeId);
       ctx.mutateDocument((draft) => {
         draft.themeId = theme.id;
@@ -847,7 +847,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.setFormat",
-    (payload: BublaComicSetFormatPayload, ctx) => {
+    (payload: FumettoComicSetFormatPayload, ctx) => {
       const spec = getPageFormat(payload.format);
       ctx.mutateDocument((draft) => {
         draft.format = spec.id;
@@ -861,7 +861,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.compose",
-    (payload: BublaComicComposePayload, ctx) => {
+    (payload: FumettoComicComposePayload, ctx) => {
       const hasComicRecipe = Boolean(getComicRecipe(payload.recipeId));
       const hasLayoutRecipe = Boolean(getLayoutRecipe(payload.recipeId));
       if (!hasComicRecipe && !hasLayoutRecipe) {
@@ -936,7 +936,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "comic.validate",
-    (payload?: BublaComicValidatePayload) => {
+    (payload?: FumettoComicValidatePayload) => {
       const doc = getDoc();
       if (payload?.pageRef !== undefined) {
         const resolved = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -977,7 +977,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "pages.get",
-    (payload: BublaPageRefPayload) => {
+    (payload: FumettoPageRefPayload) => {
       const doc = getDoc();
       const resolved = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       return buildCompactPageSummary(
@@ -992,7 +992,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "pages.create",
-    (payload?: BublaPageCreatePayload, ctx?: CommandContext) => {
+    (payload?: FumettoPageCreatePayload, ctx?: CommandContext) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const defaultRecipeId = format.width > format.height ? "grid-2x2" : "grid-2x3";
@@ -1042,7 +1042,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "pages.update",
-    (payload: BublaPageUpdatePayload, ctx) => {
+    (payload: FumettoPageUpdatePayload, ctx) => {
       const doc = getDoc();
       const resolved = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       ctx.mutateDocument((draft) => {
@@ -1060,7 +1060,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "pages.delete",
-    (payload: BublaPageRefPayload, ctx) => {
+    (payload: FumettoPageRefPayload, ctx) => {
       const doc = getDoc();
       if (doc.pages.length <= 1) {
         throw new AgenticCommandError(
@@ -1089,7 +1089,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "pages.duplicate",
-    (payload?: BublaPageDuplicatePayload, ctx?: CommandContext) => {
+    (payload?: FumettoPageDuplicatePayload, ctx?: CommandContext) => {
       const doc = getDoc();
       const resolved = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
       const insertIdx0 =
@@ -1113,7 +1113,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "pages.reorder",
-    (payload: BublaPageReorderPayload, ctx) => {
+    (payload: FumettoPageReorderPayload, ctx) => {
       const doc = getDoc();
       const resolved = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const targetIdx0 = toZeroBasedIndex(payload.toIndex, doc.pages.length, "toIndex", "toIndex");
@@ -1136,7 +1136,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "pages.applyRecipe",
-    (payload: BublaPageApplyRecipePayload, ctx) => {
+    (payload: FumettoPageApplyRecipePayload, ctx) => {
       const recipe =
         getLayoutRecipe(payload.recipeId) ??
         (() => {
@@ -1225,7 +1225,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "pages.select",
-    (payload: BublaPageRefPayload, ctx) => {
+    (payload: FumettoPageRefPayload, ctx) => {
       const doc = getDoc();
       const resolved = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       syncActivePage(resolved.index0);
@@ -1245,7 +1245,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.list",
-    (payload?: BublaOptionalPageRefPayload) => {
+    (payload?: FumettoOptionalPageRefPayload) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const resolved = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
@@ -1267,7 +1267,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.get",
-    (payload: BublaPanelRefPayload) => {
+    (payload: FumettoPanelRefPayload) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1279,7 +1279,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.update",
-    (payload: BublaPanelUpdatePayload, ctx) => {
+    (payload: FumettoPanelUpdatePayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1305,7 +1305,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.setImage",
-    (payload: BublaPanelSetImagePayload, ctx) => {
+    (payload: FumettoPanelSetImagePayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1333,7 +1333,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.clearImage",
-    (payload: BublaPanelRefPayload, ctx) => {
+    (payload: FumettoPanelRefPayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1354,7 +1354,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.setFilter",
-    (payload: BublaPanelSetFilterPayload, ctx) => {
+    (payload: FumettoPanelSetFilterPayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1372,7 +1372,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.split",
-    (payload: BublaPanelSplitPayload, ctx) => {
+    (payload: FumettoPanelSplitPayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1414,7 +1414,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.merge",
-    (payload: BublaPanelRefPayload, ctx) => {
+    (payload: FumettoPanelRefPayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1485,7 +1485,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.setSplitRatio",
-    (payload: BublaPanelSetSplitRatioPayload, ctx) => {
+    (payload: FumettoPanelSetSplitRatioPayload, ctx) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const node = findFrameNode(pageRes.page.frameTree, payload.splitId);
@@ -1522,7 +1522,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.setBleed",
-    (payload: BublaPanelSetBleedPayload, ctx) => {
+    (payload: FumettoPanelSetBleedPayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1546,7 +1546,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "panels.select",
-    (payload?: BublaPanelSelectPayload, ctx?: CommandContext) => {
+    (payload?: FumettoPanelSelectPayload, ctx?: CommandContext) => {
       const doc = getDoc();
       if (!payload || payload.panelRef === undefined) {
         uiStore.getState().selectPanel(null);
@@ -1570,7 +1570,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.list",
-    (payload?: BublaBubbleListPayload) => {
+    (payload?: FumettoBubbleListPayload) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
@@ -1597,7 +1597,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.get",
-    (payload: BublaBubbleRefPayload) => {
+    (payload: FumettoBubbleRefPayload) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const bubble = pageRes.page.bubbles.find((b) => b.id === payload.bubbleId);
@@ -1617,7 +1617,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.create",
-    (payload: BublaBubbleCreatePayload, ctx) => {
+    (payload: FumettoBubbleCreatePayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -1721,7 +1721,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.update",
-    (payload: BublaBubbleUpdatePayload, ctx) => {
+    (payload: FumettoBubbleUpdatePayload, ctx) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const bubbleIdx = pageRes.page.bubbles.findIndex((b) => b.id === payload.bubbleId);
@@ -1752,7 +1752,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.delete",
-    (payload: BublaBubbleRefPayload, ctx) => {
+    (payload: FumettoBubbleRefPayload, ctx) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const bubbleIdx = pageRes.page.bubbles.findIndex((b) => b.id === payload.bubbleId);
@@ -1787,7 +1787,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.setText",
-    (payload: BublaBubbleSetTextPayload, ctx) => {
+    (payload: FumettoBubbleSetTextPayload, ctx) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const bubbleIdx = pageRes.page.bubbles.findIndex((b) => b.id === payload.bubbleId);
@@ -1817,7 +1817,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.setTail",
-    (payload: BublaBubbleSetTailPayload, ctx) => {
+    (payload: FumettoBubbleSetTailPayload, ctx) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const bubbleIdx = pageRes.page.bubbles.findIndex((b) => b.id === payload.bubbleId);
@@ -1864,7 +1864,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.reorder",
-    (payload: BublaBubbleReorderPayload, ctx) => {
+    (payload: FumettoBubbleReorderPayload, ctx) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const bubbleIdx = pageRes.page.bubbles.findIndex((b) => b.id === payload.bubbleId);
@@ -1907,7 +1907,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.autoPlace",
-    (payload?: BublaBubbleAutoPlacePayload, ctx?: CommandContext) => {
+    (payload?: FumettoBubbleAutoPlacePayload, ctx?: CommandContext) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
@@ -1933,7 +1933,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "bubbles.select",
-    (payload: BublaBubbleSelectPayload, ctx) => {
+    (payload: FumettoBubbleSelectPayload, ctx) => {
       const unique = Array.from(new Set(payload.bubbleIds));
       uiStore.getState().setSelection(
         unique.length > 0 ? { kind: "bubble", ids: unique } : { kind: "none", ids: [] },
@@ -1960,7 +1960,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "characters.upsert",
-    (payload: BublaCharacterUpsertPayload, ctx) => {
+    (payload: FumettoCharacterUpsertPayload, ctx) => {
       const doc = getDoc();
       const existingIdx = payload.id
         ? doc.characters.findIndex((c) => c.id === payload.id)
@@ -1995,7 +1995,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "characters.delete",
-    (payload: BublaCharacterDeletePayload, ctx) => {
+    (payload: FumettoCharacterDeletePayload, ctx) => {
       const doc = getDoc();
       const idx = doc.characters.findIndex((c) => c.id === payload.characterId);
       if (idx < 0) {
@@ -2031,7 +2031,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "stickers.list",
-    (payload?: BublaOptionalPageRefPayload) => {
+    (payload?: FumettoOptionalPageRefPayload) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
       return {
@@ -2044,7 +2044,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "stickers.create",
-    (payload: BublaStickerCreatePayload, ctx) => {
+    (payload: FumettoStickerCreatePayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
@@ -2093,7 +2093,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "stickers.update",
-    (payload: BublaStickerUpdatePayload, ctx) => {
+    (payload: FumettoStickerUpdatePayload, ctx) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const idx = pageRes.page.stickers.findIndex((s) => s.id === payload.stickerId);
@@ -2119,7 +2119,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "stickers.delete",
-    (payload: BublaStickerDeletePayload, ctx) => {
+    (payload: FumettoStickerDeletePayload, ctx) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       const idx = pageRes.page.stickers.findIndex((s) => s.id === payload.stickerId);
@@ -2163,7 +2163,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
   register(
     "recipes.themes",
     () => {
-      const themes: BublaThemeSummary[] = COMIC_THEME_LIST.map(({ labelKey: _label, ...spec }) => ({
+      const themes: FumettoThemeSummary[] = COMIC_THEME_LIST.map(({ labelKey: _label, ...spec }) => ({
         ...spec,
       }));
       return { themes };
@@ -2185,7 +2185,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "history.undo",
-    (payload?: BublaHistoryStepsPayload, ctx?: CommandContext) => {
+    (payload?: FumettoHistoryStepsPayload, ctx?: CommandContext) => {
       const steps = payload?.steps ?? 1;
 
       if (comicStore) {
@@ -2251,7 +2251,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "history.redo",
-    (payload?: BublaHistoryStepsPayload, ctx?: CommandContext) => {
+    (payload?: FumettoHistoryStepsPayload, ctx?: CommandContext) => {
       const steps = payload?.steps ?? 1;
 
       if (comicStore) {
@@ -2304,7 +2304,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "history.commit",
-    (payload?: BublaHistoryCommitPayload, ctx?: CommandContext) => {
+    (payload?: FumettoHistoryCommitPayload, ctx?: CommandContext) => {
       if (comicStore) {
         const entry = runStoreWrite(() =>
           comicStore.getState().commitPendingHistory({
@@ -2354,7 +2354,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "view.setLocale",
-    async (payload: BublaViewSetLocalePayload) => {
+    async (payload: FumettoViewSetLocalePayload) => {
       uiStore.getState().setLocale(payload.locale);
       if (options.onLocaleChange) {
         await options.onLocaleChange(payload.locale);
@@ -2366,7 +2366,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "view.goToPage",
-    (payload: BublaPageRefPayload, ctx) => {
+    (payload: FumettoPageRefPayload, ctx) => {
       const doc = getDoc();
       const resolved = resolvePageRef(doc, payload.pageRef, getActivePageIndex0());
       syncActivePage(resolved.index0);
@@ -2421,7 +2421,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "view.setZoom",
-    (payload: BublaViewSetZoomPayload) => {
+    (payload: FumettoViewSetZoomPayload) => {
       uiStore.getState().setZoom(payload.scale);
       return { zoom: uiStore.getState().zoom };
     },
@@ -2430,7 +2430,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "view.setTool",
-    (payload: BublaViewSetToolPayload) => {
+    (payload: FumettoViewSetToolPayload) => {
       uiStore.getState().setActiveTool(payload.tool);
       return { activeTool: uiStore.getState().activeTool };
     },
@@ -2439,7 +2439,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "view.setReadOnly",
-    (payload: BublaViewSetReadOnlyPayload) => {
+    (payload: FumettoViewSetReadOnlyPayload) => {
       uiStore.getState().setReadOnly(payload.readOnly);
       return { readOnly: uiStore.getState().readOnly };
     },
@@ -2448,7 +2448,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "view.screenshot",
-    async (payload?: BublaViewScreenshotPayload) => {
+    async (payload?: FumettoViewScreenshotPayload) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
       const mimeType = payload?.mimeType ?? "image/png";
@@ -2476,7 +2476,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "playback.open",
-    async (payload?: BublaOptionalPageRefPayload, ctx?: CommandContext) => {
+    async (payload?: FumettoOptionalPageRefPayload, ctx?: CommandContext) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
       syncActivePage(pageRes.index0);
@@ -2544,7 +2544,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "playback.seek",
-    async (payload: BublaPlaybackSeekPayload, ctx) => {
+    async (payload: FumettoPlaybackSeekPayload, ctx) => {
       const doc = getDoc();
       const format = getPageFormat(doc.format);
       const pageRes = resolvePageRef(doc, playbackState.pageId, getActivePageIndex0());
@@ -2589,7 +2589,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "playback.setOptions",
-    async (payload: BublaPlaybackSetOptionsPayload, ctx) => {
+    async (payload: FumettoPlaybackSetOptionsPayload, ctx) => {
       playbackState.options = {
         ...playbackState.options,
         ...payload.options,
@@ -2630,12 +2630,12 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "export.json",
-    (payload?: BublaExportJsonPayload) => {
+    (payload?: FumettoExportJsonPayload) => {
       const doc = getDoc();
       return {
         mimeType: "application/json" as const,
         content: serializeDocument(doc, { pretty: payload?.pretty }),
-        filename: buildExportFilename(doc.title, "bubla.json"),
+        filename: buildExportFilename(doc.title, "fumetto.json"),
       };
     },
     { mutates: false },
@@ -2643,7 +2643,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "export.svg",
-    async (payload?: BublaExportSvgPayload) => {
+    async (payload?: FumettoExportSvgPayload) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
       const includeBubbles = payload?.includeBubbles ?? true;
@@ -2678,7 +2678,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "export.png",
-    async (payload?: BublaExportPngPayload) => {
+    async (payload?: FumettoExportPngPayload) => {
       const doc = getDoc();
       const pageRes = resolvePageRef(doc, payload?.pageRef, getActivePageIndex0());
       const scale = payload?.scale ?? 2;
@@ -2712,7 +2712,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
 
   register(
     "export.pdf",
-    async (payload?: BublaExportPdfPayload) => {
+    async (payload?: FumettoExportPdfPayload) => {
       const doc = getDoc();
       const coloringMode = payload?.coloringMode ?? doc.styleOptions.coloringMode;
       const includeBubbles = payload?.includeBubbles ?? true;
@@ -2751,8 +2751,8 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     return run;
   }
 
-  function canExecute(commandType: BublaCommandType, meta?: BublaCommandMeta): boolean {
-    const entry = registry.get(commandType as BublaKnownCommandType);
+  function canExecute(commandType: FumettoCommandType, meta?: FumettoCommandMeta): boolean {
+    const entry = registry.get(commandType as FumettoKnownCommandType);
     if (!entry) return false;
     if (destroyed) {
       return !entry.mutates && commandType.split(".")[0] !== "view" && commandType.split(".")[0] !== "playback";
@@ -2764,27 +2764,27 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
   }
 
   async function runSingleCommandInternal<TData = unknown>(
-    command: BublaAgentCommand,
+    command: FumettoAgentCommand,
     opts?: {
       suppressEvents?: boolean;
-      overrideMeta?: Partial<BublaCommandMeta>;
+      overrideMeta?: Partial<FumettoCommandMeta>;
       collectBatchPageIds?: Set<string>;
       collectBatchSelection?: { changed: boolean };
       collectBatchPlayback?: { changed: boolean };
     },
-  ): Promise<BublaCommandResult<TData>> {
-    const meta: BublaCommandMeta = {
+  ): Promise<FumettoCommandResult<TData>> {
+    const meta: FumettoCommandMeta = {
       ...command.meta,
       ...opts?.overrideMeta,
     };
-    const source: BublaCommandSource = meta.source ?? "agent";
+    const source: FumettoCommandSource = meta.source ?? "agent";
     const dryRun = Boolean(meta.dryRun);
-    const knownType = command.type as BublaKnownCommandType;
+    const knownType = command.type as FumettoKnownCommandType;
     const entry = registry.get(knownType);
 
-    const fail = (issues: BublaCommandIssue[]): BublaCommandResult<TData> => {
+    const fail = (issues: FumettoCommandIssue[]): FumettoCommandResult<TData> => {
       const currentVersion = getDocumentVersion();
-      const result: BublaCommandResult<TData> = {
+      const result: FumettoCommandResult<TData> = {
         ok: false,
         ...(command.id !== undefined ? { commandId: command.id } : {}),
         type: command.type,
@@ -2810,7 +2810,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     const domain = command.type.split(".")[0];
     if (destroyed && (entry.mutates || domain === "view" || domain === "playback")) {
       return fail([
-        createIssue("DESTROYED", "Bubla controller has been destroyed.", undefined, false),
+        createIssue("DESTROYED", "Fumetto controller has been destroyed.", undefined, false),
       ]);
     }
 
@@ -2833,7 +2833,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     const preSnapshot = entry.mutates || dryRun ? takeSnapshot() : null;
     const preVersion = getDocumentVersion();
     const changedPageIds = new Set<string>();
-    const warnings: BublaCommandIssue[] = [];
+    const warnings: FumettoCommandIssue[] = [];
     let didMutateDoc = false;
     let didChangeSelection = false;
     let didChangePlayback = false;
@@ -2934,7 +2934,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
       }
 
       const snapshotId = docChanged ? ++snapshotCounter : undefined;
-      const result: BublaCommandResult<TData> = {
+      const result: FumettoCommandResult<TData> = {
         ok: true,
         ...(command.id !== undefined ? { commandId: command.id } : {}),
         type: command.type,
@@ -2999,7 +2999,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
       if (preSnapshot) {
         restoreSnapshot(preSnapshot);
       }
-      const issues: BublaCommandIssue[] =
+      const issues: FumettoCommandIssue[] =
         error instanceof AgenticCommandError
           ? error.issues
           : [
@@ -3014,22 +3014,22 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     }
   }
 
-  function execute<TType extends BublaKnownCommandType>(
-    command: BublaAgentCommand<BublaCommandPayloadMap[TType], TType>,
-  ): Promise<BublaCommandResult<BublaCommandResultDataMap[TType]>>;
+  function execute<TType extends FumettoKnownCommandType>(
+    command: FumettoAgentCommand<FumettoCommandPayloadMap[TType], TType>,
+  ): Promise<FumettoCommandResult<FumettoCommandResultDataMap[TType]>>;
   function execute<TData = unknown>(
-    command: BublaAgentCommand,
-  ): Promise<BublaCommandResult<TData>>;
+    command: FumettoAgentCommand,
+  ): Promise<FumettoCommandResult<TData>>;
   function execute<TData = unknown>(
-    command: BublaAgentCommand,
-  ): Promise<BublaCommandResult<TData>> {
+    command: FumettoAgentCommand,
+  ): Promise<FumettoCommandResult<TData>> {
     return enqueue(() => runSingleCommandInternal<TData>(command));
   }
 
   function executeBatch(
-    commands: BublaAgentCommand[],
-    batchOptions: BublaBatchOptions = {},
-  ): Promise<BublaCommandResult[]> {
+    commands: FumettoAgentCommand[],
+    batchOptions: FumettoBatchOptions = {},
+  ): Promise<FumettoCommandResult[]> {
     return enqueue(async () => {
       const atomic = batchOptions.atomic !== false;
       const dryRun = Boolean(batchOptions.dryRun);
@@ -3040,7 +3040,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
       }
 
       if (!atomic) {
-        const results: BublaCommandResult[] = [];
+        const results: FumettoCommandResult[] = [];
         for (const cmd of commands) {
           const res = await runSingleCommandInternal(cmd, {
             overrideMeta: {
@@ -3059,7 +3059,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
       const batchPageIds = new Set<string>();
       const batchSelection = { changed: false };
       const batchPlayback = { changed: false };
-      const results: BublaCommandResult[] = [];
+      const results: FumettoCommandResult[] = [];
       let failedIndex = -1;
 
       for (let i = 0; i < commands.length; i++) {
@@ -3086,7 +3086,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
         restoreSnapshot(preSnapshot);
         const failedCmd = commands[failedIndex];
         const failedRes = results[failedIndex];
-        const finalResults: BublaCommandResult[] = [];
+        const finalResults: FumettoCommandResult[] = [];
 
         for (let i = 0; i < commands.length; i++) {
           const cmd = commands[i];
@@ -3214,7 +3214,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     });
   }
 
-  function getState(): BublaBridgeState {
+  function getState(): FumettoBridgeState {
     const doc = getDoc();
     const ui = uiStore.getState();
     const history = getHistoryStatus();
@@ -3242,11 +3242,11 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
     };
   }
 
-  function listCommands(): BublaKnownCommandType[] {
+  function listCommands(): FumettoKnownCommandType[] {
     return Array.from(registry.keys());
   }
 
-  function subscribe(listener: BublaBridgeListener): BublaUnsubscribe {
+  function subscribe(listener: FumettoBridgeListener): FumettoUnsubscribe {
     if (destroyed) {
       return () => undefined;
     }
@@ -3270,7 +3270,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): BublaAg
   // Typed fluent domain namespaces
   // =========================================================================
 
-  const api: BublaAgentApi = {
+  const api: FumettoAgentApi = {
     bridgeVersion: 1,
     execute,
     executeBatch,

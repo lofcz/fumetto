@@ -1,6 +1,6 @@
 import { PDFDocument, rgb } from "@cantoo/pdf-lib";
 import { PAGE_DPI } from "@/model/pageFormats";
-import type { BublaDocument, ComicPage, PageFormatId } from "@/types/comic";
+import type { FumettoDocument, ComicPage, PageFormatId } from "@/types/comic";
 import {
   buildExportFilename,
   exportPagePng,
@@ -41,7 +41,7 @@ export interface ExportPdfOptions extends ExportStyleOverrides {
   /** Optional custom PNG renderer hook (used for headless testing or custom capture). */
   renderPagePngBytes?: (
     page: ComicPage,
-    doc: BublaDocument,
+    doc: FumettoDocument,
     overrides: ExportStyleOverrides & { scale: number },
   ) => Promise<Uint8Array>;
 }
@@ -64,7 +64,7 @@ const PRINT_BLEED_PT = 3 * MM_TO_PT;
 const DEFAULT_PDF_DPI = 200;
 
 /**
- * Exact PDF point dimensions (`1 inch = 72 pt`) for every Bubla page format.
+ * Exact PDF point dimensions (`1 inch = 72 pt`) for every Fumetto page format.
  */
 export const PDF_PAGE_SIZES_PT: Readonly<Record<PageFormatId, PdfPageSizePt>> =
   Object.freeze({
@@ -101,7 +101,7 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
 
 async function defaultRenderPagePngBytes(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   overrides: ExportStyleOverrides & { scale: number },
   collector?: { skippedImagePanelIds: string[]; warnings: string[] },
 ): Promise<Uint8Array> {
@@ -135,11 +135,11 @@ function resolveModeSuffix(mode: PdfExportMode): string | undefined {
 }
 
 /**
- * Exports a `BublaDocument` (all pages or selected `pageIndices`) into an exact-dimension
+ * Exports a `FumettoDocument` (all pages or selected `pageIndices`) into an exact-dimension
  * multi-page printable PDF using `@cantoo/pdf-lib`.
  */
 export async function exportComicPdf(
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: ExportPdfOptions,
 ): Promise<ExportPdfResult> {
   const mode: PdfExportMode = opts?.mode ?? "standard";
@@ -186,14 +186,14 @@ export async function exportComicPdf(
   };
   const renderPng =
     opts?.renderPagePngBytes ??
-    ((page: ComicPage, document: BublaDocument, overrides: ExportStyleOverrides & { scale: number }) =>
+    ((page: ComicPage, document: FumettoDocument, overrides: ExportStyleOverrides & { scale: number }) =>
       defaultRenderPagePngBytes(page, document, overrides, warningCollector));
   const total = selectedPages.length;
 
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(doc.title || "Untitled Comic");
-  pdfDoc.setCreator("Bubla Educational Comic Editor");
-  pdfDoc.setProducer("Bubla (@cantoo/pdf-lib)");
+  pdfDoc.setCreator("Fumetto Educational Comic Editor");
+  pdfDoc.setProducer("Fumetto (@cantoo/pdf-lib)");
   if (doc.subject) {
     pdfDoc.setSubject(doc.subject);
   }
@@ -331,7 +331,7 @@ export async function exportComicPdf(
  */
 export async function exportPagePdf(
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
   opts?: Omit<ExportPdfOptions, "pageIndices">,
 ): Promise<ExportPdfResult> {
   const index = doc.pages.findIndex((candidate) => candidate.id === page.id);

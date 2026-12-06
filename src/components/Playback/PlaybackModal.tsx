@@ -47,8 +47,8 @@ import { TraceWorkerClient } from "@/playback/workerClient";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import { useUiStore, type UiStore } from "@/store/uiStore";
 import type {
-  BublaDocument,
-  BublaLocale,
+  FumettoDocument,
+  FumettoLocale,
   ComicPage,
   ComicPanel,
   ResolvedPanelGeometry,
@@ -77,7 +77,7 @@ export interface PlaybackModalProps {
   /** Callback when the user closes the presentation overlay. */
   onClose?: () => void;
   /** Explicit comic document; defaults to `comicStore.document`. */
-  document?: BublaDocument;
+  document?: FumettoDocument;
   /** Explicit comic page; defaults to active page resolved from `uiStore`. */
   page?: ComicPage;
   /** Optional isolated comic store instance (defaults to shared `useComicStore`). */
@@ -110,7 +110,7 @@ interface ModalMicroCopy {
   slidesCorsWarning: (count: number) => string;
 }
 
-const MODAL_MICRO_COPY: Readonly<Record<BublaLocale, ModalMicroCopy>> = {
+const MODAL_MICRO_COPY: Readonly<Record<FumettoLocale, ModalMicroCopy>> = {
   en: {
     discussionPill: "Discuss with class · Press Space or → to reveal dialogue",
     panelCounter: (current, total) => `Panel ${current} / ${total}`,
@@ -282,7 +282,7 @@ function loadImageWithCorsFallback(
 function createPlaceholderPlan(
   resolved: ResolvedPanelGeometry,
   page: ComicPage,
-  doc: BublaDocument,
+  doc: FumettoDocument,
 ): PanelPlaybackPlan {
   const panel = page.panels[resolved.panelId];
   const hasImage = Boolean(panel?.imageUrl);
@@ -311,7 +311,7 @@ function rasterizePanelImageToRgba(
   image: HTMLImageElement,
   panel: ComicPanel | undefined,
   resolved: ResolvedPanelGeometry,
-  doc: BublaDocument,
+  doc: FumettoDocument,
 ): { width: number; height: number; rgba: ArrayBuffer } | null {
   if (typeof document === "undefined") {
     return null;
@@ -459,12 +459,12 @@ function mapTimeAcrossTimelines(
   );
 }
 
-function useSafeI18n(fallbackLocale: BublaLocale) {
+function useSafeI18n(fallbackLocale: FumettoLocale) {
   const ctx = useI18nContext();
   if (ctx?.LL?.playback) {
     return {
       LL: ctx.LL,
-      locale: (ctx.locale as BublaLocale) ?? fallbackLocale,
+      locale: (ctx.locale as FumettoLocale) ?? fallbackLocale,
     };
   }
   return {
@@ -507,7 +507,7 @@ export const PlaybackModal: React.FC<PlaybackModalProps> = ({
     return doc.pages[idx] ?? doc.pages[0] ?? null;
   }, [pageProp, doc, storeActivePageId, storeActivePageIndex]);
 
-  const fallbackLocale: BublaLocale = doc?.locale ?? storeLocale ?? "en";
+  const fallbackLocale: FumettoLocale = doc?.locale ?? storeLocale ?? "en";
   const { LL, locale } = useSafeI18n(fallbackLocale);
   const micro = MODAL_MICRO_COPY[locale] ?? MODAL_MICRO_COPY.en;
 
@@ -872,7 +872,7 @@ export const PlaybackModal: React.FC<PlaybackModalProps> = ({
   // Helper to rebuild PlaybackTimeline & swap PlaybackRenderer cleanly
   const rebuildTimelineAndRenderer = useCallback(
     (
-      activeDoc: BublaDocument,
+      activeDoc: FumettoDocument,
       activePage: ComicPage,
       overrideOpts?: PlaybackOptions,
       preservePosition = true,
@@ -1697,9 +1697,10 @@ export const PlaybackModal: React.FC<PlaybackModalProps> = ({
             onClick={() =>
               setSurfaceTheme((prev) => (prev === "dark" ? "light" : "dark"))
             }
-            title={
+            data-tooltip={
               surfaceTheme === "dark" ? micro.lightSurface : micro.darkSurface
             }
+            data-tooltip-placement="bottom"
             aria-label={
               surfaceTheme === "dark" ? micro.lightSurface : micro.darkSurface
             }
@@ -1711,7 +1712,8 @@ export const PlaybackModal: React.FC<PlaybackModalProps> = ({
             type="button"
             className={styles.headerIconButton}
             onClick={handleClose}
-            title={`${LL.common.close()} (Esc)`}
+            data-tooltip={`${LL.common.close()} (Esc)`}
+            data-tooltip-placement="bottom"
             aria-label={LL.common.close()}
           >
             <X size={17} />

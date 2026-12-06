@@ -1,23 +1,25 @@
-// Shared Ink CSS custom properties & base typography applied inside every Bubla scope.
-@mixin bubla-scope-base($standalone: false) {
+@import "./tooltip.scss";
+
+// Shared Ink CSS custom properties & base typography applied inside every Fumetto scope.
+@mixin fumetto-scope-base($standalone: false) {
   :scope {
-    --bubla-ink: #{$ink};
-    --bubla-ink-hover: #{$inkHover};
-    --bubla-paper: #{$paper};
-    --bubla-surface: #{$surface};
-    --bubla-surface-hover: #{$surfaceHover};
-    --bubla-surface-active: #{$surfaceActive};
-    --bubla-border: #{$borderColor};
-    --bubla-ring: #{$ring};
-    --bubla-muted: #{$inkMuted};
-    --bubla-text: #{$textColor};
-    --bubla-danger: #{$danger};
-    --bubla-danger-surface: #{$dangerSurface};
-    --bubla-accent: #{$accent};
-    --bubla-accent-surface: #{$accentSurface};
-    --bubla-radius: #{$borderRadius};
-    --bubla-pane-radius: #{$paneRadius};
-    --bubla-font-ui: #{$uiFont};
+    --fumetto-ink: #{$ink};
+    --fumetto-ink-hover: #{$inkHover};
+    --fumetto-paper: #{$paper};
+    --fumetto-surface: #{$surface};
+    --fumetto-surface-hover: #{$surfaceHover};
+    --fumetto-surface-active: #{$surfaceActive};
+    --fumetto-border: #{$borderColor};
+    --fumetto-ring: #{$ring};
+    --fumetto-muted: #{$inkMuted};
+    --fumetto-text: #{$textColor};
+    --fumetto-danger: #{$danger};
+    --fumetto-danger-surface: #{$dangerSurface};
+    --fumetto-accent: #{$accent};
+    --fumetto-accent-surface: #{$accentSurface};
+    --fumetto-radius: #{$borderRadius};
+    --fumetto-pane-radius: #{$paneRadius};
+    --fumetto-font-ui: #{$uiFont};
 
     color: $textColor;
     font-family: $uiFont;
@@ -34,7 +36,7 @@
     }
   }
 
-  @include bubla-document-reset;
+  @include fumetto-document-reset;
 
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -48,16 +50,16 @@
   }
 }
 
-@scope (#bubla-shell) {
-  @include bubla-scope-base($standalone: true);
+@scope (#fumetto-shell) {
+  @include fumetto-scope-base($standalone: true);
 }
 
-@scope (.bubla-root) {
-  @include bubla-scope-base($standalone: true);
+@scope (.fumetto-root) {
+  @include fumetto-scope-base($standalone: true);
 }
 
-@scope (.bubla-embed-root) {
-  @include bubla-scope-base($standalone: false);
+@scope (.fumetto-embed-root) {
+  @include fumetto-scope-base($standalone: false);
 }
 
 @keyframes ink-pulse {

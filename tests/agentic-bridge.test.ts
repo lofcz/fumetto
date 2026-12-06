@@ -1,12 +1,12 @@
 import { describe, expect, it } from "@rstest/core";
 import { createAgenticApi } from "@/embed/agentic/createAgenticApi";
-import { createBublaController } from "@/embed/createController";
+import { createFumettoController } from "@/embed/createController";
 import type {
-  BublaBridgeEvent,
-  BublaCommandDescription,
-  BublaComicOperation,
-  BublaDesignGuide,
-  BublaDomainSummary,
+  FumettoBridgeEvent,
+  FumettoCommandDescription,
+  FumettoComicOperation,
+  FumettoDesignGuide,
+  FumettoDomainSummary,
 } from "@/embed/agentic/types";
 import { createComicStore } from "@/store/comicStore";
 import { createUiStore } from "@/store/uiStore";
@@ -16,7 +16,7 @@ const SAMPLE_DATA_URI =
 const CHARACTER_REF_DATA_URI =
   "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==";
 
-describe("Bubla Agentic Bridge (createAgenticApi)", () => {
+describe("Fumetto Agentic Bridge (createAgenticApi)", () => {
   describe("comic.get bounded summary & base64 data URI stripping", () => {
     it("strips base64 data URIs, preserves https URLs, enforces limit/textLimit, and keeps 1-based LTR refs", async () => {
       const api = createAgenticApi({ initialLocale: "cs" });
@@ -162,7 +162,7 @@ describe("Bubla Agentic Bridge (createAgenticApi)", () => {
       const initialDoc = (await api.comic.getDocument()).data!;
       const initialVersion = api.getState().documentVersion;
 
-      const events: BublaBridgeEvent[] = [];
+      const events: FumettoBridgeEvent[] = [];
       const unsubscribe = api.subscribe((event) => {
         events.push(event);
       });
@@ -311,7 +311,7 @@ describe("Bubla Agentic Bridge (createAgenticApi)", () => {
       const api = createAgenticApi({ initialLocale: "sk" });
       const initialDoc = (await api.comic.getDocument()).data!;
 
-      const operations: BublaComicOperation[] = [
+      const operations: FumettoComicOperation[] = [
         {
           op: "meta",
           title: "Prvá pomoc na výlete",
@@ -471,7 +471,7 @@ describe("Bubla Agentic Bridge (createAgenticApi)", () => {
       const beforeDoc = (await api.comic.getDocument()).data!;
       const beforeState = api.getState();
 
-      const events: BublaBridgeEvent[] = [];
+      const events: FumettoBridgeEvent[] = [];
       const unsubscribe = api.subscribe((event) => {
         events.push(event);
       });
@@ -597,7 +597,7 @@ describe("Bubla Agentic Bridge (createAgenticApi)", () => {
       const beforeDoc = (await api.comic.getDocument()).data!;
       const beforeState = api.getState();
 
-      const events: BublaBridgeEvent[] = [];
+      const events: FumettoBridgeEvent[] = [];
       const unsubscribe = api.subscribe((event) => {
         events.push(event);
       });
@@ -769,11 +769,11 @@ describe("Bubla Agentic Bridge (createAgenticApi)", () => {
       expect(commandsFromDomains.sort()).toEqual(registeredSorted);
 
       // 3. describe() parity — omitting argument returns all domains; passing command returns full metadata
-      const describedDomains = api.describe() as BublaDomainSummary[];
+      const describedDomains = api.describe() as FumettoDomainSummary[];
       expect(describedDomains).toEqual(domains);
 
       for (const cmd of registered) {
-        const desc = api.describe(cmd) as BublaCommandDescription | null;
+        const desc = api.describe(cmd) as FumettoCommandDescription | null;
         expect(desc).not.toBeNull();
         expect(desc!.name).toBe(cmd);
         expect(desc!.domain).toBe(cmd.split(".")[0]);
@@ -784,7 +784,7 @@ describe("Bubla Agentic Bridge (createAgenticApi)", () => {
       expect(api.describe("unknown.command")).toBeNull();
 
       // 4. guides() parity
-      const guides = api.guides() as BublaDesignGuide[];
+      const guides = api.guides() as FumettoDesignGuide[];
       expect(Array.isArray(guides)).toBe(true);
       expect(guides.length).toBeGreaterThan(0);
       expect(guides).toEqual(docs.guides);
@@ -802,12 +802,12 @@ describe("Bubla Agentic Bridge (createAgenticApi)", () => {
   });
 
   describe("P0/P1/P2 bridge, unified history, recipes & QA regressions", () => {
-    it("P0 #1: shares ONE unified undo/redo timeline between createBublaController and comicStore across interleaved UI and AI edits", async () => {
+    it("P0 #1: shares ONE unified undo/redo timeline between createFumettoController and comicStore across interleaved UI and AI edits", async () => {
       const comicStore = createComicStore();
       const uiStore = createUiStore();
       const onChangeDocs: string[] = [];
 
-      const ctrl = createBublaController({
+      const ctrl = createFumettoController({
         comicStore,
         uiStore,
         onChangeDebounceMs: 0,

@@ -3,7 +3,7 @@ import type { Patch } from "immer";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { createBlankDocument } from "../model/presets";
 import { cloneDocument } from "../model/serialization";
-import type { BublaDocument } from "../types/comic";
+import type { FumettoDocument } from "../types/comic";
 import {
   executeComicBatch,
   executeComicCommand,
@@ -52,7 +52,7 @@ export type ComicCommandEventKind =
 
 export interface ComicCommandEvent {
   kind: ComicCommandEventKind;
-  document: BublaDocument;
+  document: FumettoDocument;
   documentVersion: number;
   command?: ComicCommandEnvelope;
   result?: ComicCommandResult;
@@ -75,11 +75,11 @@ export interface ExternalPatchOptions {
 }
 
 export interface ComicStoreFullSnapshot {
-  document: BublaDocument;
+  document: FumettoDocument;
   documentVersion: number;
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
-  batchStack: HistoryBatch<BublaDocument>[];
+  batchStack: HistoryBatch<FumettoDocument>[];
   pendingPatches: Patch[];
   pendingInversePatches: Patch[];
   pendingLabel?: string;
@@ -92,7 +92,7 @@ export interface CreateComicStoreOptions {
 }
 
 export interface ComicStoreState {
-  document: BublaDocument;
+  document: FumettoDocument;
   documentVersion: number;
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
@@ -120,11 +120,11 @@ export interface ComicStoreActions {
   jumpToHistory: (index: number) => number;
   /**
    * Atomically applies an externally computed document & Immer patch pair
-   * (e.g. from `createAgenticApi` / `createBublaController`) onto this store's
+   * (e.g. from `createAgenticApi` / `createFumettoController`) onto this store's
    * single-source-of-truth document and history stack.
    */
   applyExternalPatches: (
-    nextDoc: BublaDocument,
+    nextDoc: FumettoDocument,
     patches: readonly Patch[],
     inversePatches: readonly Patch[],
     options?: ExternalPatchOptions,
@@ -149,7 +149,7 @@ export interface ComicStoreActions {
    * history entry so Undo restores the prior document cleanly.
    */
   replaceDocumentWithHistory: (
-    doc: BublaDocument,
+    doc: FumettoDocument,
     options?: ExternalPatchOptions,
   ) => HistoryEntry | null;
   /**
@@ -162,7 +162,7 @@ export interface ComicStoreActions {
    */
   restoreFullSnapshot: (snapshot: ComicStoreFullSnapshot) => void;
   resetDocument: (
-    doc: BublaDocument,
+    doc: FumettoDocument,
     options?: { preserveHistory?: boolean },
   ) => void;
   hydrateHistory: (past: HistoryEntry[], future: HistoryEntry[]) => void;
@@ -173,7 +173,7 @@ export interface ComicStoreActions {
 export type ComicStore = ComicStoreState & ComicStoreActions;
 
 function deriveHistoryFields(
-  history: HistoryState<BublaDocument>,
+  history: HistoryState<FumettoDocument>,
   hasPending: boolean,
 ): Pick<
   ComicStoreState,
@@ -212,10 +212,10 @@ function isValidHistoryEntry(entry: unknown): entry is HistoryEntry {
 }
 
 export function createComicStore(
-  initialDocument?: BublaDocument,
+  initialDocument?: FumettoDocument,
   storeOptions?: CreateComicStoreOptions,
 ): UseBoundStore<StoreApi<ComicStore>> {
-  const initialDoc: BublaDocument = initialDocument
+  const initialDoc: FumettoDocument = initialDocument
     ? { ...cloneDocument(initialDocument), readingDirection: "ltr" }
     : createBlankDocument();
 
@@ -223,8 +223,8 @@ export function createComicStore(
     storeOptions?.maxHistoryEntries ?? DEFAULT_MAX_HISTORY_ENTRIES;
   const maxBytes = storeOptions?.maxHistoryBytes ?? DEFAULT_MAX_HISTORY_BYTES;
 
-  let historyState: HistoryState<BublaDocument> =
-    createHistoryState<BublaDocument>({ maxEntries, maxBytes });
+  let historyState: HistoryState<FumettoDocument> =
+    createHistoryState<FumettoDocument>({ maxEntries, maxBytes });
   let pendingPatches: Patch[] = [];
   let pendingInversePatches: Patch[] = [];
   let pendingLabel: string | undefined;
@@ -698,13 +698,13 @@ export function createComicStore(
     },
 
     applyExternalPatches: (
-      nextDoc: BublaDocument,
+      nextDoc: FumettoDocument,
       patches: readonly Patch[],
       inversePatches: readonly Patch[],
       options?: ExternalPatchOptions,
     ): HistoryEntry | null => {
       const currentDoc = get().document;
-      const normalizedDoc: BublaDocument =
+      const normalizedDoc: FumettoDocument =
         nextDoc.readingDirection === "ltr"
           ? nextDoc
           : { ...nextDoc, readingDirection: "ltr" };
@@ -792,11 +792,11 @@ export function createComicStore(
     },
 
     replaceDocumentWithHistory: (
-      doc: BublaDocument,
+      doc: FumettoDocument,
       options?: ExternalPatchOptions,
     ): HistoryEntry | null => {
       const currentDoc = get().document;
-      const nextDoc: BublaDocument = {
+      const nextDoc: FumettoDocument = {
         ...cloneDocument(doc),
         readingDirection: "ltr",
       };
@@ -835,7 +835,7 @@ export function createComicStore(
 
     restoreFullSnapshot: (snapshot: ComicStoreFullSnapshot): void => {
       const prevDoc = get().document;
-      const restoredDoc: BublaDocument = {
+      const restoredDoc: FumettoDocument = {
         ...cloneDocument(snapshot.document),
         readingDirection: "ltr",
       };
@@ -874,11 +874,11 @@ export function createComicStore(
     },
 
     resetDocument: (
-      doc: BublaDocument,
+      doc: FumettoDocument,
       options?: { preserveHistory?: boolean },
     ): void => {
       const currentDoc = get().document;
-      const nextDoc: BublaDocument = {
+      const nextDoc: FumettoDocument = {
         ...cloneDocument(doc),
         readingDirection: "ltr",
       };
@@ -910,7 +910,7 @@ export function createComicStore(
         }
       } else {
         clearPending();
-        historyState = createHistoryState<BublaDocument>({
+        historyState = createHistoryState<FumettoDocument>({
           maxEntries,
           maxBytes,
         });
@@ -941,7 +941,7 @@ export function createComicStore(
       const validFuture = Array.isArray(future)
         ? future.filter(isValidHistoryEntry)
         : [];
-      historyState = createHistoryState<BublaDocument>({
+      historyState = createHistoryState<FumettoDocument>({
         undoStack: validPast,
         redoStack: validFuture,
         maxEntries,
@@ -952,7 +952,7 @@ export function createComicStore(
 
     clearHistory: (): void => {
       clearPending();
-      historyState = createHistoryState<BublaDocument>({
+      historyState = createHistoryState<FumettoDocument>({
         maxEntries,
         maxBytes,
       });

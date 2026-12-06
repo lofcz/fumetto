@@ -1,5 +1,5 @@
 /**
- * Verifies Bubla's embed artifacts on disk and (with `--tarball [path.tgz]`)
+ * Verifies Fumetto's embed artifacts on disk and (with `--tarball [path.tgz]`)
  * inside a real `npm pack` tarball.
  *
  * Uses Node's real `npm-cli.js` (never Bun's `npm` shim) and inspects the
@@ -8,7 +8,7 @@
  * Usage:
  *   node scripts/verify-embed-pack.mjs
  *   node scripts/verify-embed-pack.mjs --tarball
- *   node scripts/verify-embed-pack.mjs --tarball path/to/bubla-x.y.z.tgz
+ *   node scripts/verify-embed-pack.mjs --tarball path/to/fumetto-x.y.z.tgz
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -30,8 +30,8 @@ const tarballArg = tarballFlag !== -1 ? process.argv[tarballFlag + 1] : undefine
 const explicitTarball = tarballArg && !tarballArg.startsWith("-") ? tarballArg : null;
 
 export const REQUIRED_FILES = [
-  "dist/embed/bubla-embed.js",
-  "dist/embed/bubla-embed.css",
+  "dist/embed/fumetto-embed.js",
+  "dist/embed/fumetto-embed.css",
   "dist/embed/agentic-manifest.json",
   "dist/types/embed/index.d.ts",
   "dist/types/embed/agentic/types.d.ts",
@@ -45,10 +45,10 @@ export const REQUIRED_FILES = [
 ];
 
 const REQUIRED_INDEX_EXPORTS = [
-  "mountBubla",
-  "BublaController",
-  "BublaMountOptions",
-  "BublaAgentApi",
+  "mountFumetto",
+  "FumettoController",
+  "FumettoMountOptions",
+  "FumettoAgentApi",
 ];
 
 const FORBIDDEN_ARTIFACT_RE = /(?:^|\/)(?:_e2e|_bench)/;
@@ -264,14 +264,14 @@ function assertOnDisk() {
   const hasDiskFile = (rel) => existsSync(join(root, rel));
 
   // Check embed CSS scoping, asset URLs, and no top-level orphan CSS files
-  const embedCssPath = join(root, "dist/embed/bubla-embed.css");
+  const embedCssPath = join(root, "dist/embed/fumetto-embed.css");
   if (existsSync(embedCssPath)) {
     const css = readFileSync(embedCssPath, "utf8");
-    assertEmbedCssScoped(css, "dist/embed/bubla-embed.css");
-    assertCssAssetUrlsExist(css, "dist/embed/bubla-embed.css", hasDiskFile, "dist/embed/bubla-embed.css");
+    assertEmbedCssScoped(css, "dist/embed/fumetto-embed.css");
+    assertCssAssetUrlsExist(css, "dist/embed/fumetto-embed.css", hasDiskFile, "dist/embed/fumetto-embed.css");
 
     const orphanCss = readdirSync(dirname(embedCssPath)).filter(
-      (fileName) => fileName.endsWith(".css") && fileName !== "bubla-embed.css",
+      (fileName) => fileName.endsWith(".css") && fileName !== "fumetto-embed.css",
     );
     assert(
       orphanCss.length === 0,
@@ -376,14 +376,14 @@ function assertTarball(tarball) {
       assertDtsFileClean(readTarballEntry(tarball, rel), rel, hasTarballFile, `tarball:${rel}`);
     }
   }
-  if (files.has("dist/embed/bubla-embed.css")) {
-    const css = readTarballEntry(tarball, "dist/embed/bubla-embed.css");
-    assertEmbedCssScoped(css, "tarball:dist/embed/bubla-embed.css");
+  if (files.has("dist/embed/fumetto-embed.css")) {
+    const css = readTarballEntry(tarball, "dist/embed/fumetto-embed.css");
+    assertEmbedCssScoped(css, "tarball:dist/embed/fumetto-embed.css");
     assertCssAssetUrlsExist(
       css,
-      "dist/embed/bubla-embed.css",
+      "dist/embed/fumetto-embed.css",
       hasTarballFile,
-      "tarball:dist/embed/bubla-embed.css",
+      "tarball:dist/embed/fumetto-embed.css",
     );
   }
   if (files.has("dist/types/embed/index.d.ts")) {
@@ -411,7 +411,7 @@ function main() {
     if (checkTarball) {
       let tarball = explicitTarball;
       if (!tarball) {
-        packedDir = mkdtempSync(join(tmpdir(), "bubla-pack-"));
+        packedDir = mkdtempSync(join(tmpdir(), "fumetto-pack-"));
         tarball = packTarball(packedDir);
       }
       if (!existsSync(tarball)) {

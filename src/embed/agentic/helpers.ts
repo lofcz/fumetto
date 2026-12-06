@@ -1,6 +1,6 @@
 import { getPageFormat } from "@/model/pageFormats";
 import type {
-  BublaDocument,
+  FumettoDocument,
   BubbleTail,
   BubbleVariant,
   ComicBubble,
@@ -14,17 +14,17 @@ import type {
 import { validatePage } from "./qa";
 import { placePanelBubbles, type ComicRecipeBubbleInput } from "./recipes";
 import type {
-  BublaAgentCommand,
-  BublaBubbleAnchor,
-  BublaComicOperation,
-  BublaComicReadOptions,
-  BublaComicSummary,
-  BublaCompactBubble,
-  BublaCompactCharacter,
-  BublaCompactPage,
-  BublaCompactPageHeader,
-  BublaCompactPanel,
-  BublaCompactSticker,
+  FumettoAgentCommand,
+  FumettoBubbleAnchor,
+  FumettoComicOperation,
+  FumettoComicReadOptions,
+  FumettoComicSummary,
+  FumettoCompactBubble,
+  FumettoCompactCharacter,
+  FumettoCompactPage,
+  FumettoCompactPageHeader,
+  FumettoCompactPanel,
+  FumettoCompactSticker,
 } from "./types";
 import { resolvePagePanelsLtr, resolvePageRef, toOneBasedIndex } from "./validators";
 
@@ -84,7 +84,7 @@ export function buildCompactPanelSummary(
   bounds: Rect2D,
   index1: number,
   textLimit: number,
-): BublaCompactPanel {
+): FumettoCompactPanel {
   const rawUrl = panel.imageUrl?.trim();
   const hasImage = Boolean(rawUrl && rawUrl.length > 0);
   const imageKind: "url" | "data" | undefined = hasImage
@@ -118,7 +118,7 @@ export function buildCompactBubbleSummary(
   bubble: ComicBubble,
   panelIndexById: ReadonlyMap<string, number>,
   textLimit: number,
-): BublaCompactBubble {
+): FumettoCompactBubble {
   const panelIndex = bubble.panelId ? panelIndexById.get(bubble.panelId) : undefined;
   return {
     id: bubble.id,
@@ -139,7 +139,7 @@ export function buildCompactBubbleSummary(
 export function buildCompactStickerSummary(
   sticker: ComicSticker,
   textLimit: number,
-): BublaCompactSticker {
+): FumettoCompactSticker {
   return {
     id: sticker.id,
     ...(sticker.panelId ? { panelId: sticker.panelId } : {}),
@@ -156,7 +156,7 @@ export function buildCompactPageHeader(
   page: ComicPage,
   index1: number,
   textLimit: number,
-): BublaCompactPageHeader {
+): FumettoCompactPageHeader {
   return {
     index: index1,
     id: page.id,
@@ -174,14 +174,14 @@ export function buildCompactPageSummary(
   styleOptions: ComicStyleOptions,
   index1: number,
   options?: { offset?: number; limit?: number; textLimit?: number; includeQa?: boolean },
-): BublaCompactPage {
+): FumettoCompactPage {
   const offset = clampOffset(options?.offset);
   const limit = clampLimit(options?.limit);
   const textLimit = clampTextLimit(options?.textLimit);
 
   const geometries = resolvePagePanelsLtr(page, format);
   const panelIndexById = new Map<string, number>();
-  const allPanels: BublaCompactPanel[] = [];
+  const allPanels: FumettoCompactPanel[] = [];
 
   for (let i = 0; i < geometries.length; i++) {
     const geo = geometries[i];
@@ -222,9 +222,9 @@ export function buildCompactPageSummary(
 }
 
 export function buildCompactComicSummary(
-  doc: BublaDocument,
-  options?: BublaComicReadOptions & { activePageIndex0?: number; documentVersion?: number },
-): BublaComicSummary {
+  doc: FumettoDocument,
+  options?: FumettoComicReadOptions & { activePageIndex0?: number; documentVersion?: number },
+): FumettoComicSummary {
   const format = getPageFormat(doc.format);
   const offset = clampOffset(options?.offset);
   const limit = clampLimit(options?.limit);
@@ -238,7 +238,7 @@ export function buildCompactComicSummary(
   const resolvedActive =
     doc.pages.length > 0 ? resolvePageRef(doc, options?.pageRef, activeIdx0) : null;
 
-  const characters: BublaCompactCharacter[] = doc.characters
+  const characters: FumettoCompactCharacter[] = doc.characters
     .slice(offset, offset + limit)
     .map((c) => ({
       id: c.id,
@@ -299,10 +299,10 @@ export function buildCompactComicSummary(
 }
 
 /**
- * Single canonical switch mapping a declarative `BublaComicOperation` to its primary
- * `BublaAgentCommand`. Used for 3-way manifest parity with `BublaComicOperation`.
+ * Single canonical switch mapping a declarative `FumettoComicOperation` to its primary
+ * `FumettoAgentCommand`. Used for 3-way manifest parity with `FumettoComicOperation`.
  */
-export function comicOperationCommand(op: BublaComicOperation): BublaAgentCommand {
+export function comicOperationCommand(op: FumettoComicOperation): FumettoAgentCommand {
   switch (op.op) {
     case "meta":
       return {
@@ -442,13 +442,13 @@ export function comicOperationCommand(op: BublaComicOperation): BublaAgentComman
 }
 
 /**
- * Expands a list of `BublaComicOperation` items into ordered `BublaAgentCommand` envelopes,
+ * Expands a list of `FumettoComicOperation` items into ordered `FumettoAgentCommand` envelopes,
  * splitting multi-field `meta` ops (e.g. `title` + `format` + `themeId`) cleanly.
  */
 export function expandComicApplyOperations(
-  operations: readonly BublaComicOperation[],
-): BublaAgentCommand[] {
-  const expanded: BublaAgentCommand[] = [];
+  operations: readonly FumettoComicOperation[],
+): FumettoAgentCommand[] {
+  const expanded: FumettoAgentCommand[] = [];
   for (const op of operations) {
     if (op.op === "meta") {
       const hasMetaFields =
@@ -540,7 +540,7 @@ export function computeAnchoredBubblePlacement(
   containerBounds: Rect2D,
   width: number,
   height: number,
-  anchor: BublaBubbleAnchor | undefined,
+  anchor: FumettoBubbleAnchor | undefined,
   existingBubbles: readonly ComicBubble[],
   captionPosition?: "top" | "bottom",
 ): { x: number; y: number } {
@@ -554,7 +554,7 @@ export function computeAnchoredBubblePlacement(
   const safeW = Math.max(width, containerBounds.width - padX * 2);
   const safeH = Math.max(height, containerBounds.height - padY * 2 - topReserve - bottomReserve);
 
-  const defaultOrder: BublaBubbleAnchor[] = [
+  const defaultOrder: FumettoBubbleAnchor[] = [
     "top-left",
     "top-right",
     "bottom-left",
@@ -768,7 +768,7 @@ function escapeXml(value: string): string {
  * Pure, DOM-free SVG exporter for a single ComicPage (used by `export.svg` and headless fallback).
  */
 export function renderPageToSvgMarkup(
-  doc: BublaDocument,
+  doc: FumettoDocument,
   page: ComicPage,
   options?: { includeBubbles?: boolean; coloringMode?: boolean },
 ): { content: string; width: number; height: number } {
@@ -885,7 +885,7 @@ export function buildExportFilename(title: string, ext: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  const base = normalized || "bubla-comic";
+  const base = normalized || "fumetto-comic";
   const cleanExt = ext.replace(/^\./, "");
   return `${base}.${cleanExt}`;
 }
