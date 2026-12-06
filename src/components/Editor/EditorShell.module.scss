@@ -11,12 +11,19 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
+  box-sizing: border-box;
+  padding: $paneGap;
+  gap: $paneGap;
   overflow: hidden;
   background-color: $surface;
   color: $textColor;
   font-family: $uiFont;
   user-select: none;
   container-type: inline-size;
+
+  &[data-resizing="true"] {
+    cursor: col-resize;
+  }
 }
 
 // ============================================================================
@@ -25,7 +32,8 @@
 
 .topBarHost {
   flex-shrink: 0;
-  padding: $paneGap $paneGap 0 $paneGap;
+  width: 100%;
+  min-width: 0;
   z-index: 60;
 }
 
@@ -34,15 +42,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
   min-height: $topBarHeight;
   padding: 4px 10px;
+  box-sizing: border-box;
   background-color: $paper;
   border: 1px solid $borderColor;
   border-radius: $paneRadius;
   box-shadow: $paneShadow;
-  overflow-x: auto;
-  overflow-y: visible;
-  scrollbar-width: thin;
+  overflow: hidden;
 }
 
 .topBarSection {
@@ -50,9 +59,11 @@
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  min-width: 0;
 }
 
 .topBarLeft {
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -65,6 +76,7 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+  min-width: 0;
 }
 
 .topBarDivider {
@@ -167,6 +179,7 @@
   display: inline-grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  flex: 0 1 auto;
   min-width: 0;
   max-width: 220px;
   height: 32px;
@@ -206,7 +219,7 @@
   grid-area: 1 / 1;
   box-sizing: border-box;
   width: 100%;
-  min-width: 72px;
+  min-width: 60px;
   height: 32px;
   padding: 0 10px;
   border-radius: $borderRadius;
@@ -445,7 +458,7 @@
 }
 
 // ============================================================================
-// Workspace (1:1 Fika Collapsible & Drag-Resizable Left/Right Panels + Stage)
+// Workspace (1:1 Fika Drag-Resizable Left Rail + Stage + Collapsible Right Panel)
 // ============================================================================
 
 .workspace {
@@ -453,9 +466,10 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
+  width: 100%;
+  height: 100%;
   display: flex;
   gap: 0;
-  padding: $paneGap;
   overflow: hidden;
 }
 
@@ -478,8 +492,8 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: -2px;
-    width: calc(#{$paneGap} + 4px);
+    left: -1px;
+    width: calc(#{$paneGap} + 2px);
     cursor: col-resize;
   }
 
@@ -489,7 +503,7 @@
     position: absolute;
     top: 12px;
     bottom: 12px;
-    left: calc(#{$paneGap} / 2 - 1px);
+    left: calc(50% - 1px);
     width: 2px;
     border-radius: 99px;
     background: $ring;
@@ -497,110 +511,14 @@
   }
 }
 
-.leftPanelSlot {
-  display: block;
-  position: relative;
-  flex: 0 0 0;
-  width: 0;
-  min-width: 0;
-  min-height: 0;
-  overflow: visible;
-  pointer-events: none;
-  transition:
-    width $inkMotion $inkEase,
-    flex-basis $inkMotion $inkEase,
-    margin-right $inkMotion $inkEase;
-
-  &.docked {
-    flex-basis: var(--left-pane-width);
-    width: var(--left-pane-width);
-    margin-right: $paneGap;
-  }
-
-  &.instant {
-    transition: none;
-
-    .toggleChevron {
-      transition: none;
-    }
-  }
-}
-
-.leftPanelResizer {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: -#{$paneGap};
-  z-index: 5;
-  flex: none !important;
-  pointer-events: auto;
-  touch-action: none;
-
-  .leftPanelSlot:not(.docked) & {
-    display: none;
-  }
-}
-
-.leftPanelClip {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  justify-content: flex-end;
-  overflow: hidden;
-  pointer-events: none;
-
-  .leftRail {
-    width: var(--left-pane-width);
-    min-width: var(--left-pane-width);
-    max-width: var(--left-pane-width);
-    height: 100%;
-    pointer-events: auto;
-  }
-}
-
-.leftPanelToggle {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 36px;
-  padding: 0;
-  border: 1px solid $borderColor;
-  border-left: none;
-  border-radius: 0 8px 8px 0;
-  background: $paper;
-  color: $inkMuted;
-  box-shadow: $paneShadow;
-  cursor: pointer;
-  pointer-events: auto;
-  transform: translate3d(100%, -50%, 0);
-  @include ink-focus-ring;
-
-  .toggleChevron {
-    display: block;
-    transition: transform $inkMotion $inkEase;
-  }
-
-  &:hover {
-    color: $ink;
-    background: $surfaceHover;
-  }
-
-  &.collapsed .toggleChevron {
-    transform: rotate(180deg);
-  }
-}
-
 .leftRail {
   width: var(--left-pane-width);
-  flex-shrink: 0;
+  min-width: 0;
+  flex: 0 0 var(--left-pane-width);
   display: flex;
   flex-direction: column;
   min-height: 0;
+  height: 100%;
   background-color: $paper;
   border: 1px solid $borderColor;
   border-radius: $paneRadius;
@@ -653,9 +571,11 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -#{$paneGap};
+  left: -$paneGap;
+  width: $paneGap;
   z-index: 5;
   flex: none !important;
+  cursor: col-resize;
   pointer-events: auto;
   touch-action: none;
 
@@ -807,14 +727,38 @@
   font-variant-numeric: tabular-nums;
 }
 
-.railList {
+.railScroll {
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.railList {
   padding: 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  @include overflow-overlay;
+}
+
+.railVirtualWrap {
+  padding-top: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.railVirtualList {
+  position: relative;
+  width: 100%;
+}
+
+.railVirtualRow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: 0 8px 8px;
+  box-sizing: border-box;
 }
 
 .pageCard {
@@ -822,7 +766,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 7px;
+  padding: 6px;
   border-radius: 10px;
   border: 1.5px solid $borderColor;
   background-color: $paper;
@@ -861,17 +805,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px;
+  padding: 4px;
   border-radius: 6px;
   background-color: $surface;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
-.pagePreviewSvg {
+.pagePreviewCanvas {
   display: block;
-  max-width: 100%;
-  max-height: 112px;
-  border-radius: 2px;
+  border-radius: 3px;
+  background-color: #ffffff;
   box-shadow: 0 1px 3px rgba(24, 24, 27, 0.14);
 }
 
@@ -1832,10 +1776,10 @@
 }
 
 // ============================================================================
-// Responsive Narrow-Viewport Behavior
+// Responsive Container-Query Behavior (1440 / 1280 / 1024 / 900 / 768+)
 // ============================================================================
 
-@media (max-width: 1680px) {
+@container (width <= 1620px) {
   .chipLabelOptional {
     display: none;
   }
@@ -1847,27 +1791,144 @@
   }
 
   .compactSelect {
-    max-width: 132px;
+    max-width: 128px;
   }
 
   .titleWrap {
-    max-width: 152px;
-    min-width: 84px;
+    max-width: 164px;
   }
 }
 
-@media (max-width: 1260px) {
+@container (width <= 1280px) {
+  .topBar {
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .topBarSection {
+    gap: 4px;
+  }
+
+  .topBarCenter {
+    gap: 4px;
+  }
+
+  .titleWrap {
+    max-width: 136px;
+  }
+
+  .compactSelect {
+    max-width: 112px;
+    padding: 0 22px 0 8px;
+  }
+
+  .localeSelect {
+    min-width: 52px;
+    padding: 0 20px 0 7px;
+  }
+
+  .primaryBtn {
+    padding: 0 9px;
+  }
+}
+
+@container (width <= 1140px) {
+  .topBar {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+
+  .topBarSection {
+    gap: 3px;
+  }
+
+  .topBarDivider {
+    margin: 0 1px;
+  }
+
+  .titleWrap {
+    max-width: 104px;
+  }
+
+  .titleField {
+    min-width: 56px;
+    padding: 0 7px;
+  }
+
+  .iconBtn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .toolRail {
+    gap: 1px;
+    padding: 2px;
+    max-width: 100%;
+  }
+
+  .toolBtn {
+    width: 27px;
+    height: 27px;
+  }
+
+  .toolGroupDivider {
+    margin: 0 1px;
+  }
+
+  .chipBtn {
+    height: 28px;
+    min-width: 28px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .fileMenuBtn {
+    height: 28px;
+    padding: 0 6px;
+    gap: 3px;
+  }
+
+  .compactSelect {
+    height: 28px;
+    max-width: 96px;
+    font-size: 11.5px;
+    padding: 0 20px 0 7px;
+    background-position: right 5px center;
+  }
+
+  .localeSelect {
+    height: 28px;
+    min-width: 48px;
+    padding: 0 18px 0 6px;
+    background-position: right 5px center;
+  }
+
+  .exportLabelOptional {
+    display: none;
+  }
+
+  .primaryBtn {
+    min-height: 28px;
+    height: 28px;
+    padding: 0 8px;
+  }
+}
+
+@container (width <= 960px) {
   .topBar {
     flex-wrap: wrap;
     row-gap: 6px;
     padding: 6px 8px;
-    overflow-x: visible;
   }
 
   .topBarLeft {
     order: 1;
     flex: 1 1 auto;
     min-width: 0;
+  }
+
+  .titleWrap {
+    max-width: 168px;
   }
 
   .topBarRight {
@@ -1879,18 +1940,37 @@
     order: 3;
     flex: 1 0 100%;
     justify-content: center;
-    padding-top: 5px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-top: 6px;
     border-top: 1px solid $borderColor;
-    overflow-x: auto;
-    scrollbar-width: thin;
+  }
+
+  .compactSelect {
+    max-width: 124px;
+  }
+}
+
+@container (width <= 620px) {
+  .titleWrap {
+    max-width: 112px;
+  }
+
+  .topBarDivider {
+    display: none;
+  }
+
+  .toolBtn {
+    width: 26px;
+    height: 26px;
+  }
+
+  .compactSelect {
+    max-width: 104px;
   }
 }
 
 @media (max-width: 820px) {
-  .titleWrap {
-    max-width: 140px;
-  }
-
   .modalBodySplit {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 150px minmax(0, 1fr);
@@ -1899,15 +1979,5 @@
   .charListCol {
     border-right: 0;
     border-bottom: 1px solid $borderColor;
-  }
-}
-
-@media (max-width: 600px) {
-  .exportLabelOptional {
-    display: none;
-  }
-
-  .primaryBtn {
-    padding: 0 8px;
   }
 }

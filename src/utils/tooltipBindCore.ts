@@ -1,10 +1,8 @@
 import "@/assets/styles/tooltip.scss";
 import tippy, { type Instance, type Placement } from "tippy.js";
+import { APP_SHELL_ID, resolveFumettoPortalTarget } from "@/utils/portal";
 
 const SHOW_DELAY_MS = 300;
-const EMBED_ROOT_SELECTOR = ".fumetto-embed-root";
-const EMBED_PORTAL_SELECTOR = ".fumetto-embed-portal";
-const SCOPED_EMBED_PORTAL_SELECTOR = ":scope > .fumetto-embed-portal";
 
 function contentFromTarget(el: HTMLElement): string {
   return el.getAttribute("data-tooltip") || "";
@@ -24,26 +22,11 @@ function isFocusVisible(el: HTMLElement): boolean {
 
 /**
  * Resolves the portal target for tooltips and floating overlays:
- * prefers the element's own `.fumetto-embed-portal`
- * inside its embed root, and falls back to `document.body`.
+ * mounts inside `#fumetto-portals` (within `#fumetto-shell`) in standalone mode
+ * and `.fumetto-embed-portal` in embed mode — never on `document.body`.
  */
 export function resolveTooltipPortalTarget(el?: Element | null): HTMLElement {
-  const embedRoot = el?.closest(EMBED_ROOT_SELECTOR);
-  if (embedRoot instanceof HTMLElement) {
-    const scoped = embedRoot.querySelector<HTMLElement>(SCOPED_EMBED_PORTAL_SELECTOR);
-    if (scoped?.isConnected) return scoped;
-    return embedRoot;
-  }
-
-  const directPortal = el?.closest<HTMLElement>(EMBED_PORTAL_SELECTOR);
-  if (directPortal?.isConnected) return directPortal;
-
-  const fallbackPortal = document.querySelector<HTMLElement>(EMBED_PORTAL_SELECTOR);
-  if (fallbackPortal?.isConnected && (!el || fallbackPortal.parentElement?.contains(el))) {
-    return fallbackPortal;
-  }
-
-  return document.body;
+  return resolveFumettoPortalTarget(el);
 }
 
 /**
@@ -56,7 +39,7 @@ export function resolveTooltipPortalTarget(el?: Element | null): HTMLElement {
  * and keeps zero persistent Tippy instances or per-button event listeners.
  */
 export function bindTooltips(
-  root: ParentNode = document.getElementById("fumetto-shell") ?? document,
+  root: ParentNode = document.getElementById(APP_SHELL_ID) ?? document,
 ): () => void {
   const targetRoot: EventTarget = root;
   const containsHost = (el: HTMLElement): boolean =>

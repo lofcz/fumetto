@@ -11,6 +11,12 @@ import {
   imageUrlToColoringDataUrl,
   renderColoringCanvas,
 } from "@/playback/coloringFilter";
+import {
+  formatBubblePlainFallback,
+  rasterizeRichBubbleToImage,
+  textContainsMathOrFim,
+  textHasPartialFimBlanks,
+} from "@/utils/bubbleMathFim";
 import type {
   FumettoDocument,
   ComicBubble,
@@ -1534,6 +1540,7 @@ function drawBubbleOnCanvas(
   ctx: CanvasRenderingContext2D,
   bubble: ComicBubble,
   style: EffectiveExportStyle,
+  richBubbleImage?: HTMLImageElement | null,
 ): void {
   const geo = buildBubbleSvg(bubble, {
     themeId: style.themeId,
@@ -1626,11 +1633,16 @@ function drawBubbleOnCanvas(
     }
   }
 
+  const isPartialFim =
+    style.worksheetBlankBubbles && textHasPartialFimBlanks(bubble.text);
   const showGuideLines =
-    bubble.variant === "blank-fill" ||
-    (style.worksheetBlankBubbles && bubble.variant !== "sfx");
+    !isPartialFim &&
+    (bubble.variant === "blank-fill" ||
+      (style.worksheetBlankBubbles && bubble.variant !== "sfx"));
   const shouldHideText =
-    (style.worksheetBlankBubbles && bubble.variant !== "sfx") ||
+    (style.worksheetBlankBubbles &&
+      bubble.variant !== "sfx" &&
+      !isPartialFim) ||
     (bubble.variant === "blank-fill" && bubble.text.trim().length === 0);
 
   if (showGuideLines && geo.guideLinesY && geo.guideLinesY.length > 0) {
@@ -1650,46 +1662,59 @@ function drawBubbleOnCanvas(
   }
 
   if (!shouldHideText && bubble.text.trim().length > 0) {
-    const fontFamily = resolveBubbleFontFamily(bubble, defaults, style);
-    const fontWeight = bubble.fontWeight ?? defaults.fontWeight;
-    const preferredFontSize = resolveBubbleFontSize(bubble, defaults, style);
-    const textAlign = bubble.textAlign ?? defaults.textAlign;
-    const cssStack = resolveComicFontStack(fontFamily);
+    if (richBubbleImage) {
+      ctx.drawImage(
+        richBubbleImage,
+        geo.textBox.x,
+        geo.textBox.y,
+        geo.textBox.width,
+        geo.textBox.height,
+      );
+    } else {
+      const fontFamily = resolveBubbleFontFamily(bubble, defaults, style);
+      const fontWeight = bubble.fontWeight ?? defaults.fontWeight;
+      const preferredFontSize = resolveBubbleFontSize(bubble, defaults, style);
+      const textAlign = bubble.textAlign ?? defaults.textAlign;
+      const cssStack = resolveComicFontStack(fontFamily);
+      const displayText = textContainsMathOrFim(bubble.text)
+        ? formatBubblePlainFallback(bubble.text, style.worksheetBlankBubbles)
+        : bubble.text;
 
-    const fitted = fitTextInBubble(bubble.text, geo.textBox, {
-      fontFamily: cssStack,
-      fontWeight,
-      preferredFontSize,
-      minFontSize: 9,
-      maxFontSize: Math.max(24, preferredFontSize),
-    });
+      const fitted = fitTextInBubble(displayText, geo.textBox, {
+        fontFamily: cssStack,
+        fontWeight,
+        preferredFontSize,
+        minFontSize: 9,
+        maxFontSize: Math.max(24, preferredFontSize),
+      });
 
-    ctx.font = `${fontWeight} ${fitted.fontSize}px ${cssStack}`;
-    ctx.textAlign = textAlign;
-    ctx.textBaseline = "middle";
+      ctx.font = `${fontWeight} ${fitted.fontSize}px ${cssStack}`;
+      ctx.textAlign = textAlign;
+      ctx.textBaseline = "middle";
 
-    const anchorX =
-      textAlign === "left"
-        ? geo.textBox.x
-        : textAlign === "right"
-          ? geo.textBox.x + geo.textBox.width
-          : geo.textBox.x + geo.textBox.width / 2;
-    const totalH = fitted.lines.length * fitted.lineHeight;
-    const startY =
-      geo.textBox.y + (geo.textBox.height - totalH) / 2 + fitted.lineHeight / 2;
+      const anchorX =
+        textAlign === "left"
+          ? geo.textBox.x
+          : textAlign === "right"
+            ? geo.textBox.x + geo.textBox.width
+            : geo.textBox.x + geo.textBox.width / 2;
+      const totalH = fitted.lines.length * fitted.lineHeight;
+      const startY =
+        geo.textBox.y + (geo.textBox.height - totalH) / 2 + fitted.lineHeight / 2;
 
-    for (let i = 0; i < fitted.lines.length; i++) {
-      const lineY = startY + i * fitted.lineHeight;
-      if (bubble.variant === "sfx") {
-        ctx.save();
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = Math.max(3, fitted.fontSize * 0.16);
-        ctx.lineJoin = "round";
-        ctx.strokeText(fitted.lines[i], anchorX, lineY);
-        ctx.restore();
+      for (let i = 0; i < fitted.lines.length; i++) {
+        const lineY = startY + i * fitted.lineHeight;
+        if (bubble.variant === "sfx") {
+          ctx.save();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = Math.max(3, fitted.fontSize * 0.16);
+          ctx.lineJoin = "round";
+          ctx.strokeText(fitted.lines[i], anchorX, lineY);
+          ctx.restore();
+        }
+        ctx.fillStyle = textColor;
+        ctx.fillText(fitted.lines[i], anchorX, lineY);
       }
-      ctx.fillStyle = textColor;
-      ctx.fillText(fitted.lines[i], anchorX, lineY);
     }
   }
 
@@ -1969,8 +1994,72 @@ export async function renderPageToCanvas(
     const visibleBubbles = [...page.bubbles]
       .filter((bubble) => !style.wordlessMode || bubble.variant === "blank-fill")
       .sort((a, b) => a.zIndex - b.zIndex);
+
+    // Pre-rasterize rich LaTeX math / FIM bubbles via SVG foreignObject when DOM is available
+    const richBubbleImages = new Map<string, HTMLImageElement>();
+    await Promise.all(
+      visibleBubbles.map(async (bubble) => {
+        if (!bubble.text.trim()) return;
+        if (!textContainsMathOrFim(bubble.text)) return;
+        const isPartialFim =
+          style.worksheetBlankBubbles && textHasPartialFimBlanks(bubble.text);
+        if (style.worksheetBlankBubbles && bubble.variant !== "sfx" && !isPartialFim) {
+          return;
+        }
+        const geo = buildBubbleSvg(bubble, {
+          themeId: style.themeId,
+          worksheetBlankBubbles: style.worksheetBlankBubbles,
+          roughOverride: Boolean(bubble.rough) || style.borderStyle === "rough",
+        });
+        const defaults = getDefaultBubbleStyle(bubble.variant, style.themeId);
+        const fontFamily = resolveBubbleFontFamily(bubble, defaults, style);
+        const fontWeight = bubble.fontWeight ?? defaults.fontWeight;
+        const preferredFontSize = resolveBubbleFontSize(bubble, defaults, style);
+        const textAlign = bubble.textAlign ?? defaults.textAlign;
+        const cssStack = resolveComicFontStack(fontFamily);
+        const textColor = style.coloringMode ? "#000000" : geo.textColor;
+        const plainForFit = formatBubblePlainFallback(
+          bubble.text,
+          style.worksheetBlankBubbles,
+        );
+        const fitted = fitTextInBubble(plainForFit, geo.textBox, {
+          fontFamily: cssStack,
+          fontWeight,
+          preferredFontSize,
+          minFontSize: 9,
+          maxFontSize: Math.max(24, preferredFontSize),
+        });
+        try {
+          const img = await rasterizeRichBubbleToImage({
+            text: bubble.text,
+            width: geo.textBox.width,
+            height: geo.textBox.height,
+            fontSize: fitted.fontSize,
+            fontFamily: cssStack,
+            fontWeight,
+            textAlign,
+            color: textColor,
+            lineHeight: 1.32,
+            worksheetMode: style.worksheetBlankBubbles,
+            coloringMode: style.coloringMode,
+            dpr: Math.max(2, Math.ceil(scale)),
+          });
+          if (img) {
+            richBubbleImages.set(bubble.id, img);
+          }
+        } catch {
+          // Cleanly fall back to plain Canvas2D text in headless/restricted runtimes.
+        }
+      }),
+    );
+
     for (const bubble of visibleBubbles) {
-      drawBubbleOnCanvas(ctx, bubble, style);
+      drawBubbleOnCanvas(
+        ctx,
+        bubble,
+        style,
+        richBubbleImages.get(bubble.id) ?? null,
+      );
     }
 
     // 5. Optional print crop marks
@@ -2291,11 +2380,16 @@ function buildSvgBubbleMarkup(
     );
   }
 
+  const isPartialFim =
+    style.worksheetBlankBubbles && textHasPartialFimBlanks(bubble.text);
   const showGuideLines =
-    bubble.variant === "blank-fill" ||
-    (style.worksheetBlankBubbles && bubble.variant !== "sfx");
+    !isPartialFim &&
+    (bubble.variant === "blank-fill" ||
+      (style.worksheetBlankBubbles && bubble.variant !== "sfx"));
   const shouldHideText =
-    (style.worksheetBlankBubbles && bubble.variant !== "sfx") ||
+    (style.worksheetBlankBubbles &&
+      bubble.variant !== "sfx" &&
+      !isPartialFim) ||
     (bubble.variant === "blank-fill" && bubble.text.trim().length === 0);
 
   if (showGuideLines && geo.guideLinesY && geo.guideLinesY.length > 0) {
@@ -2316,8 +2410,11 @@ function buildSvgBubbleMarkup(
     const preferredFontSize = resolveBubbleFontSize(bubble, defaults, style);
     const textAlign = bubble.textAlign ?? defaults.textAlign;
     const cssStack = resolveComicFontStack(fontFamily);
+    const displayText = textContainsMathOrFim(bubble.text)
+      ? formatBubblePlainFallback(bubble.text, style.worksheetBlankBubbles)
+      : bubble.text;
 
-    const fitted = fitTextInBubble(bubble.text, geo.textBox, {
+    const fitted = fitTextInBubble(displayText, geo.textBox, {
       fontFamily: cssStack,
       fontWeight,
       preferredFontSize,

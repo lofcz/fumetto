@@ -16,12 +16,11 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Copy, GripVertical, Plus, Trash2 } from "lucide-react";
 import type React from "react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore, type StoreApi, type UseBoundStore } from "zustand";
-import { resolveFrameTree } from "@/geometry/frameTree";
+import { InkScrollArea } from "@/components/ui/InkScrollArea";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
-import { getPageFormat } from "@/model/pageFormats";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import type {
   ComicCommandEnvelope,
@@ -29,7 +28,10 @@ import type {
   ComicCommandType,
 } from "@/store/commands";
 import { useUiStore, type UiStore } from "@/store/uiStore";
-import type { ComicPage, PageFormatId, Point2D } from "@/types/comic";
+import type { ComicPage, FumettoDocument } from "@/types/comic";
+import { LEFT_PANE_DEFAULT } from "./paneSize";
+import { CanvasPageThumb } from "./thumbnails/CanvasPageThumb";
+import { useThumbnailVirtualizer } from "./thumbnails/useThumbnailVirtualizer";
 import styles from "./EditorShell.module.scss";
 
 export interface PageSidebarProps {
@@ -38,128 +40,23 @@ export interface PageSidebarProps {
   onExecuteCommand?: <T extends ComicCommandType>(
     command: ComicCommandEnvelope<T>,
   ) => ComicCommandResult | unknown;
+  /** Live left-rail width in CSS pixels from EditorShell for 1:1 DPR thumbnail sizing. */
+  paneWidth?: number;
   className?: string;
 }
 
-function pointsToSvg(points: readonly Point2D[]): string {
-  return points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-}
-
-interface PageThumbnailSvgProps {
-  page: ComicPage;
-  format: PageFormatId;
-  borderColor: string;
-}
-
-const PageThumbnailSvg: React.FC<PageThumbnailSvgProps> = ({
-  page,
-  format,
-  borderColor,
-}) => {
-  const { width, height, resolvedPanels } = useMemo(() => {
-    const spec = getPageFormat(format);
-    const panels = resolveFrameTree(page.frameTree, {
-      pageRect: { x: 0, y: 0, width: spec.width, height: spec.height },
-      margin: page.margin,
-      gutter: page.gutter,
-      sortReadingOrder: true,
-    });
-    return {
-      width: spec.width,
-      height: spec.height,
-      resolvedPanels: panels,
-    };
-  }, [page.frameTree, page.margin, page.gutter, format]);
-
-  const maxPreviewW = 112;
-  const maxPreviewH = 108;
-  const scale = Math.min(maxPreviewW / width, maxPreviewH / height);
-  const svgW = Math.max(44, Math.round(width * scale));
-  const svgH = Math.max(36, Math.round(height * scale));
-  const strokeW = Math.max(4, Math.round(Math.max(width, height) * 0.008));
-
-  return (
-    <svg
-      className={styles.pagePreviewSvg}
-      width={svgW}
-      height={svgH}
-      viewBox={`0 0 ${width} ${height}`}
-      aria-hidden="true"
-    >
-      <rect
-        x={0}
-        y={0}
-        width={width}
-        height={height}
-        fill={page.backgroundColor || "#ffffff"}
-      />
-      {resolvedPanels.map((geom) => {
-        const panel = page.panels[geom.panelId];
-        const hasImage = Boolean(panel?.imageUrl);
-        const clipId = `thumb-clip-${page.id}-${geom.panelId}`;
-        return (
-          <g key={geom.panelId}>
-            {hasImage && (
-              <defs>
-                <clipPath id={clipId}>
-                  <polygon points={pointsToSvg(geom.polygon)} />
-                </clipPath>
-              </defs>
-            )}
-            <polygon
-              points={pointsToSvg(geom.polygon)}
-              fill={panel?.backgroundColor ?? (hasImage ? "#e4e4e7" : "#f4f4f5")}
-              stroke={borderColor || "#18181b"}
-              strokeWidth={strokeW}
-              strokeLinejoin="round"
-            />
-            {hasImage && panel?.imageUrl && (
-              <image
-                href={panel.imageUrl}
-                x={geom.bounds.x}
-                y={geom.bounds.y}
-                width={geom.bounds.width}
-                height={geom.bounds.height}
-                preserveAspectRatio="xMidYMid slice"
-                clipPath={`url(#${clipId})`}
-              />
-            )}
-            <polygon
-              points={pointsToSvg(geom.polygon)}
-              fill="none"
-              stroke={borderColor || "#18181b"}
-              strokeWidth={strokeW}
-              strokeLinejoin="round"
-            />
-          </g>
-        );
-      })}
-      {page.bubbles.map((bubble) => (
-        <rect
-          key={bubble.id}
-          x={bubble.x}
-          y={bubble.y}
-          width={Math.max(16, bubble.width)}
-          height={Math.max(12, bubble.height)}
-          rx={bubble.variant === "caption" || bubble.variant === "narration" ? 4 : 24}
-          fill={bubble.fill || "#ffffff"}
-          stroke={bubble.stroke || "#18181b"}
-          strokeWidth={strokeW * 0.7}
-          opacity={0.92}
-        />
-      ))}
-    </svg>
-  );
-};
+const SIDEBAR_THUMB_HORIZONTAL_INSET = 42;
+const SIDEBAR_THUMB_ROW_CHROME = 68;
 
 interface SortablePageCardProps {
+  doc: FumettoDocument;
   page: ComicPage;
   index: number;
   isActive: boolean;
   canDelete: boolean;
   readOnly: boolean;
-  format: PageFormatId;
-  borderColor: string;
+  thumbWidth: number;
+  thumbHeight: number;
   pageLabel: string;
   reorderLabel: string;
   panelsCountLabel: string;
@@ -171,13 +68,14 @@ interface SortablePageCardProps {
 }
 
 const SortablePageCard: React.FC<SortablePageCardProps> = ({
+  doc,
   page,
   index,
   isActive,
   canDelete,
   readOnly,
-  format,
-  borderColor,
+  thumbWidth,
+  thumbHeight,
   pageLabel,
   reorderLabel,
   panelsCountLabel,
@@ -220,10 +118,13 @@ const SortablePageCard: React.FC<SortablePageCardProps> = ({
       }}
     >
       <div className={styles.pagePreviewWrap}>
-        <PageThumbnailSvg
+        <CanvasPageThumb
+          doc={doc}
           page={page}
-          format={format}
-          borderColor={borderColor}
+          width={thumbWidth}
+          height={thumbHeight}
+          isActive={isActive}
+          className={styles.pagePreviewCanvas}
         />
         <span className={styles.pageIndexPill} aria-hidden="true">
           {index + 1}
@@ -289,6 +190,7 @@ export const PageSidebar: React.FC<PageSidebarProps> = ({
   comicStore = useComicStore,
   uiStore = useUiStore,
   onExecuteCommand,
+  paneWidth,
   className,
 }) => {
   const doc = useStore(comicStore, (s) => s.document);
@@ -301,6 +203,40 @@ export const PageSidebar: React.FC<PageSidebarProps> = ({
 
   const i18nCtx = useI18nContext();
   const LL = i18nCtx?.LL?.pages ? i18nCtx.LL : getLL(locale ?? doc.locale);
+
+  const asideRef = useRef<HTMLElement | null>(null);
+  const [measuredPaneWidth, setMeasuredPaneWidth] = useState<number>(
+    paneWidth ?? LEFT_PANE_DEFAULT,
+  );
+
+  useEffect(() => {
+    if (typeof paneWidth === "number" && paneWidth > 0) {
+      return;
+    }
+    const el = asideRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (w > 0) setMeasuredPaneWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [paneWidth]);
+
+  const effectivePaneWidth =
+    typeof paneWidth === "number" && paneWidth > 0
+      ? paneWidth
+      : measuredPaneWidth;
+
+  const { scrollRef, virtualItems, totalSize, thumbWidth, thumbHeight } =
+    useThumbnailVirtualizer({
+      pages: doc.pages,
+      format: doc.format,
+      paneWidth: effectivePaneWidth,
+      horizontalInset: SIDEBAR_THUMB_HORIZONTAL_INSET,
+      rowChromeHeight: SIDEBAR_THUMB_ROW_CHROME,
+      overscan: 3,
+    });
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -443,6 +379,7 @@ export const PageSidebar: React.FC<PageSidebarProps> = ({
 
   return (
     <aside
+      ref={asideRef}
       className={className ? `${styles.leftRail} ${className}` : styles.leftRail}
       aria-label={LL.a11y.pageList()}
     >
@@ -451,40 +388,64 @@ export const PageSidebar: React.FC<PageSidebarProps> = ({
         <span className={styles.railCount}>{doc.pages.length}</span>
       </div>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={handleDragEnd}
+      <InkScrollArea
+        className={styles.railScroll}
+        scrollRef={scrollRef}
+        axis="y"
+        autoHide="leave"
       >
-        <SortableContext items={pageIds} strategy={verticalListSortingStrategy}>
-          <div className={styles.railList} role="list">
-            {doc.pages.map((page, idx) => {
-              const panelCount = Object.keys(page.panels).length;
-              const pageLabel = LL.pages.pageNumber({ index: idx + 1 });
-              return (
-                <SortablePageCard
-                  key={page.id}
-                  page={page}
-                  index={idx}
-                  isActive={page.id === resolvedActivePageId}
-                  canDelete={doc.pages.length > 1}
-                  readOnly={readOnly}
-                  format={doc.format}
-                  borderColor={doc.styleOptions.borderColor}
-                  pageLabel={pageLabel}
-                  reorderLabel={LL.pages.reorderPage({ page: pageLabel })}
-                  panelsCountLabel={LL.pages.panelsCount({ count: panelCount })}
-                  duplicateLabel={LL.pages.duplicatePage()}
-                  deleteLabel={LL.pages.deletePage()}
-                  onSelect={handleSelectPage}
-                  onDuplicate={handleDuplicatePage}
-                  onDelete={handleDeletePage}
-                />
-              );
-            })}
-          </div>
-        </SortableContext>
-      </DndContext>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext items={pageIds} strategy={verticalListSortingStrategy}>
+            <div className={styles.railVirtualWrap}>
+              <div
+                className={styles.railVirtualList}
+                role="list"
+                style={{ height: `${totalSize}px` }}
+              >
+                {virtualItems.map((virtualRow) => {
+                  const idx = virtualRow.index;
+                  const page = doc.pages[idx];
+                  if (!page) return null;
+                  const panelCount = Object.keys(page.panels).length;
+                  const pageLabel = LL.pages.pageNumber({ index: idx + 1 });
+                  return (
+                    <div
+                      key={page.id}
+                      className={styles.railVirtualRow}
+                      style={{
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                    >
+                      <SortablePageCard
+                        doc={doc}
+                        page={page}
+                        index={idx}
+                        isActive={page.id === resolvedActivePageId}
+                        canDelete={doc.pages.length > 1}
+                        readOnly={readOnly}
+                        thumbWidth={thumbWidth}
+                        thumbHeight={thumbHeight}
+                        pageLabel={pageLabel}
+                        reorderLabel={LL.pages.reorderPage({ page: pageLabel })}
+                        panelsCountLabel={LL.pages.panelsCount({ count: panelCount })}
+                        duplicateLabel={LL.pages.duplicatePage()}
+                        deleteLabel={LL.pages.deletePage()}
+                        onSelect={handleSelectPage}
+                        onDuplicate={handleDuplicatePage}
+                        onDelete={handleDeletePage}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </SortableContext>
+        </DndContext>
+      </InkScrollArea>
 
       {!readOnly && (
         <div className={styles.railFooter}>

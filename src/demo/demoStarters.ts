@@ -6,7 +6,11 @@ import {
   DEFAULT_IMAGE_TRANSFORM,
   getComicTheme,
 } from "@/model/presets";
-import { createStarterDocument, exampleArt } from "@/model/starterComics";
+import {
+  createPythagorasMathStarter,
+  createStarterDocument,
+  exampleArt,
+} from "@/model/starterComics";
 import type {
   FumettoDocument,
   FumettoLocale,
@@ -17,6 +21,7 @@ import type {
 
 export type DemoStarterId =
   | "photosynthesis"
+  | "pythagoras-math"
   | "velvet-revolution"
   | "first-aid"
   | "bees-worksheet"
@@ -25,6 +30,7 @@ export type DemoStarterId =
 
 export const DEMO_STARTER_IDS: readonly DemoStarterId[] = [
   "photosynthesis",
+  "pythagoras-math",
   "velvet-revolution",
   "first-aid",
   "bees-worksheet",
@@ -284,6 +290,9 @@ export function createDemoStarterDocument(
     case "photosynthesis":
       doc = createStarterDocument("illustrated-science", locale);
       break;
+    case "pythagoras-math":
+      doc = createPythagorasMathStarter(locale);
+      break;
     case "velvet-revolution":
       doc = buildVelvetRevolution(locale);
       break;
@@ -363,6 +372,13 @@ export const DEMO_GALLERY_COPY: Readonly<Record<FumettoLocale, DemoGalleryCopy>>
           "6-panel A4 biology strip showing sunlight, water, CO₂, chloroplasts, glucose, and oxygen.",
         formatLabel: "A4 Portrait",
       },
+      "pythagoras-math": {
+        shortLabel: "Pythagoras (Math & FIM)",
+        title: "Pythagorean Theorem: The Ladder Puzzle",
+        description:
+          "4-panel 16:9 math comic with MathLive LaTeX equations and partial fill-in-the-middle blanks.",
+        formatLabel: "16:9 Projection",
+      },
       "velvet-revolution": {
         shortLabel: "Velvet Revolution",
         title: "Velvet Revolution 1989 (16:9 Classroom)",
@@ -421,6 +437,13 @@ export const DEMO_GALLERY_COPY: Readonly<Record<FumettoLocale, DemoGalleryCopy>>
         description:
           "Šestipanelový přírodopisný komiks A4 o světle, vodě, CO₂, chloroplastech, glukóze a kyslíku.",
         formatLabel: "A4 na výšku",
+      },
+      "pythagoras-math": {
+        shortLabel: "Pythagorova věta (matematika)",
+        title: "Pythagorova věta: Hádanka se žebříkem",
+        description:
+          "Čtyřpanelový matematický komiks 16:9 se vzorci LaTeX a částečným zakrýváním pro doplňovačku.",
+        formatLabel: "Projekce 16:9",
       },
       "velvet-revolution": {
         shortLabel: "Sametová revoluce",
@@ -481,6 +504,13 @@ export const DEMO_GALLERY_COPY: Readonly<Record<FumettoLocale, DemoGalleryCopy>>
           "Šesťpanelový prírodovedný komiks A4 o svetle, vode, CO₂, chloroplastoch, glukóze a kyslíku.",
         formatLabel: "A4 na výšku",
       },
+      "pythagoras-math": {
+        shortLabel: "Pytagorova veta (matematika)",
+        title: "Pytagorova veta: Hádanka s rebríkom",
+        description:
+          "Štvorpanelový matematický komiks 16:9 so vzorcami LaTeX a čiastočným zakrývaním na doplňovačku.",
+        formatLabel: "Projekcia 16:9",
+      },
       "velvet-revolution": {
         shortLabel: "Nežná revolúcia",
         title: "Nežná revolúcia 1989 (Tabuľa 16:9)",
@@ -540,6 +570,13 @@ export const DEMO_GALLERY_COPY: Readonly<Record<FumettoLocale, DemoGalleryCopy>>
           "Sześciokadrowy komiks biologiczny A4 o świetle, wodzie, CO₂, chloroplastach, glukozie i tlenie.",
         formatLabel: "A4 pionowo",
       },
+      "pythagoras-math": {
+        shortLabel: "Twierdzenie Pitagorasa (matematyka)",
+        title: "Twierdzenie Pitagorasa: Zagadka z drabiną",
+        description:
+          "Czterokadrowy komiks matematyczny 16:9 ze wzorami LaTeX i częściowymi lukami do uzupełnienia.",
+        formatLabel: "Projekcja 16:9",
+      },
       "velvet-revolution": {
         shortLabel: "Aksamitna rewolucja",
         title: "Aksamitna rewolucja 1989 (Tablica 16:9)",
@@ -582,6 +619,8 @@ function getStarterPreviewUrl(id: DemoStarterId): string {
   switch (id) {
     case "photosynthesis":
       return exampleArt("photo-1.webp");
+    case "pythagoras-math":
+      return exampleArt("pythagoras-1.webp");
     case "velvet-revolution":
       return exampleArt("velvet-2.webp");
     case "first-aid":
@@ -610,6 +649,7 @@ export function getDemoStarterMeta(
     { workflow: keyof DemoGalleryCopy["workflows"]; panelCount: number; grades: string }
   > = {
     photosynthesis: { workflow: "illustrated", panelCount: 6, grades: "4–7" },
+    "pythagoras-math": { workflow: "worksheet", panelCount: 4, grades: "6–9" },
     "velvet-revolution": { workflow: "projection", panelCount: 4, grades: "6–9" },
     "first-aid": { workflow: "wordless", panelCount: 4, grades: "3–8" },
     "bees-worksheet": { workflow: "worksheet", panelCount: 6, grades: "3–6" },

@@ -227,6 +227,14 @@ export const TopBar: React.FC<TopBarProps> = ({
     left: 12,
   });
 
+  const [bubblesMenuOpen, setBubblesMenuOpen] = useState(false);
+  const bubblesMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const bubblesMenuPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [bubblesMenuPos, setBubblesMenuPos] = useState<{ top: number; left: number }>({
+    top: 56,
+    left: 640,
+  });
+
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [layoutAnchorEl, setLayoutAnchorEl] = useState<HTMLButtonElement | null>(null);
 
@@ -277,6 +285,46 @@ export const TopBar: React.FC<TopBarProps> = ({
       window.removeEventListener("resize", update);
     };
   }, [fileMenuOpen]);
+
+  // Bubbles / Dialogue mode popover positioning & dismiss
+  useEffect(() => {
+    if (!bubblesMenuOpen || !bubblesMenuBtnRef.current) return;
+    const update = () => {
+      const rect = bubblesMenuBtnRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+      setBubblesMenuPos({
+        top: rect.bottom + 8,
+        left: Math.max(12, Math.min(rect.right - 244, vw - 256)),
+      });
+    };
+    update();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        bubblesMenuPopoverRef.current?.contains(target) ||
+        bubblesMenuBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setBubblesMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setBubblesMenuOpen(false);
+        bubblesMenuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", update);
+    };
+  }, [bubblesMenuOpen]);
 
   // Sticker popover positioning & dismiss
   useEffect(() => {
@@ -446,6 +494,38 @@ export const TopBar: React.FC<TopBarProps> = ({
   );
 
   const { coloringMode, wordlessMode, worksheetBlankBubbles } = doc.styleOptions;
+  const activeBubblesMode: "show" | "worksheet" | "wordless" = wordlessMode
+    ? "wordless"
+    : worksheetBlankBubbles
+      ? "worksheet"
+      : "show";
+  const BubblesModeIcon =
+    activeBubblesMode === "wordless"
+      ? MessageSquareOff
+      : activeBubblesMode === "worksheet"
+        ? ClipboardList
+        : MessageCircle;
+  const bubblesModeShortLabel =
+    activeBubblesMode === "wordless"
+      ? LL.topBar.bubblesModeWordlessShort()
+      : activeBubblesMode === "worksheet"
+        ? LL.topBar.bubblesModeWorksheetShort()
+        : LL.topBar.bubblesModeShowShort();
+  const handleSelectBubblesMode = useCallback(
+    (mode: "show" | "worksheet" | "wordless") => {
+      setBubblesMenuOpen(false);
+      if (readOnly) return;
+      dispatchCommand({
+        type: "comic.setStyleOptions",
+        payload: {
+          wordlessMode: mode === "wordless",
+          worksheetBlankBubbles: mode === "worksheet",
+        },
+        meta: { source: "ui", label: "Change bubbles mode", commit: true },
+      });
+    },
+    [dispatchCommand, readOnly],
+  );
   const displayTitle = titleValue || LL.untitledComic();
   const titleSizer = `${displayTitle}\u00a0`;
 
@@ -653,49 +733,25 @@ export const TopBar: React.FC<TopBarProps> = ({
           </button>
 
           <button
-            type="button"
-            className={`${styles.chipBtn} ${wordlessMode ? styles.chipBtnActive : ""}`}
-            disabled={readOnly}
-            aria-pressed={wordlessMode}
-            aria-label={LL.topBar.wordlessMode()}
-            data-tooltip={LL.topBar.wordlessMode()}
-            data-tooltip-placement="bottom"
-            onClick={() =>
-              dispatchCommand({
-                type: "comic.toggleWordlessMode",
-                payload: { enabled: !wordlessMode },
-                meta: { source: "ui", label: "Toggle wordless mode", commit: true },
-              })
-            }
-          >
-            <MessageSquareOff size={14} strokeWidth={2} />
-            <span className={`${styles.chipLabel} ${styles.chipLabelOptional}`}>
-              {LL.topBar.wordlessMode()}
-            </span>
-          </button>
-
-          <button
+            ref={bubblesMenuBtnRef}
             type="button"
             className={`${styles.chipBtn} ${
-              worksheetBlankBubbles ? styles.chipBtnActive : ""
+              activeBubblesMode !== "show" ? styles.chipBtnActive : ""
             }`}
             disabled={readOnly}
-            aria-pressed={worksheetBlankBubbles}
-            aria-label={LL.topBar.worksheetMode()}
-            data-tooltip={LL.topBar.worksheetMode()}
+            data-overlay-open={bubblesMenuOpen ? "" : undefined}
+            data-tooltip={LL.topBar.bubblesMode()}
             data-tooltip-placement="bottom"
-            onClick={() =>
-              dispatchCommand({
-                type: "comic.toggleWorksheetBlankBubbles",
-                payload: { enabled: !worksheetBlankBubbles },
-                meta: { source: "ui", label: "Toggle worksheet mode", commit: true },
-              })
-            }
+            aria-label={LL.topBar.bubblesMode()}
+            aria-haspopup="menu"
+            aria-expanded={bubblesMenuOpen}
+            onClick={() => setBubblesMenuOpen((prev) => !prev)}
           >
-            <ClipboardList size={14} strokeWidth={2} />
+            <BubblesModeIcon size={14} strokeWidth={2} />
             <span className={`${styles.chipLabel} ${styles.chipLabelOptional}`}>
-              {LL.topBar.worksheetMode()}
+              {bubblesModeShortLabel}
             </span>
+            <ChevronDown size={12} strokeWidth={2.2} aria-hidden="true" />
           </button>
 
           <div className={styles.topBarDivider} />
@@ -832,6 +888,62 @@ export const TopBar: React.FC<TopBarProps> = ({
               </span>
             </span>
           </button>
+        </div>
+      )}
+
+      {/* Dialogue / Bubbles Mode 3-option Ink Popover */}
+      {bubblesMenuOpen && (
+        <div
+          ref={bubblesMenuPopoverRef}
+          className={styles.fileMenuPopover}
+          role="menu"
+          aria-label={LL.topBar.bubblesMode()}
+          style={{ top: bubblesMenuPos.top, left: bubblesMenuPos.left }}
+        >
+          <div className={styles.fileMenuSectionTitle}>
+            {LL.topBar.bubblesMode()}
+          </div>
+          {(
+            [
+              {
+                id: "show",
+                label: LL.topBar.bubblesModeShow(),
+                Icon: MessageCircle,
+              },
+              {
+                id: "worksheet",
+                label: LL.topBar.bubblesModeWorksheet(),
+                Icon: ClipboardList,
+              },
+              {
+                id: "wordless",
+                label: LL.topBar.bubblesModeWordless(),
+                Icon: MessageSquareOff,
+              },
+            ] as const
+          ).map(({ id, label, Icon }) => {
+            const isSelected = activeBubblesMode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isSelected}
+                className={`${styles.fileMenuItem} ${
+                  isSelected ? styles.fileMenuItemActive : ""
+                }`}
+                onClick={() => handleSelectBubblesMode(id)}
+              >
+                <span className={styles.fileMenuItemLead}>
+                  <Icon size={14} strokeWidth={2} aria-hidden="true" />
+                  <span className={styles.fileMenuItemLabel}>{label}</span>
+                </span>
+                {isSelected && (
+                  <Check size={14} strokeWidth={2.2} aria-hidden="true" />
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
 

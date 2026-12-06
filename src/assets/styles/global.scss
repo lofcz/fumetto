@@ -1,4 +1,60 @@
+@import "overlayscrollbars/overlayscrollbars.css";
 @import "./tooltip.scss";
+@import "./math-fim.scss";
+
+html,
+body,
+#root,
+#fumetto-shell {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+#fumetto-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+#fumetto-portals,
+.fumetto-embed-portal {
+  position: absolute;
+  inset: 0;
+  z-index: 4000;
+  pointer-events: none;
+}
+
+#fumetto-portals > *,
+.fumetto-embed-portal > * {
+  pointer-events: auto;
+}
+
+// OverlayScrollbars Ink theme: subtle 5px thin pill handle with transparent track & smooth fade
+.os-theme-ink {
+  box-sizing: border-box;
+  --os-size: 9px;
+  --os-padding-perpendicular: 2px;
+  --os-padding-axis: 3px;
+  --os-track-border-radius: 999px;
+  --os-track-bg: transparent;
+  --os-track-bg-hover: transparent;
+  --os-track-bg-active: transparent;
+  --os-handle-border-radius: 999px;
+  --os-handle-bg: rgba(24, 24, 27, 0.18);
+  --os-handle-bg-hover: rgba(24, 24, 27, 0.34);
+  --os-handle-bg-active: rgba(24, 24, 27, 0.46);
+  --os-handle-min-size: 28px;
+  --os-handle-perpendicular-size: 100%;
+  --os-handle-perpendicular-size-hover: 100%;
+  --os-handle-perpendicular-size-active: 100%;
+  --os-handle-interactive-area-offset: 4px;
+}
+
+.os-theme-ink.os-scrollbar {
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
 
 // Shared Ink CSS custom properties & base typography applied inside every Fumetto scope.
 @mixin fumetto-scope-base($standalone: false) {

@@ -16,6 +16,7 @@ import {
   type BubbleTailGeometry,
   type ThoughtDot,
 } from "./tails";
+import { textHasPartialFimBlanks } from "../utils/bubbleMathFim";
 
 export interface BubbleVisualDefaults {
   fill: string;
@@ -1012,9 +1013,14 @@ export function buildBubbleSvg(
     !options?.worksheetBlankBubbles &&
     bubble.text.trim().length > 0;
 
+  const isPartialFimWorksheet =
+    Boolean(options?.worksheetBlankBubbles) &&
+    textHasPartialFimBlanks(bubble.text);
+
   const shouldRenderGuides =
-    (bubble.variant === "blank-fill" && !hasFilledBlankText) ||
-    (Boolean(options?.worksheetBlankBubbles) && bubble.variant !== "sfx");
+    !isPartialFimWorksheet &&
+    ((bubble.variant === "blank-fill" && !hasFilledBlankText) ||
+      (Boolean(options?.worksheetBlankBubbles) && bubble.variant !== "sfx"));
 
   const guideLinesY = shouldRenderGuides ? computeGuideLinesY(textBox) : undefined;
 
@@ -1219,6 +1225,9 @@ export function shouldRenderBubbleGuideLines(params: {
   isEditing: boolean;
   guideLinesY?: readonly number[];
 }): boolean {
+  if (params.worksheetBlankBubbles && textHasPartialFimBlanks(params.text)) {
+    return false;
+  }
   const isWorksheetBlank =
     params.variant === "blank-fill" ||
     (params.worksheetBlankBubbles && params.variant !== "sfx");

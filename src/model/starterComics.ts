@@ -20,7 +20,8 @@ export type StarterComicId =
   | "illustrated-science"
   | "wordless-first-aid"
   | "coloring-fable"
-  | "worksheet-dialogue";
+  | "worksheet-dialogue"
+  | "pythagoras-math";
 
 export interface StarterComicMeta {
   id: StarterComicId;
@@ -53,6 +54,12 @@ export const STARTER_COMICS: readonly StarterComicMeta[] = Object.freeze([
     workflow: "worksheet",
     panelCount: 6,
     recommendedGrades: "3–6",
+  }),
+  Object.freeze({
+    id: "pythagoras-math",
+    workflow: "worksheet",
+    panelCount: 4,
+    recommendedGrades: "6–9",
   }),
 ]);
 
@@ -99,6 +106,13 @@ const BEES_WORKSHEET_ART_FILES = [
   "bees-4.webp",
   "bees-5.webp",
   "bees-6.webp",
+] as const;
+
+const PYTHAGORAS_MATH_ART_FILES = [
+  "pythagoras-1.webp",
+  "pythagoras-2.webp",
+  "pythagoras-3.webp",
+  "pythagoras-4.webp",
 ] as const;
 
 const COLORING_FABLE_ART: readonly string[] = [
@@ -587,6 +601,114 @@ const WORKSHEET_COPY: Readonly<Record<FumettoLocale, WorksheetCopy>> = {
       "4. Kwiat jabłoni",
       "5. Rośnie owoc",
       "6. Powrót do ula",
+    ],
+  },
+};
+
+interface PythagorasCopy {
+  title: string;
+  description: string;
+  subject: string;
+  pageTitle: string;
+  teacherName: string;
+  studentName: string;
+  teacherDesc: string;
+  studentDesc: string;
+  captions: readonly [string, string, string, string];
+  bubbles: readonly [string, string, string, string];
+}
+
+const PYTHAGORAS_COPY: Readonly<Record<FumettoLocale, PythagorasCopy>> = {
+  en: {
+    title: "Pythagorean Theorem: The Ladder Puzzle",
+    description:
+      "Four-panel 16:9 math comic combining typeset LaTeX equations with partial fill-in-the-middle (FIM) blanks.",
+    subject: "Mathematics",
+    pageTitle: "Solving Right Triangles with Pythagoras",
+    teacherName: "Prof. Ada",
+    studentName: "Matěj",
+    teacherDesc: "Geometry teacher holding a wooden set square and chalk.",
+    studentDesc: "Eighth-grade student measuring a garden ladder with a tape measure.",
+    captions: [
+      "1. Right triangle against the wall",
+      "2. Squares on the triangle sides",
+      "3. Calculate the hypotenuse",
+      "4. Your turn to solve!",
+    ],
+    bubbles: [
+      "Look at the ladder against the wall — it forms a [[right triangle]] with legs $a = 3\\text{ m}$ and $b = 4\\text{ m}$!",
+      "Pythagoras showed that on any right triangle, the squares on the legs match the square on the [[hypotenuse]]: $a^2 + \\blank{b^2} = c^2$.",
+      "Let's plug in our numbers: $3^2 + 4^2 = 9 + 16 = \\blank{25}$, so $c = \\sqrt{25} = \\box\\text{ m}$!",
+      "Your turn! If a taller ladder has legs $6\\text{ m}$ and $8\\text{ m}$, how long is it? $c = \\sqrt{6^2 + 8^2} = \\box\\text{ m}$",
+    ],
+  },
+  cs: {
+    title: "Pythagorova věta: Hádanka se žebříkem",
+    description:
+      "Čtyřpanelový matematický komiks 16:9 se vzorci LaTeX a částečnými doplňovacími poli (FIM).",
+    subject: "Matematika",
+    pageTitle: "Pythagorova věta v praxi",
+    teacherName: "Prof. Ada",
+    studentName: "Matěj",
+    teacherDesc: "Učitelka matematiky s dřevěným trojúhelníkem a křídou.",
+    studentDesc: "Žák osmé třídy měřící zahradní žebřík svinovacím metrem.",
+    captions: [
+      "1. Pravoúhlý trojúhelník u zdi",
+      "2. Čtverce nad stranami",
+      "3. Výpočet délky přepony",
+      "4. Teď jsi na řadě!",
+    ],
+    bubbles: [
+      "Podívej se na žebřík opřený o zeď — tvoří [[pravoúhlý trojúhelník]] s odvěsnami $a = 3\\text{ m}$ a $b = 4\\text{ m}$!",
+      "Pythagoras ukázal, že součet obsahů čtverců nad odvěsnami se rovná obsahu čtverce nad [[přeponou]]: $a^2 + \\blank{b^2} = c^2$.",
+      "Dosaďme naše čísla: $3^2 + 4^2 = 9 + 16 = \\blank{25}$, takže $c = \\sqrt{25} = \\box\\text{ m}$!",
+      "Tvůj úkol! Když má vyšší žebřík odvěsny $6\\text{ m}$ a $8\\text{ m}$, jak je dlouhý? $c = \\sqrt{6^2 + 8^2} = \\box\\text{ m}$",
+    ],
+  },
+  sk: {
+    title: "Pytagorova veta: Hádanka s rebríkom",
+    description:
+      "Štvorpanelový matematický komiks 16:9 so vzorcami LaTeX a čiastočnými dopĺňacími poľami (FIM).",
+    subject: "Matematika",
+    pageTitle: "Pytagorova veta v praxi",
+    teacherName: "Prof. Ada",
+    studentName: "Matej",
+    teacherDesc: "Učiteľka matematiky s dreveným pravítkom a kriedou.",
+    studentDesc: "Žiak ôsmeho ročníka merajúci záhradný rebrík metrom.",
+    captions: [
+      "1. Pravouhlý trojuholník pri stene",
+      "2. Štvorce nad stranami",
+      "3. Výpočet dĺžky prepony",
+      "4. Teraz si na rade!",
+    ],
+    bubbles: [
+      "Pozri sa na rebrík opretý o stenu — tvorí [[pravouhlý trojuholník]] s odvesnami $a = 3\\text{ m}$ a $b = 4\\text{ m}$!",
+      "Pytagoras ukázal, že súčet obsahov štvorcov nad odvesnami sa rovná obsahu štvorca nad [[preponou]]: $a^2 + \\blank{b^2} = c^2$.",
+      "Dosaďme naše čísla: $3^2 + 4^2 = 9 + 16 = \\blank{25}$, takže $c = \\sqrt{25} = \\box\\text{ m}$!",
+      "Tvoja úloha! Ak má vyšší rebrík odvesny $6\\text{ m}$ a $8\\text{ m}$, aký je dlhý? $c = \\sqrt{6^2 + 8^2} = \\box\\text{ m}$",
+    ],
+  },
+  pl: {
+    title: "Twierdzenie Pitagorasa: Zagadka z drabiną",
+    description:
+      "Czterokadrowy komiks matematyczny 16:9 ze wzorami LaTeX i częściowymi lukami do uzupełnienia (FIM).",
+    subject: "Matematyka",
+    pageTitle: "Twierdzenie Pitagorasa w praktyce",
+    teacherName: "Prof. Ada",
+    studentName: "Maciek",
+    teacherDesc: "Nauczycielka matematyki z drewnianą ekierką i kredą.",
+    studentDesc: "Uczeń ósmej klasy mierzący ogrodową drabinę miarką.",
+    captions: [
+      "1. Trójkąt prostokątny przy ścianie",
+      "2. Kwadraty na bokach",
+      "3. Obliczamy przeciwprostokątną",
+      "4. Teraz Twoja kolej!",
+    ],
+    bubbles: [
+      "Spójrz na drabinę opartą o ścianę — tworzy [[trójkąt prostokątny]] o przyprostokątnych $a = 3\\text{ m}$ i $b = 4\\text{ m}$!",
+      "Pitagoras pokazał, że suma pól kwadratów na przyprostokątnych równa się polu kwadratu na [[przeciwprostokątnej]]: $a^2 + \\blank{b^2} = c^2$.",
+      "Podstawmy nasze liczby: $3^2 + 4^2 = 9 + 16 = \\blank{25}$, więc $c = \\sqrt{25} = \\box\\text{ m}$!",
+      "Twoje zadanie! Jeśli wyższa drabina ma przyprostokątne $6\\text{ m}$ i $8\\text{ m}$, jaka jest jej długość? $c = \\sqrt{6^2 + 8^2} = \\box\\text{ m}$",
     ],
   },
 };
@@ -1114,11 +1236,127 @@ function buildWorksheetDialogue(locale: FumettoLocale): FumettoDocument {
   };
 }
 
+export function createPythagorasMathStarter(
+  locale: FumettoLocale = "en",
+): FumettoDocument {
+  const copy = PYTHAGORAS_COPY[locale] ?? PYTHAGORAS_COPY.en;
+  const theme = getComicTheme("franco-belgian");
+  const panelIds = ["pyth_p1", "pyth_p2", "pyth_p3", "pyth_p4"] as const;
+
+  const { frameTree } = buildLayoutFrameTree(
+    "four-grid",
+    (i) => panelIds[i] ?? `pyth_p${i + 1}`,
+  );
+
+  const characters: CharacterSheet[] = [
+    {
+      id: "char_ada",
+      name: copy.teacherName,
+      description: copy.teacherDesc,
+      palette: ["#1d4ed8", "#f59e0b", "#18181b"],
+    },
+    {
+      id: "char_matej",
+      name: copy.studentName,
+      description: copy.studentDesc,
+      palette: ["#0f766e", "#f97316", "#fed7aa"],
+    },
+  ];
+
+  const panels: Record<string, ComicPanel> = {};
+  panelIds.forEach((panelId, i) => {
+    panels[panelId] = {
+      id: panelId,
+      imageUrl: exampleArt(PYTHAGORAS_MATH_ART_FILES[i]!),
+      imageTransform: { ...DEFAULT_IMAGE_TRANSFORM },
+      backgroundColor: theme.panelBackground,
+      caption: copy.captions[i],
+      captionPosition: "top",
+      characterIds: i === 3 ? ["char_matej"] : ["char_ada", "char_matej"],
+      altText: copy.captions[i],
+    };
+  });
+
+  // Classroom 16:9 (1280 x 720), margin 24, gutter 16 -> each panel ~608 x 328
+  const colX = [24, 648] as const;
+  const rowY = [24, 368] as const;
+
+  const bubbles: ComicBubble[] = panelIds.map((panelId, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const px = colX[col]!;
+    const py = rowY[row]!;
+    return {
+      id: `pyth_b${i + 1}`,
+      panelId,
+      variant: "speech",
+      x: px + (col === 0 ? 18 : 236),
+      y: py + 44,
+      width: 352,
+      height: 112,
+      text: copy.bubbles[i]!,
+      speaker: i === 3 ? copy.studentName : copy.teacherName,
+      fontFamily: theme.defaultFontFamily,
+      fontSize: 15,
+      textAlign: "center",
+      fill: theme.bubbleFill,
+      stroke: theme.bubbleStroke,
+      strokeWidth: theme.bubbleStrokeWidth,
+      textColor: theme.bubbleTextColor,
+      tail: {
+        enabled: true,
+        tipX: px + (col === 0 ? 235 : 350),
+        tipY: py + 196,
+        bend: col === 0 ? 16 : -16,
+        baseWidth: 18,
+        style: "curved",
+      },
+      zIndex: i + 1,
+    };
+  });
+
+  return {
+    version: 1,
+    id: `starter_pythagoras_${nanoid(6)}`,
+    title: copy.title,
+    description: copy.description,
+    subject: copy.subject,
+    gradeLevel: "6–9",
+    locale,
+    format: "classroom-16x9",
+    themeId: "franco-belgian",
+    readingDirection: "ltr",
+    styleOptions: createDefaultStyleOptions("franco-belgian"),
+    characters,
+    pages: [
+      {
+        id: "page_pythagoras_1",
+        title: copy.pageTitle,
+        backgroundColor: theme.pageBackground,
+        margin: 24,
+        gutter: 16,
+        layoutId: "four-grid",
+        frameTree,
+        panels,
+        bubbles,
+        stickers: [],
+        inkStrokes: [],
+      },
+    ],
+    meta: {
+      starterId: "pythagoras-math",
+      demoStarterId: "pythagoras-math",
+      workflow: "worksheet",
+    },
+  };
+}
+
 const STARTER_ALIASES: Readonly<Record<string, StarterComicId>> = {
   photosynthesis: "illustrated-science",
   "velvet-revolution": "illustrated-science",
   "first-aid": "wordless-first-aid",
   "bees-worksheet": "worksheet-dialogue",
+  pythagoras: "pythagoras-math",
 };
 
 function resolveStarterId(id: string): StarterComicId {
@@ -1126,7 +1364,8 @@ function resolveStarterId(id: string): StarterComicId {
     id === "illustrated-science" ||
     id === "wordless-first-aid" ||
     id === "coloring-fable" ||
-    id === "worksheet-dialogue"
+    id === "worksheet-dialogue" ||
+    id === "pythagoras-math"
   ) {
     return id;
   }
@@ -1147,5 +1386,7 @@ export function createStarterDocument(
       return buildColoringFable(locale);
     case "worksheet-dialogue":
       return buildWorksheetDialogue(locale);
+    case "pythagoras-math":
+      return createPythagorasMathStarter(locale);
   }
 }

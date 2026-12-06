@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
+import { ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
 import type React from "react";
 import {
   useCallback,
@@ -58,6 +58,7 @@ import {
   type PaneSizePreference,
 } from "./paneSize";
 import { TopBar } from "./TopBar";
+import { setLeftPaneDragging as setThumbLeftPaneDragging } from "./thumbnails/thumbScheduler";
 import styles from "./EditorShell.module.scss";
 
 export {
@@ -69,40 +70,30 @@ export {
 };
 
 const NARROW_RIGHT_PANEL_PX = 1100;
-const NARROW_LEFT_PANEL_PX = 840;
+const NARROW_LEFT_PANEL_PX = 720;
 
 const PANEL_TOGGLE_COPY: Readonly<
   Record<
     FumettoLocale,
     {
-      collapseLeft: string;
-      expandLeft: string;
       collapseRight: string;
       expandRight: string;
     }
   >
 > = {
   en: {
-    collapseLeft: "Hide pages panel",
-    expandLeft: "Show pages panel",
     collapseRight: "Hide inspector panel",
     expandRight: "Show inspector panel",
   },
   cs: {
-    collapseLeft: "Skrýt panel stránek",
-    expandLeft: "Zobrazit panel stránek",
     collapseRight: "Skrýt panel vlastností",
     expandRight: "Zobrazit panel vlastností",
   },
   sk: {
-    collapseLeft: "Skryť panel strán",
-    expandLeft: "Zobraziť panel strán",
     collapseRight: "Skryť panel vlastností",
     expandRight: "Zobraziť panel vlastností",
   },
   pl: {
-    collapseLeft: "Ukryj panel stron",
-    expandLeft: "Pokaż panel stron",
     collapseRight: "Ukryj panel właściwości",
     expandRight: "Pokaż panel właściwości",
   },
@@ -227,14 +218,13 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const stageColumnRef = useRef<HTMLElement | null>(null);
   const autoFittedKeyRef = useRef<string | null>(null);
 
-  // 1:1 Fika smooth-morph collapsible + drag-resizable left & right panels
-  const leftPanelPinnedRef = useRef<"open" | "closed" | null>(null);
+  // 1:1 Fika layout: drag-resizable left rail (auto-hidden only below 720px) + smooth collapsible right inspector
   const rightPanelPinnedRef = useRef<"open" | "closed" | null>(null);
 
   const applyLeftPanelAuto = useCallback(
     (width: number) => {
-      const pinned = leftPanelPinnedRef.current;
-      const nextOpen = pinned ? pinned === "open" : width > NARROW_LEFT_PANEL_PX;
+      if (!(width > 0)) return;
+      const nextOpen = width >= NARROW_LEFT_PANEL_PX;
       if (uiStore.getState().leftSidebarOpen !== nextOpen) {
         uiStore.getState().setPreference("leftSidebarOpen", nextOpen);
       }
@@ -244,6 +234,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
 
   const applyRightPanelAuto = useCallback(
     (width: number) => {
+      if (!(width > 0)) return;
       const pinned = rightPanelPinnedRef.current;
       const nextOpen = pinned ? pinned === "open" : width > NARROW_RIGHT_PANEL_PX;
       if (uiStore.getState().rightSidebarOpen !== nextOpen) {
@@ -252,12 +243,6 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     },
     [uiStore],
   );
-
-  const toggleLeftPanel = useCallback(() => {
-    const nextOpen = !uiStore.getState().leftSidebarOpen;
-    leftPanelPinnedRef.current = nextOpen ? "open" : "closed";
-    setPreference("leftSidebarOpen", nextOpen);
-  }, [uiStore, setPreference]);
 
   const toggleRightPanel = useCallback(() => {
     const nextOpen = !uiStore.getState().rightSidebarOpen;
@@ -268,7 +253,6 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const [panelMotionReady, setPanelMotionReady] = useState(false);
   const panelMotionReadyRef = useRef(false);
 
-  const leftDockOpen = leftSidebarOpen;
   const rightDockOpen = rightSidebarOpen;
 
   const [leftPaneWidth, setLeftPaneWidth] = useState(() =>
@@ -342,6 +326,12 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     applyHostLayoutRef.current = applyHostLayout;
   }, [applyHostLayout]);
 
+  useEffect(() => {
+    return () => {
+      setThumbLeftPaneDragging(false);
+    };
+  }, []);
+
   const onLeftPaneResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !leftSidebarOpen) return;
     event.preventDefault();
@@ -351,6 +341,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     const startWidth = leftPaneWidthRef.current;
     leftPaneDraggingRef.current = true;
     setLeftPaneDragging(true);
+    setThumbLeftPaneDragging(true);
 
     const onMove = (moveEvent: PointerEvent) => {
       const hostWidth = editorRootRef.current?.clientWidth;
@@ -372,6 +363,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       );
       leftPaneDraggingRef.current = false;
       setLeftPaneDragging(false);
+      setThumbLeftPaneDragging(false);
     };
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", onUp);
@@ -574,9 +566,6 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     }
   }, [activePage, activePageId, resolvedPageIndex, setActivePageId, setActivePageIndex]);
 
-  const leftToggleLabel = leftDockOpen
-    ? toggleCopy.collapseLeft
-    : toggleCopy.expandLeft;
   const rightToggleLabel = rightDockOpen
     ? toggleCopy.collapseRight
     : toggleCopy.expandRight;
@@ -589,6 +578,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     <div
       ref={editorRootRef}
       className={rootClassName}
+      data-resizing={leftPaneDragging || rightPaneDragging ? "true" : undefined}
       style={
         {
           "--left-pane-width": `${leftPaneWidth}px`,
@@ -615,63 +605,30 @@ export const EditorShell: React.FC<EditorShellProps> = ({
       )}
 
       <div className={styles.workspace}>
-        {/* Left Pages Panel — 1:1 Fika collapsible + drag-resizable slot */}
-        {!hidePageSidebar && (
-          <div
-            className={[
-              styles.leftPanelSlot,
-              leftDockOpen ? styles.docked : "",
-              !panelMotionReady || leftPaneDragging || hostResizing
-                ? styles.instant
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            <div className={styles.leftPanelClip}>
-              <PageSidebar
-                comicStore={comicStore}
-                uiStore={uiStore}
-                onExecuteCommand={onExecuteCommand}
-              />
-            </div>
+        {/* Left Pages Panel — 1:1 Fika drag-resizable rail + centered gap separator (auto-hidden < 720px) */}
+        {!hidePageSidebar && leftSidebarOpen && (
+          <>
+            <PageSidebar
+              comicStore={comicStore}
+              uiStore={uiStore}
+              onExecuteCommand={onExecuteCommand}
+              paneWidth={leftPaneWidth}
+            />
             <div
               className={[
                 styles.layoutSeparator,
-                styles.leftPanelResizer,
                 leftPaneDragging ? styles.resizerActive : "",
               ]
                 .filter(Boolean)
                 .join(" ")}
               role="separator"
               aria-orientation="vertical"
-              aria-hidden={!leftDockOpen}
               aria-valuemin={LEFT_PANE_MIN}
               aria-valuemax={LEFT_PANE_MAX}
               aria-valuenow={leftPaneWidth}
               onPointerDown={onLeftPaneResizePointerDown}
             />
-            <button
-              type="button"
-              className={[
-                styles.leftPanelToggle,
-                !leftDockOpen ? styles.collapsed : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              data-tooltip={leftToggleLabel}
-              data-tooltip-placement="right"
-              aria-label={leftToggleLabel}
-              aria-expanded={leftDockOpen}
-              onClick={toggleLeftPanel}
-            >
-              <ChevronLeft
-                size={14}
-                strokeWidth={2}
-                className={styles.toggleChevron}
-              />
-            </button>
-          </div>
+          </>
         )}
 
         <main ref={stageColumnRef} className={styles.stageColumn}>

@@ -2,12 +2,21 @@
 @import "tippy.js/animations/scale.css";
 
 .tippy-box[data-theme~='tooltip'] {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
   background-color: #262626;
   color: #fff;
-  border-radius: $borderRadius;
+  border-radius: 8px;
   padding: 8px;
-  font-size: 12px;
-  line-height: 1.5;
+  box-shadow: none;
+
+  > .tippy-content {
+    padding: 0;
+    margin: 0;
+  }
 
   .tippy-arrow {
     width: 12px;

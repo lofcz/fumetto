@@ -27,6 +27,7 @@ import { bindTooltips } from "@/utils/tooltipBindCore";
 
 const VALID_DEMO_STARTER_IDS: ReadonlySet<string> = new Set<DemoStarterId>([
   "photosynthesis",
+  "pythagoras-math",
   "velvet-revolution",
   "first-aid",
   "bees-worksheet",
@@ -56,6 +57,7 @@ function inferStarterIdFromDoc(doc: FumettoDocument): DemoStarterId | null {
   }
   const starterId = doc.meta?.starterId;
   if (starterId === "illustrated-science") return "photosynthesis";
+  if (starterId === "pythagoras-math") return "pythagoras-math";
   if (starterId === "velvet-revolution") return "velvet-revolution";
   if (starterId === "wordless-first-aid") return "first-aid";
   if (starterId === "worksheet-dialogue") return "bees-worksheet";
@@ -303,6 +305,7 @@ export const App: React.FC<AppProps> = ({
             </div>
           )}
         </div>
+        <div id="fumetto-portals" />
       </div>
     </FumettoI18nProvider>
   );

@@ -1,0 +1,211 @@
+.tabsScroll {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+
+  &:not(.scrollable) {
+    pointer-events: none;
+  }
+
+  &.card {
+    height: auto;
+    flex-shrink: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid $borderColor;
+  }
+
+  &.scrollable {
+    padding-bottom: 10px;
+
+    &::before,
+    &::after {
+      content: "";
+      width: 18px;
+      position: absolute;
+      top: 0;
+      bottom: 10px;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    &::before {
+      left: 0;
+      background: linear-gradient(90deg, $paper 0%, rgba(255, 255, 255, 0) 100%);
+    }
+
+    &::after {
+      right: 0;
+      background: linear-gradient(270deg, $paper 0%, rgba(255, 255, 255, 0) 100%);
+    }
+  }
+}
+
+.tabs {
+  position: relative;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  user-select: none;
+  line-height: 1;
+
+  .pill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: $borderRadius;
+    background-color: $ink;
+    pointer-events: none;
+    will-change: transform;
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+
+    &[data-placed] {
+      opacity: 1;
+    }
+
+    &[data-ready] {
+      transition:
+        transform $inkMotion $inkEase,
+        width $inkMotion $inkEase,
+        height $inkMotion $inkEase;
+    }
+  }
+
+  &:not(.card) {
+    font-size: 13px;
+    align-items: center;
+    justify-content: flex-start;
+    border-bottom: 1px solid $borderColor;
+
+    &.spaceAround {
+      justify-content: space-around;
+    }
+
+    &.spaceBetween {
+      justify-content: space-between;
+    }
+
+    .pill {
+      border-radius: 1px;
+    }
+
+    .tab {
+      position: relative;
+      z-index: 1;
+      flex: 0 0 auto;
+      min-width: 0;
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      padding: 8px 10px;
+      text-align: center;
+      cursor: pointer;
+      color: $inkMuted;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+      pointer-events: auto;
+      transition: color 180ms $inkEase;
+
+      &:hover:not(.active):not(.disabled) {
+        color: $ink;
+      }
+
+      &.active {
+        color: $ink;
+      }
+
+      &.disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $ink;
+        outline-offset: -2px;
+        border-radius: 4px;
+      }
+    }
+  }
+
+  &.card {
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+    padding: 3px;
+    background: $surface;
+    border-radius: 10px;
+    gap: 2px;
+
+    .tab {
+      position: relative;
+      z-index: 1;
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      overflow: hidden;
+      padding: 0 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      appearance: none;
+      -webkit-appearance: none;
+      background-color: transparent;
+      border: 0;
+      border-radius: $borderRadius;
+      color: $inkMuted;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.24px;
+      line-height: 1.35;
+      cursor: pointer;
+      pointer-events: auto;
+      transition:
+        color 180ms $inkEase,
+        background-color 180ms $inkEase;
+
+      &:hover:not(.active):not(.disabled) {
+        color: $ink;
+        background: $surfaceHover;
+      }
+
+      &.active {
+        color: $paper;
+        background-color: transparent;
+      }
+
+      &.disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      &:focus-visible {
+        outline: 2px solid $ink;
+        outline-offset: -2px;
+      }
+
+      & + .tab {
+        border-left: 0;
+      }
+    }
+  }
+}
+
+.tabLabel {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.35;
+  color: inherit;
+}

@@ -1,0 +1,161 @@
+// Fumetto Rich Bubble Math (MathLive) & Fill-in-the-Middle (FIM) Blank Styles
+// Loaded cleanly alongside global styles or lazily when math/FIM bubbles render.
+
+.fumetto-rich-bubble-host {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.fumetto-rich-bubble {
+  display: block;
+  width: 100%;
+  line-height: 1.32;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+
+  // MathLive layout primitives require content-box even when the host page
+  // applies border-box globally (matches Fika's math base rules).
+  .ML__base,
+  .ML__mfrac,
+  .ML__vlist,
+  .ML__vlist-t {
+    box-sizing: content-box;
+  }
+
+  .ML__sqrt-line::before,
+  .ML__sqrt-line::after,
+  .ML__frac-line::after {
+    box-sizing: content-box;
+    border-style: none;
+  }
+}
+
+.fumetto-math,
+.fumetto-rich-bubble .ML__mathlive {
+  display: inline-block;
+  vertical-align: baseline;
+  line-height: normal;
+  white-space: nowrap;
+  --_text-font-family: inherit;
+
+  .ML__latex {
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  &:has(.ML__mfrac, .ML__sqrt, .ML__mtable) {
+    margin-block: 0.14em;
+  }
+}
+
+.fumetto-math--display {
+  display: block;
+  text-align: center;
+  margin: 0.2em auto;
+}
+
+.fumetto-math--pending {
+  font-family: KaTeX_Main, Georgia, "Times New Roman", serif;
+}
+
+// ---------------------------------------------------------------------------
+// Prose FIM blanks: [[answer]] and [blank]
+// ---------------------------------------------------------------------------
+
+.fumetto-fim-blank {
+  display: inline-block;
+  padding: 0 0.3em;
+  margin: 0 0.08em;
+  border: 1.5px dashed #64748b;
+  border-radius: 4px;
+  background-color: rgba(241, 245, 249, 0.92);
+  vertical-align: baseline;
+  line-height: 1.24;
+  box-sizing: border-box;
+}
+
+.fumetto-rich-bubble--teacher .fumetto-fim-blank {
+  border-color: #475569;
+  background-color: rgba(226, 232, 240, 0.58);
+  color: inherit;
+}
+
+.fumetto-fim-blank--empty,
+.fumetto-rich-bubble--teacher .fumetto-fim-blank--empty {
+  min-width: 3.2em;
+  border-color: #52525b;
+  background-color: rgba(255, 255, 255, 0.88);
+  color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fumetto-rich-bubble--worksheet .fumetto-fim-blank {
+  min-width: 2.6em;
+  border-color: #3f3f46;
+  background-color: #ffffff;
+  color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+// ---------------------------------------------------------------------------
+// Math FIM blanks: \box, \blank{...}, \boxed{...}, [[...]], [blank] in $...$
+// ---------------------------------------------------------------------------
+
+.fumetto-rich-bubble .fumetto-math-blank {
+  display: inline-block;
+  margin: 0 0.12em;
+  padding: 0.04em 0.24em;
+  border: 1.5px dashed #64748b;
+  border-radius: 4px;
+  background-color: rgba(241, 245, 249, 0.92);
+  vertical-align: baseline;
+  box-sizing: border-box;
+}
+
+.fumetto-rich-bubble--teacher .fumetto-math-blank {
+  border-color: #475569;
+  background-color: rgba(226, 232, 240, 0.58);
+  color: inherit;
+}
+
+.fumetto-rich-bubble .fumetto-math-blank--empty,
+.fumetto-rich-bubble--teacher .fumetto-math-blank--empty {
+  min-width: 1.8em;
+  border-color: #52525b;
+  background-color: rgba(255, 255, 255, 0.88);
+  color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fumetto-rich-bubble--worksheet .fumetto-math-blank {
+  min-width: 1.8em;
+  border-color: #3f3f46;
+  background-color: #ffffff;
+  color: transparent !important;
+  user-select: none;
+  -webkit-user-select: none;
+
+  * {
+    color: transparent !important;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Coloring / High-contrast monochrome print mode
+// ---------------------------------------------------------------------------
+
+.fumetto-rich-bubble--coloring {
+  .fumetto-fim-blank,
+  .fumetto-math-blank {
+    background-color: #ffffff;
+    border-color: #18181b;
+  }
+}

@@ -1,0 +1,856 @@
+// Fumetto Inspector Panel — Fika Toolbar 1:1 Parity
+// variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+.inspector {
+  width: var(--right-pane-width, $inspectorWidth);
+  min-width: var(--right-pane-width, $inspectorWidth);
+  max-width: var(--right-pane-width, $inspectorWidth);
+  height: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: $paper;
+  border: 1px solid $borderColor;
+  border-radius: $paneRadius;
+  box-shadow: $paneShadow;
+  overflow: hidden;
+  pointer-events: auto;
+  user-select: none;
+  color: $textColor;
+  font-family: $uiFont;
+}
+
+.scrollArea {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scrollViewport {
+  padding: 16px 14px;
+  font-size: 13px;
+}
+
+.emptyState {
+  padding: 20px 14px;
+  color: $inkMuted;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+// ============================================================================
+// Theme Cards — 2-Column Fika Visual Previews
+// ============================================================================
+
+.themeGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 8px;
+}
+
+.themeItem {
+  min-width: 0;
+}
+
+.themeCard {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  height: auto;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: pointer;
+  background: $surface;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.08);
+  transition: box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.24);
+  }
+
+  &.themeCardSelected {
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.themePreviewSvg {
+  @include absolute-0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.themeName {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: $inkMuted;
+  letter-spacing: 0.01em;
+}
+
+.themeItemSelected .themeName {
+  color: $ink;
+}
+
+// ============================================================================
+// Segmented Pills & Slider Readout
+// ============================================================================
+
+.segmented {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 3px;
+  border-radius: $borderRadius;
+  background: $surface;
+}
+
+.segmentedBtn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: $inkMuted;
+  font-family: $uiFont;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.segmentedBtnActive) {
+    color: $ink;
+    background: $surfaceHover;
+  }
+
+  &.segmentedBtnActive {
+    background: $ink;
+    color: $paper;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.sliderControl {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sliderValue {
+  flex-shrink: 0;
+  min-width: 36px;
+  text-align: right;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: $inkMuted;
+}
+
+.dualSliderGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.miniSliderField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.miniSliderHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: $inkMuted;
+}
+
+// ============================================================================
+// Circular Fika Color Swatches
+// ============================================================================
+
+.swatchRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 26px;
+  padding: 2px 0;
+}
+
+.swatch {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  flex: 0 0 auto;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    transform: scale(1.08);
+  }
+
+  &.swatchLight {
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  }
+
+  &.swatchSelected {
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.customSwatch {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+
+  &:hover:not(.customSwatchDisabled) {
+    transform: scale(1.08);
+  }
+
+  &.swatchSelected {
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &.customSwatchDisabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &:focus-within {
+    outline: 2px solid $ink;
+    outline-offset: 2px;
+  }
+}
+
+.customSwatchIcon {
+  pointer-events: none;
+  display: block;
+}
+
+.nativeColorInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  margin: 0;
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+// ============================================================================
+// Switch Rows & Quiet Buttons
+// ============================================================================
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.switchLabel {
+  color: $textColor;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.sectionActionBtn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 5px;
+  font-family: $uiFont;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: $inkMuted;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transition:
+    color $transitionDelayFast $inkEase,
+    background-color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    color: $ink;
+    background: $surface;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.btnQuiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: $borderRadius;
+  background: $surface;
+  color: $ink;
+  font-family: $uiFont;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background: $surfaceHover;
+  }
+
+  &:active:not(:disabled) {
+    background: $surfaceActive;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.btnDanger {
+  @include ink-button("danger");
+  min-height: 32px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  width: 100%;
+}
+
+.btnRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  & > button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.urlRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  & > input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  & > button {
+    flex-shrink: 0;
+    height: 34px;
+    padding: 0 10px;
+  }
+}
+
+// ============================================================================
+// Image Dropzone & Preview
+// ============================================================================
+
+.hiddenFileInput {
+  display: none;
+}
+
+.imageDropzone {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: 1px dashed $borderColor;
+  border-radius: 10px;
+  background: $surface;
+  color: $inkMuted;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition:
+    border-color $transitionDelayFast $inkEase,
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled),
+  &.imageDropzoneDrag {
+    border-color: $ink;
+    background: $surfaceHover;
+    color: $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.imageDropzoneText {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.imagePreviewCard {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  overflow: hidden;
+  background: $surface;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.08);
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  display: block;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) .imagePreviewOverlay {
+    opacity: 1;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.imagePreviewImg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+
+  &.imagePreviewContain {
+    object-fit: contain;
+    padding: 6px;
+  }
+}
+
+.imagePreviewOverlay {
+  @include absolute-0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: rgba(24, 24, 27, 0.42);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity $transitionDelayFast $inkEase;
+  pointer-events: none;
+}
+
+// ============================================================================
+// Pill / Choice Grids (Bubble Variants, Filters, Layout Actions, Presets)
+// ============================================================================
+
+.bubbleTypeGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.pillGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.choiceChip {
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: $borderRadius;
+  background: $surface;
+  color: $textColor;
+  font-family: $uiFont;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.choiceChipActive) {
+    background: $surfaceHover;
+    color: $ink;
+  }
+
+  &.choiceChipActive {
+    background: $ink;
+    color: $paper;
+    font-weight: 600;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.layoutActionRow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.layoutActionBtn {
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: $borderRadius;
+  background: $surface;
+  color: $textColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background: $surfaceHover;
+    color: $ink;
+  }
+
+  &.layoutActionDanger {
+    color: $danger;
+    background: $dangerSurface;
+
+    &:hover:not(:disabled) {
+      background: #fee2e2;
+      color: $danger;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+}
+
+.formatChipRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.formatIconBtn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: $borderRadius;
+  background: $surface;
+  color: $textColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.formatIconBtnActive) {
+    background: $surfaceHover;
+    color: $ink;
+  }
+
+  &.formatIconBtnActive {
+    background: $ink;
+    color: $paper;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.sizePresetRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.sizePresetChip {
+  flex: 1 1 0;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: $surface;
+  color: $inkMuted;
+  font-family: $uiFont;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.sizePresetChipActive) {
+    background: $surfaceHover;
+    color: $ink;
+  }
+
+  &.sizePresetChipActive {
+    background: $ink;
+    color: $paper;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+// ============================================================================
+// Character Chips & Sticker Grid
+// ============================================================================
+
+.characterChipGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.characterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: $surface;
+  color: $textColor;
+  font-family: $uiFont;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.characterChipActive) {
+    background: $surfaceHover;
+    color: $ink;
+  }
+
+  &.characterChipActive {
+    background: $ink;
+    color: $paper;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.charSwatchDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.stickerGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.stickerTile {
+  aspect-ratio: 1;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: $surface;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background: $surfaceHover;
+  }
+
+  &.stickerTileSelected {
+    background: $paper;
+    box-shadow:
+      0 0 0 1px $paper,
+      0 0 0 2.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.fimChipRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.fimChipBtn {
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid $borderColor;
+  border-radius: $borderRadius;
+  background: $surface;
+  color: $ink;
+  font-family: $uiFont;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  & > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &:hover:not(:disabled) {
+    background: $surfaceHover;
+    border-color: $ring;
+  }
+
+  &:active:not(:disabled) {
+    background: $surfaceActive;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}

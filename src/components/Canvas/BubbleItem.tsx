@@ -21,6 +21,15 @@ import type {
   ComicThemeId,
   Point2D,
 } from "@/types/comic";
+import {
+  ensureMathLiveLoaded,
+  formatBubblePlainFallback,
+  getMathLiveVersion,
+  renderBubbleRichHtml,
+  subscribeMathLiveLoaded,
+  textContainsMathOrFim,
+  textHasPartialFimBlanks,
+} from "@/utils/bubbleMathFim";
 import styles from "./BubbleLayer.module.scss";
 import { TailHandle, type TailMutationMeta } from "./TailHandle";
 
@@ -348,6 +357,30 @@ export function BubbleItem({
   const dragSeqRef = useRef(0);
   const editSessionRef = useRef(0);
 
+  const hasRichMathOrFim = useMemo(
+    () => textContainsMathOrFim(bubble.text),
+    [bubble.text],
+  );
+  const hasPartialFim = useMemo(
+    () => textHasPartialFimBlanks(bubble.text),
+    [bubble.text],
+  );
+  const isPartialFim = Boolean(styleOptions.worksheetBlankBubbles) && hasPartialFim;
+
+  const [mathLiveRev, setMathLiveRev] = useState(() => getMathLiveVersion());
+  useEffect(() => {
+    if (!hasRichMathOrFim) return;
+    let active = true;
+    const unsubscribe = subscribeMathLiveLoaded(() => {
+      if (active) setMathLiveRev(getMathLiveVersion());
+    });
+    void ensureMathLiveLoaded().catch(() => undefined);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [hasRichMathOrFim]);
+
   const defaults = useMemo(
     () => getDefaultBubbleStyle(bubble.variant, themeId),
     [bubble.variant, themeId],
@@ -394,10 +427,21 @@ export function BubbleItem({
       ? defaults.fontSize
       : styleOptions.defaultFontSize || defaults.fontSize);
 
+  const fitSourceText = useMemo(
+    () =>
+      hasRichMathOrFim
+        ? formatBubblePlainFallback(
+            bubble.text,
+            Boolean(styleOptions.worksheetBlankBubbles),
+          )
+        : bubble.text,
+    [bubble.text, hasRichMathOrFim, styleOptions.worksheetBlankBubbles],
+  );
+
   const fitResult = useMemo(
     () =>
       fitBubbleText(
-        bubble.text,
+        fitSourceText,
         bubble.width,
         bubble.height,
         fontStack,
@@ -407,14 +451,30 @@ export function BubbleItem({
       ),
     [
       bubble.height,
-      bubble.text,
       bubble.variant,
       bubble.width,
+      fitSourceText,
       fontStack,
       fontWeight,
       preferredFontSize,
     ],
   );
+
+  const richBubbleHtml = useMemo(() => {
+    if (!hasRichMathOrFim) return "";
+    // mathLiveRev ensures re-render with crisp .ML__mathlive markup once loaded
+    void mathLiveRev;
+    return renderBubbleRichHtml(bubble.text, {
+      worksheetMode: Boolean(styleOptions.worksheetBlankBubbles),
+      coloringMode: Boolean(styleOptions.coloringMode),
+    });
+  }, [
+    bubble.text,
+    hasRichMathOrFim,
+    mathLiveRev,
+    styleOptions.coloringMode,
+    styleOptions.worksheetBlankBubbles,
+  ]);
 
   const commitInlineEdit = useCallback(
     (nextValue: string, options?: { skipStopEditing?: boolean }) => {
@@ -789,9 +849,13 @@ export function BubbleItem({
     return null;
   }
 
-  // In global worksheetBlankBubbles mode, hide dialogue text so students can write on printouts.
+  // In global worksheetBlankBubbles mode, hide dialogue text so students can write on printouts —
+  // EXCEPT when the bubble uses partial FIM blanks ([[...]] / \box / \blank{}), which mask only
+  // the blanked spans while keeping surrounding prose & math visible!
   const shouldHideTextForWorksheet =
-    (styleOptions.worksheetBlankBubbles && bubble.variant !== "sfx") ||
+    (styleOptions.worksheetBlankBubbles &&
+      bubble.variant !== "sfx" &&
+      !isPartialFim) ||
     (bubble.variant === "blank-fill" && bubble.text.trim().length === 0);
 
   const showGuideLines = shouldRenderBubbleGuideLines({
@@ -983,8 +1047,39 @@ export function BubbleItem({
         </g>
       )}
 
-      {/* Fitted SVG text lines (hidden while inline-editing or in blank worksheet mode) */}
-      {!isEditing && !shouldHideTextForWorksheet && fitResult.lines.length > 0 && (
+      {/* Rich MathLive LaTeX + Partial FIM bubble text */}
+      {!isEditing &&
+        !shouldHideTextForWorksheet &&
+        hasRichMathOrFim &&
+        bubble.text.trim().length > 0 && (
+          <foreignObject
+            className={styles.richTextForeignObject}
+            x={textBox.x}
+            y={textBox.y}
+            width={Math.max(16, textBox.width)}
+            height={Math.max(14, textBox.height)}
+            data-bubble-rich-text={bubble.id}
+          >
+            <div
+              className="fumetto-rich-bubble-host"
+              style={{
+                fontFamily: fontStack,
+                fontSize: `${fitResult.fontSize}px`,
+                fontWeight,
+                lineHeight: 1.32,
+                color: geometry.textColor,
+                textAlign,
+              }}
+              dangerouslySetInnerHTML={{ __html: richBubbleHtml }}
+            />
+          </foreignObject>
+        )}
+
+      {/* Fitted SVG text lines (hidden while inline-editing, rich math/FIM, or full blank worksheet mode) */}
+      {!isEditing &&
+        !shouldHideTextForWorksheet &&
+        !hasRichMathOrFim &&
+        fitResult.lines.length > 0 && (
         <text
           className={
             bubble.variant === "sfx" ? styles.bubbleSfxText : styles.bubbleText

@@ -27,6 +27,7 @@ function shouldSkipRule(rule) {
     !rule.selector ||
     hasAtRuleAncestor(rule, /keyframes$/i) ||
     hasAtRuleAncestor(rule, /^font-face$/i) ||
+    hasAtRuleAncestor(rule, /^property$/i) ||
     hasAtRuleAncestor(rule, /^scope$/i)
   );
 }
