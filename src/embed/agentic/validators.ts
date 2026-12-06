@@ -10,7 +10,9 @@ import {
   PageFormatIdSchema,
   PanelBleedSchema,
   PanelBorderStyleSchema,
+  PanelEffectKindSchema,
   PanelFilterKindSchema,
+  PanelToneKindSchema,
 } from "@/model/serialization";
 import type {
   FumettoDocument,
@@ -438,6 +440,10 @@ const PanelPatchSchema = z.object({
   placeholderPrompt: z.string().optional(),
   characterIds: z.array(z.string()).optional(),
   filter: PanelFilterKindSchema.optional(),
+  tone: PanelToneKindSchema.optional(),
+  toneOpacity: z.number().finite().min(0.05).max(0.8).optional(),
+  effect: PanelEffectKindSchema.optional(),
+  effectOpacity: z.number().finite().min(0.1).max(0.9).optional(),
   altText: z.string().optional(),
 });
 
@@ -642,6 +648,10 @@ const COMMAND_PAYLOAD_SCHEMAS: Record<FumettoKnownCommandType, z.ZodTypeAny> = {
           captionPosition: z.enum(["top", "bottom"]).optional(),
           characterIds: z.array(z.string()).optional(),
           filter: PanelFilterKindSchema.optional(),
+          tone: PanelToneKindSchema.optional(),
+          toneOpacity: z.number().finite().min(0.05).max(0.8).optional(),
+          effect: PanelEffectKindSchema.optional(),
+          effectOpacity: z.number().finite().min(0.1).max(0.9).optional(),
           backgroundColor: z.string().optional(),
           bubbles: z
             .array(

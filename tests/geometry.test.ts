@@ -56,7 +56,16 @@ import {
   updateLeafBleed,
   updateSplitNode,
 } from "@/geometry";
-import { buildLayoutTree, LAYOUT_PRESET_IDS } from "@/model/presets";
+import { resolveFrameTreeBounds } from "@/embed/agentic/qa";
+import { getLayoutRecipe } from "@/embed/agentic/recipes";
+import { getPageFormat } from "@/model/pageFormats";
+import {
+  buildLayoutFrameTree,
+  buildLayoutTree,
+  LAYOUT_PRESET_IDS,
+  LAYOUT_PRESETS,
+  type LayoutPresetId,
+} from "@/model/presets";
 import { createComicStore } from "@/store/comicStore";
 import { createUiStore } from "@/store/uiStore";
 import type {
@@ -1227,6 +1236,129 @@ describe("canvas navigation, gutter resize & toolbar regressions", () => {
     expect(undoneNode?.kind).toBe("split");
     if (undoneNode?.kind === "split") {
       expect(undoneNode.ratio).toBeCloseTo(startRatio, 6);
+    }
+  });
+});
+
+describe("12 graphic-novel BSP layouts & polygon-aware QA bounds", () => {
+  const GRAPHIC_NOVEL_LAYOUTS: ReadonlyArray<{
+    id: LayoutPresetId;
+    panelCount: number;
+    margin: number;
+    gutter: number;
+    slanted?: boolean;
+  }> = [
+    { id: "four-hero-top", panelCount: 4, margin: 28, gutter: 14 },
+    { id: "four-l-hero", panelCount: 4, margin: 28, gutter: 14 },
+    { id: "four-dynamic-slant", panelCount: 4, margin: 28, gutter: 14, slanted: true },
+    { id: "four-editorial-stagger", panelCount: 4, margin: 28, gutter: 14 },
+    { id: "four-hero-bottom", panelCount: 4, margin: 28, gutter: 14 },
+    { id: "three-tier-cinematic", panelCount: 3, margin: 28, gutter: 14 },
+    { id: "five-intro-beats", panelCount: 5, margin: 28, gutter: 14 },
+    { id: "five-stagger-showcase", panelCount: 5, margin: 28, gutter: 14 },
+    { id: "five-diagonal-clash", panelCount: 5, margin: 28, gutter: 14, slanted: true },
+    { id: "five-finale-splash", panelCount: 5, margin: 28, gutter: 14 },
+    { id: "six-asymmetric-rhythm", panelCount: 6, margin: 24, gutter: 12 },
+    { id: "six-hero-showcase", panelCount: 6, margin: 24, gutter: 12 },
+  ];
+
+  const TEST_FORMATS = [
+    "a4-portrait",
+    "a4-landscape",
+    "classroom-16x9",
+    "square-strip",
+  ] as const;
+
+  function hasNonAxisAlignedEdge(poly: readonly Point2D[]): boolean {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      if (Math.abs(a.x - b.x) > 1 && Math.abs(a.y - b.y) > 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  it("resolves exact panel counts and LTR reading order 0..N-1 across all 12 layouts and 4 formats symmetrically in presets and recipes", () => {
+    for (const spec of GRAPHIC_NOVEL_LAYOUTS) {
+      const preset = LAYOUT_PRESETS[spec.id];
+      const recipe = getLayoutRecipe(spec.id);
+
+      expect(preset).toBeDefined();
+      expect(recipe).toBeDefined();
+      expect(recipe!.id).toBe(spec.id);
+      expect(preset.panelCount).toBe(spec.panelCount);
+      expect(recipe!.panelCount).toBe(spec.panelCount);
+      expect(preset.defaultMargin).toBe(spec.margin);
+      expect(recipe!.defaultMargin).toBe(spec.margin);
+      expect(preset.defaultGutter).toBe(spec.gutter);
+      expect(recipe!.defaultGutter).toBe(spec.gutter);
+
+      const expectedPresetIds = Array.from({ length: spec.panelCount }, (_, i) => `panel_${i + 1}`);
+      const presetBuilt = buildLayoutFrameTree(spec.id, (i) => `panel_${i + 1}`);
+      const recipeBuilt = recipe!.buildFrameTree("rec");
+      const expectedRecipeIds = Array.from({ length: spec.panelCount }, (_, i) => `rec-p${i + 1}`);
+
+      for (const formatId of TEST_FORMATS) {
+        const format = getPageFormat(formatId);
+        const presetGeoms = resolveFrameTree(presetBuilt.frameTree, {
+          pageRect: { x: 0, y: 0, width: format.width, height: format.height },
+          margin: preset.defaultMargin,
+          gutter: preset.defaultGutter,
+          sortReadingOrder: true,
+        });
+        const recipeGeoms = resolveFrameTree(recipeBuilt.frameTree, {
+          pageRect: { x: 0, y: 0, width: format.width, height: format.height },
+          margin: recipe!.defaultMargin,
+          gutter: recipe!.defaultGutter,
+          sortReadingOrder: true,
+        });
+        const qaGeoms = resolveFrameTreeBounds(
+          recipeBuilt.frameTree,
+          format,
+          recipe!.defaultMargin,
+          recipe!.defaultGutter,
+        );
+
+        expect(presetGeoms).toHaveLength(spec.panelCount);
+        expect(recipeGeoms).toHaveLength(spec.panelCount);
+        expect(qaGeoms).toHaveLength(spec.panelCount);
+
+        expect(presetGeoms.map((g) => g.readingOrder)).toEqual(
+          Array.from({ length: spec.panelCount }, (_, i) => i),
+        );
+        expect(presetGeoms.map((g) => g.panelId)).toEqual(expectedPresetIds);
+        expect(recipeGeoms.map((g) => g.panelId)).toEqual(expectedRecipeIds);
+        expect(qaGeoms.map((g) => g.panelId)).toEqual(expectedRecipeIds);
+
+        for (let i = 0; i < spec.panelCount; i++) {
+          const pGeo = presetGeoms[i];
+          const rGeo = recipeGeoms[i];
+          const qGeo = qaGeoms[i];
+
+          expect(polygonArea(pGeo.polygon)).toBeGreaterThan(500);
+          expect(isSelfIntersectingPolygon(pGeo.polygon)).toBe(false);
+          const c = polygonCentroid(pGeo.polygon);
+          expect(hitTestPanel(c, presetGeoms)?.panelId).toBe(pGeo.panelId);
+
+          // Symmetry between preset and recipe geometry
+          expect(rGeo.bounds.x).toBeCloseTo(pGeo.bounds.x, 4);
+          expect(rGeo.bounds.y).toBeCloseTo(pGeo.bounds.y, 4);
+          expect(rGeo.bounds.width).toBeCloseTo(pGeo.bounds.width, 4);
+          expect(rGeo.bounds.height).toBeCloseTo(pGeo.bounds.height, 4);
+
+          // Polygon-aware QA bounds match resolveFrameTree identically
+          expect(qGeo.polygon).toEqual(rGeo.polygon);
+          expect(qGeo.bounds).toEqual(rGeo.bounds);
+        }
+
+        if (spec.slanted) {
+          expect(presetGeoms.some((g) => hasNonAxisAlignedEdge(g.polygon))).toBe(true);
+          expect(recipeGeoms.some((g) => hasNonAxisAlignedEdge(g.polygon))).toBe(true);
+          expect(qaGeoms.some((g) => hasNonAxisAlignedEdge(g.polygon))).toBe(true);
+        }
+      }
     }
   });
 });

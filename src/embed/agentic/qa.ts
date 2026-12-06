@@ -1,3 +1,4 @@
+import { resolveFrameTree } from "@/geometry/frameTree";
 import { getPageFormat, PAGE_FORMATS } from "@/model/pageFormats";
 import type {
   FumettoDocument,
@@ -7,7 +8,6 @@ import type {
   FrameNode,
   PageFormatId,
   PageFormatSpec,
-  Point2D,
   Rect2D,
   ResolvedPanelGeometry,
 } from "@/types/comic";
@@ -243,15 +243,6 @@ export function contrastRatio(foreground: string, background: string): number | 
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function rectToPolygon(rect: Rect2D): Point2D[] {
-  return [
-    { x: rect.x, y: rect.y },
-    { x: rect.x + rect.width, y: rect.y },
-    { x: rect.x + rect.width, y: rect.y + rect.height },
-    { x: rect.x, y: rect.y + rect.height },
-  ];
-}
-
 function rectIntersection(a: Rect2D, b: Rect2D): Rect2D | null {
   const x1 = Math.max(a.x, b.x);
   const y1 = Math.max(a.y, b.y);
@@ -298,9 +289,8 @@ function unionRectArea(rects: Rect2D[]): number {
 }
 
 /**
- * Pure deterministic BSP FrameNode resolver producing LTR-ordered panel bounds.
- * `direction: "horizontal"` creates a horizontal cut (top `first` / bottom `second`).
- * `direction: "vertical"` creates a vertical cut (left `first` / right `second`).
+ * Pure deterministic polygon-aware BSP FrameNode resolver producing LTR-ordered panel bounds.
+ * Delegates to `resolveFrameTree` so slanted gutters and bleeds match rendered panel polygons.
  */
 export function resolveFrameTreeBounds(
   frameTree: FrameNode,
@@ -310,97 +300,13 @@ export function resolveFrameTreeBounds(
 ): ResolvedPanelGeometry[] {
   const safeMargin = Number.isFinite(margin) ? Math.max(0, margin) : 24;
   const safeGutter = Number.isFinite(gutter) ? Math.max(0, gutter) : 12;
-  const rootRect: Rect2D = {
-    x: safeMargin,
-    y: safeMargin,
-    width: Math.max(0, format.width - safeMargin * 2),
-    height: Math.max(0, format.height - safeMargin * 2),
-  };
-
-  const leaves: Array<{
-    panelId: string;
-    leafId: string;
-    bounds: Rect2D;
-    polygon: Point2D[];
-  }> = [];
-
-  const walk = (node: FrameNode, rect: Rect2D): void => {
-    if (node.kind === "leaf") {
-      const bounds: Rect2D = {
-        x: node.bleed?.left ? 0 : rect.x,
-        y: node.bleed?.top ? 0 : rect.y,
-        width:
-          rect.width +
-          (node.bleed?.left ? rect.x : 0) +
-          (node.bleed?.right ? Math.max(0, format.width - (rect.x + rect.width)) : 0),
-        height:
-          rect.height +
-          (node.bleed?.top ? rect.y : 0) +
-          (node.bleed?.bottom ? Math.max(0, format.height - (rect.y + rect.height)) : 0),
-      };
-      leaves.push({
-        panelId: node.panelId,
-        leafId: node.id,
-        bounds,
-        polygon: rectToPolygon(bounds),
-      });
-      return;
-    }
-
-    const ratio = Number.isFinite(node.ratio) ? Math.max(0.05, Math.min(0.95, node.ratio)) : 0.5;
-    const splitGutter =
-      node.gutter !== undefined && Number.isFinite(node.gutter)
-        ? Math.max(0, node.gutter)
-        : safeGutter;
-
-    if (node.direction === "horizontal") {
-      const avail = Math.max(0, rect.height - splitGutter);
-      const firstH = avail * ratio;
-      const secondH = avail - firstH;
-      walk(node.first, { x: rect.x, y: rect.y, width: rect.width, height: firstH });
-      walk(node.second, {
-        x: rect.x,
-        y: rect.y + firstH + splitGutter,
-        width: rect.width,
-        height: secondH,
-      });
-    } else {
-      const avail = Math.max(0, rect.width - splitGutter);
-      const firstW = avail * ratio;
-      const secondW = avail - firstW;
-      walk(node.first, { x: rect.x, y: rect.y, width: firstW, height: rect.height });
-      walk(node.second, {
-        x: rect.x + firstW + splitGutter,
-        y: rect.y,
-        width: secondW,
-        height: rect.height,
-      });
-    }
-  };
-
-  walk(frameTree, rootRect);
-
-  // Strictly LTR Western/European reading order: top-to-bottom bands, then left-to-right.
-  const minHeight = leaves.reduce(
-    (acc, leaf) => Math.min(acc, leaf.bounds.height || acc),
-    format.height,
-  );
-  const rowTolerance = Math.max(12, minHeight * 0.35);
-
-  leaves.sort((a, b) => {
-    if (Math.abs(a.bounds.y - b.bounds.y) <= rowTolerance) {
-      return a.bounds.x - b.bounds.x;
-    }
-    return a.bounds.y - b.bounds.y;
+  return resolveFrameTree(frameTree, {
+    pageRect: { x: 0, y: 0, width: format.width, height: format.height },
+    margin: safeMargin,
+    gutter: safeGutter,
+    sortReadingOrder: true,
+    applyBleed: true,
   });
-
-  return leaves.map((leaf, index) => ({
-    panelId: leaf.panelId,
-    leafId: leaf.leafId,
-    polygon: leaf.polygon,
-    bounds: leaf.bounds,
-    readingOrder: index,
-  }));
 }
 
 function validateFrameTreeStructure(

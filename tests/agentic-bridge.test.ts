@@ -2,7 +2,7 @@ import { describe, expect, it } from "@rstest/core";
 import { DEFAULT_COMIC_THEME_ID } from "@/configs/themes";
 import { createDemoStarterDocument } from "@/demo/demoStarters";
 import { createAgenticApi } from "@/embed/agentic/createAgenticApi";
-import { COMIC_RECIPES } from "@/embed/agentic/recipes";
+import { COMIC_RECIPES, getLayoutRecipe } from "@/embed/agentic/recipes";
 import { createFumettoController } from "@/embed/createController";
 import { createBlankDocument } from "@/model/presets";
 import { migrateFumettoDocument } from "@/model/serialization";
@@ -1108,6 +1108,150 @@ describe("Fumetto Agentic Bridge (createAgenticApi)", () => {
         expect(recipe.defaultThemeId).toBe(
           recipe.id === "coloring-story-4" ? "coloring-book" : "dyslexia-contrast",
         );
+      }
+    });
+
+    it("supports panel tone/effect in panels.update, comic.apply, and comic.compose, plus slanted graphic-novel layouts and all 16 bubble variants", async () => {
+      const api = createAgenticApi({ initialLocale: "cs" });
+
+      // 1. four-dynamic-slant is resolved directly as a real slanted layout (not downgraded to cinematic-16x9-4)
+      const slantRecipe = getLayoutRecipe("four-dynamic-slant");
+      expect(slantRecipe?.id).toBe("four-dynamic-slant");
+      const composed = await api.comic.compose({
+        recipeId: "four-dynamic-slant",
+        title: "Dynamická akce",
+        format: "a4-portrait",
+        panels: [
+          {
+            caption: "Úvod",
+            tone: "dots-light",
+            toneOpacity: 0.25,
+            effect: "vignette",
+            effectOpacity: 0.4,
+            bubbles: [{ text: "Rychle!", variant: "burst" }],
+          },
+          {
+            caption: "Střet",
+            tone: "hatch-diag",
+            toneOpacity: 0.35,
+            effect: "speed-lines",
+            effectOpacity: 0.65,
+            bubbles: [{ text: "PRÁSK!", variant: "focus-lines" }],
+          },
+          {
+            tone: "gradient-dots",
+            toneOpacity: 0.5,
+            effect: "motion-h",
+            effectOpacity: 0.55,
+            bubbles: [{ text: "Poznámka", variant: "sticky-note" }],
+          },
+          {
+            tone: "dots-dense",
+            toneOpacity: 0.2,
+            effect: "sparkle",
+            effectOpacity: 0.7,
+            bubbles: [{ text: "Vítězství", variant: "ribbon" }],
+          },
+        ],
+      });
+      expect(composed.ok).toBe(true);
+
+      const docAfterCompose = (await api.comic.getDocument()).data!;
+      expect(docAfterCompose.pages[0].layoutId).toBe("four-dynamic-slant");
+      expect(docAfterCompose.pages[0].frameTree.kind).toBe("split");
+      if (docAfterCompose.pages[0].frameTree.kind === "split") {
+        expect(docAfterCompose.pages[0].frameTree.slant).toBe(0.05);
+      }
+
+      const [p1Id, p2Id, p3Id, p4Id] = composed.data!.panelIds;
+      expect(docAfterCompose.pages[0].panels[p1Id].tone).toBe("dots-light");
+      expect(docAfterCompose.pages[0].panels[p1Id].toneOpacity).toBe(0.25);
+      expect(docAfterCompose.pages[0].panels[p1Id].effect).toBe("vignette");
+      expect(docAfterCompose.pages[0].panels[p1Id].effectOpacity).toBe(0.4);
+      expect(docAfterCompose.pages[0].panels[p2Id].tone).toBe("hatch-diag");
+      expect(docAfterCompose.pages[0].panels[p2Id].effect).toBe("speed-lines");
+      expect(docAfterCompose.pages[0].panels[p3Id].tone).toBe("gradient-dots");
+      expect(docAfterCompose.pages[0].panels[p4Id].effect).toBe("sparkle");
+
+      // 2. panels.update validates and applies tone/effect & rejects out-of-range opacities
+      const updateOk = await api.panels.update({
+        panelRef: 1,
+        patch: {
+          tone: "hatch-cross",
+          toneOpacity: 0.6,
+          effect: "speed-lines",
+          effectOpacity: 0.85,
+        },
+      });
+      expect(updateOk.ok).toBe(true);
+
+      const p1Summary = (await api.panels.get({ panelRef: 1 })).data!;
+      expect(p1Summary.tone).toBe("hatch-cross");
+      expect(p1Summary.toneOpacity).toBe(0.6);
+      expect(p1Summary.effect).toBe("speed-lines");
+      expect(p1Summary.effectOpacity).toBe(0.85);
+
+      const badToneOpacity = await api.panels.update({
+        panelRef: 1,
+        patch: { toneOpacity: 0.95 },
+      });
+      expect(badToneOpacity.ok).toBe(false);
+      expect(badToneOpacity.errors?.[0]?.code).toBe("INVALID_PAYLOAD");
+
+      const badEffectOpacity = await api.panels.update({
+        panelRef: 1,
+        patch: { effectOpacity: 0.02 },
+      });
+      expect(badEffectOpacity.ok).toBe(false);
+      expect(badEffectOpacity.errors?.[0]?.code).toBe("INVALID_PAYLOAD");
+
+      // 3. comic.apply panelPatch updates tone/effect cleanly
+      const applyRes = await api.comic.apply({
+        operations: [
+          {
+            op: "panelPatch",
+            panelRef: 2,
+            patch: {
+              tone: "none",
+              toneOpacity: 0.1,
+              effect: "vignette",
+              effectOpacity: 0.5,
+            },
+          },
+        ],
+      });
+      expect(applyRes.ok).toBe(true);
+      const docAfterApply = (await api.comic.getDocument()).data!;
+      expect(docAfterApply.pages[0].panels[p2Id].tone).toBe("none");
+      expect(docAfterApply.pages[0].panels[p2Id].effect).toBe("vignette");
+      expect(docAfterApply.pages[0].panels[p2Id].effectOpacity).toBe(0.5);
+
+      // 4. All 16 canonical BubbleVariant values validate in bubbles.create
+      const allVariants = [
+        "speech",
+        "thought",
+        "shout",
+        "whisper",
+        "caption",
+        "narration",
+        "sfx",
+        "blank-fill",
+        "round-rect",
+        "radio",
+        "wavy",
+        "burst",
+        "double-border",
+        "ribbon",
+        "sticky-note",
+        "focus-lines",
+      ] as const;
+
+      for (const variant of allVariants) {
+        const res = await api.bubbles.create(
+          { panelRef: 1, variant, text: `Variant ${variant}` },
+          { dryRun: true },
+        );
+        expect(res.ok).toBe(true);
       }
     });
   });

@@ -18,11 +18,21 @@ export type LayoutPresetId =
   | "two-stack"
   | "two-side-by-side"
   | "three-strip"
+  | "three-tier-cinematic"
   | "four-grid"
   | "four-hero-top"
+  | "four-l-hero"
   | "four-dynamic-slant"
+  | "four-editorial-stagger"
+  | "four-hero-bottom"
+  | "five-intro-beats"
+  | "five-stagger-showcase"
+  | "five-diagonal-clash"
+  | "five-finale-splash"
   | "six-grid"
   | "six-classroom-story"
+  | "six-asymmetric-rhythm"
+  | "six-hero-showcase"
   | "eight-grid";
 
 export interface LayoutPreset {
@@ -342,16 +352,112 @@ const LAYOUT_BUILDERS: Readonly<Record<LayoutPresetId, TreeBuilder>> = {
   "two-stack": (ctx) => makeSplit("horizontal", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
   "two-side-by-side": (ctx) => makeSplit("vertical", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
   "three-strip": (ctx) => makeRowColumns(ctx, 3),
+  "three-tier-cinematic": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.3333,
+      makeLeaf(ctx),
+      makeSplit("horizontal", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
+    ),
   "four-grid": (ctx) => makeGrid(ctx, 2, 2),
   "four-hero-top": (ctx) =>
-    makeSplit("horizontal", 0.44, makeLeaf(ctx), makeRowColumns(ctx, 3)),
+    makeSplit(
+      "horizontal",
+      0.46,
+      makeLeaf(ctx),
+      makeSplit(
+        "vertical",
+        0.3333,
+        makeLeaf(ctx),
+        makeSplit("vertical", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
+    ),
+  "four-l-hero": (ctx) =>
+    makeSplit(
+      "vertical",
+      0.46,
+      makeLeaf(ctx),
+      makeSplit(
+        "horizontal",
+        0.3333,
+        makeLeaf(ctx),
+        makeSplit("horizontal", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
+    ),
   "four-dynamic-slant": (ctx) =>
     makeSplit(
       "horizontal",
       0.48,
-      makeSplit("vertical", 0.54, makeLeaf(ctx), makeLeaf(ctx), { slant: -0.06 }),
-      makeSplit("vertical", 0.46, makeLeaf(ctx), makeLeaf(ctx), { slant: 0.06 }),
-      { slant: 0.04 },
+      makeSplit("vertical", 0.56, makeLeaf(ctx), makeLeaf(ctx), { slant: -0.09 }),
+      makeSplit("vertical", 0.44, makeLeaf(ctx), makeLeaf(ctx), { slant: 0.09 }),
+      { slant: 0.05 },
+    ),
+  "four-editorial-stagger": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.53,
+      makeSplit("vertical", 0.62, makeLeaf(ctx), makeLeaf(ctx)),
+      makeSplit("vertical", 0.38, makeLeaf(ctx), makeLeaf(ctx)),
+    ),
+  "four-hero-bottom": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.42,
+      makeSplit(
+        "vertical",
+        0.3333,
+        makeLeaf(ctx),
+        makeSplit("vertical", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
+      makeLeaf(ctx),
+    ),
+  "five-intro-beats": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.33,
+      makeLeaf(ctx),
+      makeSplit(
+        "horizontal",
+        0.5,
+        makeSplit("vertical", 0.58, makeLeaf(ctx), makeLeaf(ctx)),
+        makeSplit("vertical", 0.42, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
+    ),
+  "five-stagger-showcase": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.54,
+      makeSplit("vertical", 0.6, makeLeaf(ctx), makeLeaf(ctx)),
+      makeSplit(
+        "vertical",
+        0.3333,
+        makeLeaf(ctx),
+        makeSplit("vertical", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
+    ),
+  "five-diagonal-clash": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.29,
+      makeLeaf(ctx),
+      makeSplit(
+        "horizontal",
+        0.56,
+        makeSplit("vertical", 0.5, makeLeaf(ctx), makeLeaf(ctx), { slant: -0.11 }),
+        makeSplit("vertical", 0.38, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
+    ),
+  "five-finale-splash": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.58,
+      makeSplit(
+        "horizontal",
+        0.5,
+        makeSplit("vertical", 0.56, makeLeaf(ctx), makeLeaf(ctx)),
+        makeSplit("vertical", 0.44, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
+      makeLeaf(ctx),
     ),
   "six-grid": (ctx) => makeGrid(ctx, 3, 2),
   "six-classroom-story": (ctx) =>
@@ -360,6 +466,35 @@ const LAYOUT_BUILDERS: Readonly<Record<LayoutPresetId, TreeBuilder>> = {
       0.52,
       makeSplit("vertical", 0.44, makeLeaf(ctx), makeRowColumns(ctx, 2)),
       makeRowColumns(ctx, 3),
+    ),
+  "six-asymmetric-rhythm": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.32,
+      makeSplit("vertical", 0.62, makeLeaf(ctx), makeLeaf(ctx)),
+      makeSplit(
+        "horizontal",
+        0.5,
+        makeSplit("vertical", 0.36, makeLeaf(ctx), makeLeaf(ctx)),
+        makeSplit("vertical", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
+    ),
+  "six-hero-showcase": (ctx) =>
+    makeSplit(
+      "horizontal",
+      0.35,
+      makeLeaf(ctx),
+      makeSplit(
+        "horizontal",
+        0.52,
+        makeSplit(
+          "vertical",
+          0.3333,
+          makeLeaf(ctx),
+          makeSplit("vertical", 0.5, makeLeaf(ctx), makeLeaf(ctx)),
+        ),
+        makeSplit("vertical", 0.58, makeLeaf(ctx), makeLeaf(ctx)),
+      ),
     ),
   "eight-grid": (ctx) =>
     makeSplit("horizontal", 0.5, makeGrid(ctx, 2, 2), makeGrid(ctx, 2, 2)),
@@ -433,6 +568,18 @@ export const LAYOUT_PRESETS: Readonly<Record<LayoutPresetId, LayoutPreset>> = Ob
     defaultMargin: 28,
     build: () => runBuilder("three-strip"),
   }),
+  "three-tier-cinematic": Object.freeze({
+    id: "three-tier-cinematic",
+    panelCount: 3,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "letter-portrait",
+      "square-strip",
+    ]),
+    defaultGutter: 14,
+    defaultMargin: 28,
+    build: () => runBuilder("three-tier-cinematic"),
+  }),
   "four-grid": Object.freeze({
     id: "four-grid",
     panelCount: 4,
@@ -461,6 +608,19 @@ export const LAYOUT_PRESETS: Readonly<Record<LayoutPresetId, LayoutPreset>> = Ob
     defaultMargin: 28,
     build: () => runBuilder("four-hero-top"),
   }),
+  "four-l-hero": Object.freeze({
+    id: "four-l-hero",
+    panelCount: 4,
+    recommendedFormats: freezeFormats([
+      "a4-landscape",
+      "classroom-16x9",
+      "classroom-4x3",
+      "square-strip",
+    ]),
+    defaultGutter: 14,
+    defaultMargin: 28,
+    build: () => runBuilder("four-l-hero"),
+  }),
   "four-dynamic-slant": Object.freeze({
     id: "four-dynamic-slant",
     panelCount: 4,
@@ -473,6 +633,81 @@ export const LAYOUT_PRESETS: Readonly<Record<LayoutPresetId, LayoutPreset>> = Ob
     defaultGutter: 14,
     defaultMargin: 28,
     build: () => runBuilder("four-dynamic-slant"),
+  }),
+  "four-editorial-stagger": Object.freeze({
+    id: "four-editorial-stagger",
+    panelCount: 4,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "a4-landscape",
+      "classroom-16x9",
+      "square-strip",
+    ]),
+    defaultGutter: 14,
+    defaultMargin: 28,
+    build: () => runBuilder("four-editorial-stagger"),
+  }),
+  "four-hero-bottom": Object.freeze({
+    id: "four-hero-bottom",
+    panelCount: 4,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "letter-portrait",
+      "classroom-16x9",
+      "square-strip",
+    ]),
+    defaultGutter: 14,
+    defaultMargin: 28,
+    build: () => runBuilder("four-hero-bottom"),
+  }),
+  "five-intro-beats": Object.freeze({
+    id: "five-intro-beats",
+    panelCount: 5,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "letter-portrait",
+      "square-strip",
+    ]),
+    defaultGutter: 14,
+    defaultMargin: 28,
+    build: () => runBuilder("five-intro-beats"),
+  }),
+  "five-stagger-showcase": Object.freeze({
+    id: "five-stagger-showcase",
+    panelCount: 5,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "a4-landscape",
+      "classroom-16x9",
+      "square-strip",
+    ]),
+    defaultGutter: 14,
+    defaultMargin: 28,
+    build: () => runBuilder("five-stagger-showcase"),
+  }),
+  "five-diagonal-clash": Object.freeze({
+    id: "five-diagonal-clash",
+    panelCount: 5,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "letter-portrait",
+      "square-strip",
+    ]),
+    defaultGutter: 14,
+    defaultMargin: 28,
+    build: () => runBuilder("five-diagonal-clash"),
+  }),
+  "five-finale-splash": Object.freeze({
+    id: "five-finale-splash",
+    panelCount: 5,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "letter-portrait",
+      "square-strip",
+    ]),
+    defaultGutter: 14,
+    defaultMargin: 28,
+    build: () => runBuilder("five-finale-splash"),
   }),
   "six-grid": Object.freeze({
     id: "six-grid",
@@ -495,6 +730,30 @@ export const LAYOUT_PRESETS: Readonly<Record<LayoutPresetId, LayoutPreset>> = Ob
     defaultMargin: 28,
     build: () => runBuilder("six-classroom-story"),
   }),
+  "six-asymmetric-rhythm": Object.freeze({
+    id: "six-asymmetric-rhythm",
+    panelCount: 6,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "letter-portrait",
+      "square-strip",
+    ]),
+    defaultGutter: 12,
+    defaultMargin: 24,
+    build: () => runBuilder("six-asymmetric-rhythm"),
+  }),
+  "six-hero-showcase": Object.freeze({
+    id: "six-hero-showcase",
+    panelCount: 6,
+    recommendedFormats: freezeFormats([
+      "a4-portrait",
+      "letter-portrait",
+      "square-strip",
+    ]),
+    defaultGutter: 12,
+    defaultMargin: 24,
+    build: () => runBuilder("six-hero-showcase"),
+  }),
   "eight-grid": Object.freeze({
     id: "eight-grid",
     panelCount: 8,
@@ -510,11 +769,21 @@ export const LAYOUT_PRESET_IDS: readonly LayoutPresetId[] = Object.freeze([
   "two-stack",
   "two-side-by-side",
   "three-strip",
+  "three-tier-cinematic",
   "four-grid",
   "four-hero-top",
+  "four-l-hero",
   "four-dynamic-slant",
+  "four-editorial-stagger",
+  "four-hero-bottom",
+  "five-intro-beats",
+  "five-stagger-showcase",
+  "five-diagonal-clash",
+  "five-finale-splash",
   "six-grid",
   "six-classroom-story",
+  "six-asymmetric-rhythm",
+  "six-hero-showcase",
   "eight-grid",
 ]);
 
@@ -522,8 +791,11 @@ const LAYOUT_PRESET_ALIASES: Readonly<Record<string, LayoutPresetId>> = {
   "splash-1": "single-splash",
   "compare-2": "two-side-by-side",
   "strip-3": "three-strip",
+  "three-stack": "three-tier-cinematic",
   "grid-4": "four-grid",
   "classic-4-hero": "four-hero-top",
+  "feature-left-3-right": "four-l-hero",
+  "four-feature-left": "four-l-hero",
   "explainer-step-4": "four-grid",
   "six-panel-2x3": "six-grid",
   "six-panel-3x2": "six-classroom-story",

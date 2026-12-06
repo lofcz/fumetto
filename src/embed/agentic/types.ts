@@ -15,7 +15,9 @@ import type {
   PageFormatSpec,
   PanelBleed,
   PanelBorderStyle,
+  PanelEffectKind,
   PanelFilterKind,
+  PanelToneKind,
   Rect2D,
 } from "@/types/comic";
 import type {
@@ -167,6 +169,10 @@ export interface FumettoCompactPanel {
   placeholderPrompt?: string;
   characterIds?: string[];
   filter?: PanelFilterKind;
+  tone?: PanelToneKind;
+  toneOpacity?: number;
+  effect?: PanelEffectKind;
+  effectOpacity?: number;
   altText?: string;
 }
 

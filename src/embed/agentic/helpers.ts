@@ -110,6 +110,10 @@ export function buildCompactPanelSummary(
       ? { characterIds: [...panel.characterIds] }
       : {}),
     ...(panel.filter ? { filter: panel.filter } : {}),
+    ...(panel.tone ? { tone: panel.tone } : {}),
+    ...(panel.toneOpacity !== undefined ? { toneOpacity: panel.toneOpacity } : {}),
+    ...(panel.effect ? { effect: panel.effect } : {}),
+    ...(panel.effectOpacity !== undefined ? { effectOpacity: panel.effectOpacity } : {}),
     ...(panel.altText !== undefined ? { altText: truncateText(panel.altText, textLimit) } : {}),
   };
 }

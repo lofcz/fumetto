@@ -15,7 +15,9 @@ import type {
   FrameSplitNode,
   PageFormatId,
   PageFormatSpec,
+  PanelEffectKind,
   PanelFilterKind,
+  PanelToneKind,
   Rect2D,
 } from "@/types/comic";
 import { getPageFormatSpec, resolveFrameTreeBounds } from "./qa";
@@ -75,6 +77,10 @@ export interface ComicRecipePanelInput {
   captionPosition?: "top" | "bottom";
   characterIds?: string[];
   filter?: PanelFilterKind;
+  tone?: PanelToneKind;
+  toneOpacity?: number;
+  effect?: PanelEffectKind;
+  effectOpacity?: number;
   backgroundColor?: string;
   bubbles?: ComicRecipeBubbleInput[];
 }
@@ -114,13 +120,19 @@ function makeSplit(
   ratio: number,
   first: FrameNode,
   second: FrameNode,
+  slant?: number,
   gutter?: number,
 ): FrameSplitNode {
+  const clampedSlant =
+    slant !== undefined && Number.isFinite(slant)
+      ? Math.max(-0.25, Math.min(0.25, slant))
+      : 0;
   return {
     kind: "split",
     id,
     direction,
     ratio,
+    ...(clampedSlant !== 0 ? { slant: clampedSlant } : {}),
     ...(gutter !== undefined ? { gutter } : {}),
     first,
     second,
@@ -363,14 +375,291 @@ export const FUMETTO_LAYOUT_RECIPES: readonly FumettoLayoutRecipe[] = [
       return { frameTree: leaf.node, panelIds: [leaf.panelId] };
     },
   },
+  // 12 Graphic-Novel BSP Layouts (aligned symmetrically with src/model/presets.ts)
+  {
+    id: "four-hero-top",
+    name: "Hero Top + 3 Beats",
+    description: "Establishing top hero banner (46%) over three equal vertical reaction beats below.",
+    panelCount: 4,
+    recommendedFormats: ["a4-portrait", "letter-portrait", "classroom-16x9", "classroom-4x3"],
+    tags: ["4-panel", "graphic-novel", "hero", "establishing"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "heroTop4") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const bottomRight = makeSplit(`${seedPrefix}-v2`, "vertical", 0.5, l3.node, l4.node);
+      const bottom = makeSplit(`${seedPrefix}-v1`, "vertical", 0.3333, l2.node, bottomRight);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.46, l1.node, bottom),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId],
+      };
+    },
+  },
+  {
+    id: "four-l-hero",
+    name: "Tall L-Hero Left + 3 Stacked",
+    description: "Tall left hero showcase (46% width) paired with three stacked beats on the right.",
+    panelCount: 4,
+    recommendedFormats: ["a4-landscape", "classroom-16x9", "classroom-4x3", "square-strip"],
+    tags: ["4-panel", "graphic-novel", "hero", "l-layout"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "lHero4") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const rightLower = makeSplit(`${seedPrefix}-h2`, "horizontal", 0.5, l3.node, l4.node);
+      const right = makeSplit(`${seedPrefix}-h1`, "horizontal", 0.3333, l2.node, rightLower);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "vertical", 0.46, l1.node, right),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId],
+      };
+    },
+  },
+  {
+    id: "four-dynamic-slant",
+    name: "Dynamic Slant (4)",
+    description: "Action-driven 4-panel graphic-novel page with real slanted diagonal gutters.",
+    panelCount: 4,
+    recommendedFormats: ["a4-portrait", "a4-landscape", "classroom-16x9", "square-strip"],
+    tags: ["4-panel", "graphic-novel", "slant", "action", "dynamic"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "slant4") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const top = makeSplit(`${seedPrefix}-top`, "vertical", 0.56, l1.node, l2.node, -0.09);
+      const bottom = makeSplit(`${seedPrefix}-bot`, "vertical", 0.44, l3.node, l4.node, 0.09);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.48, top, bottom, 0.05),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId],
+      };
+    },
+  },
+  {
+    id: "four-editorial-stagger",
+    name: "Editorial Stagger (4)",
+    description: "Asymmetric 62/38 and 38/62 staggered 4-panel graphic-novel dialogue rhythm.",
+    panelCount: 4,
+    recommendedFormats: ["a4-portrait", "a4-landscape", "classroom-16x9", "square-strip"],
+    tags: ["4-panel", "graphic-novel", "editorial", "stagger"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "stagger4") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const top = makeSplit(`${seedPrefix}-top`, "vertical", 0.62, l1.node, l2.node);
+      const bottom = makeSplit(`${seedPrefix}-bot`, "vertical", 0.38, l3.node, l4.node);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.53, top, bottom),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId],
+      };
+    },
+  },
+  {
+    id: "four-hero-bottom",
+    name: "3 Setup Beats + Hero Bottom",
+    description: "Three equal setup panels across the top leading into a wide bottom payoff splash.",
+    panelCount: 4,
+    recommendedFormats: ["a4-portrait", "letter-portrait", "classroom-16x9", "square-strip"],
+    tags: ["4-panel", "graphic-novel", "hero", "payoff"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "heroBot4") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const topRight = makeSplit(`${seedPrefix}-v2`, "vertical", 0.5, l2.node, l3.node);
+      const top = makeSplit(`${seedPrefix}-v1`, "vertical", 0.3333, l1.node, topRight);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.42, top, l4.node),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId],
+      };
+    },
+  },
+  {
+    id: "three-tier-cinematic",
+    name: "3-Tier Cinematic Widescreen",
+    description: "Three stacked panoramic tiers ideal for dramatic pacing, transitions, and landscapes.",
+    panelCount: 3,
+    recommendedFormats: ["a4-portrait", "letter-portrait", "square-strip"],
+    tags: ["3-panel", "graphic-novel", "cinematic", "tiers"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "tier3") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const lower = makeSplit(`${seedPrefix}-h2`, "horizontal", 0.5, l2.node, l3.node);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.3333, l1.node, lower),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId],
+      };
+    },
+  },
+  {
+    id: "five-intro-beats",
+    name: "Wide Intro + 4 Staggered Beats (5)",
+    description: "Panoramic opening banner above two alternating asymmetric rows (58/42 and 42/58).",
+    panelCount: 5,
+    recommendedFormats: ["a4-portrait", "letter-portrait", "square-strip"],
+    tags: ["5-panel", "graphic-novel", "intro", "stagger"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "intro5") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const l5 = makeLeaf(seedPrefix, 5);
+      const mid = makeSplit(`${seedPrefix}-mid`, "vertical", 0.58, l2.node, l3.node);
+      const bot = makeSplit(`${seedPrefix}-bot`, "vertical", 0.42, l4.node, l5.node);
+      const lower = makeSplit(`${seedPrefix}-lower`, "horizontal", 0.5, mid, bot);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.33, l1.node, lower),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId, l5.panelId],
+      };
+    },
+  },
+  {
+    id: "five-stagger-showcase",
+    name: "Stagger Showcase (5)",
+    description: "Generous asymmetric 2-panel top row (60/40) paired with a 3-panel bottom beat strip.",
+    panelCount: 5,
+    recommendedFormats: ["a4-portrait", "a4-landscape", "classroom-16x9", "square-strip"],
+    tags: ["5-panel", "graphic-novel", "showcase", "stagger"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "show5") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const l5 = makeLeaf(seedPrefix, 5);
+      const top = makeSplit(`${seedPrefix}-top`, "vertical", 0.6, l1.node, l2.node);
+      const botRight = makeSplit(`${seedPrefix}-bot2`, "vertical", 0.5, l4.node, l5.node);
+      const bot = makeSplit(`${seedPrefix}-bot1`, "vertical", 0.3333, l3.node, botRight);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.54, top, bot),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId, l5.panelId],
+      };
+    },
+  },
+  {
+    id: "five-diagonal-clash",
+    name: "Diagonal Clash (5)",
+    description: "Establishing top bar, slanted diagonal mid-row showdown, and 38/62 aftermath bottom row.",
+    panelCount: 5,
+    recommendedFormats: ["a4-portrait", "letter-portrait", "square-strip"],
+    tags: ["5-panel", "graphic-novel", "slant", "action", "clash"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "clash5") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const l5 = makeLeaf(seedPrefix, 5);
+      const mid = makeSplit(`${seedPrefix}-mid`, "vertical", 0.5, l2.node, l3.node, -0.11);
+      const bot = makeSplit(`${seedPrefix}-bot`, "vertical", 0.38, l4.node, l5.node);
+      const lower = makeSplit(`${seedPrefix}-lower`, "horizontal", 0.56, mid, bot);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.29, l1.node, lower),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId, l5.panelId],
+      };
+    },
+  },
+  {
+    id: "five-finale-splash",
+    name: "4 Setup Beats + Finale Splash (5)",
+    description: "Four staggered buildup panels (56/44 and 44/56) culminating in a dramatic full-width finale.",
+    panelCount: 5,
+    recommendedFormats: ["a4-portrait", "letter-portrait", "square-strip"],
+    tags: ["5-panel", "graphic-novel", "finale", "splash"],
+    defaultMargin: 28,
+    defaultGutter: 14,
+    buildFrameTree: (seedPrefix = "finale5") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const l5 = makeLeaf(seedPrefix, 5);
+      const row1 = makeSplit(`${seedPrefix}-r1`, "vertical", 0.56, l1.node, l2.node);
+      const row2 = makeSplit(`${seedPrefix}-r2`, "vertical", 0.44, l3.node, l4.node);
+      const upper = makeSplit(`${seedPrefix}-upper`, "horizontal", 0.5, row1, row2);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.58, upper, l5.node),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId, l5.panelId],
+      };
+    },
+  },
+  {
+    id: "six-asymmetric-rhythm",
+    name: "Asymmetric Rhythm (6)",
+    description: "Three-tier European album rhythm (62/38, 36/64, 50/50) with tight 24/12 spacing.",
+    panelCount: 6,
+    recommendedFormats: ["a4-portrait", "letter-portrait", "square-strip"],
+    tags: ["6-panel", "graphic-novel", "asymmetric", "rhythm"],
+    defaultMargin: 24,
+    defaultGutter: 12,
+    buildFrameTree: (seedPrefix = "rhythm6") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const l5 = makeLeaf(seedPrefix, 5);
+      const l6 = makeLeaf(seedPrefix, 6);
+      const row1 = makeSplit(`${seedPrefix}-r1`, "vertical", 0.62, l1.node, l2.node);
+      const row2 = makeSplit(`${seedPrefix}-r2`, "vertical", 0.36, l3.node, l4.node);
+      const row3 = makeSplit(`${seedPrefix}-r3`, "vertical", 0.5, l5.node, l6.node);
+      const lower = makeSplit(`${seedPrefix}-lower`, "horizontal", 0.5, row2, row3);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.32, row1, lower),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId, l5.panelId, l6.panelId],
+      };
+    },
+  },
+  {
+    id: "six-hero-showcase",
+    name: "Hero Top + 3 Mid + 2 Bottom (6)",
+    description: "Wide opening hero panel, rapid 3-beat middle strip, and 58/42 closing pair.",
+    panelCount: 6,
+    recommendedFormats: ["a4-portrait", "letter-portrait", "square-strip"],
+    tags: ["6-panel", "graphic-novel", "hero", "showcase"],
+    defaultMargin: 24,
+    defaultGutter: 12,
+    buildFrameTree: (seedPrefix = "heroShow6") => {
+      const l1 = makeLeaf(seedPrefix, 1);
+      const l2 = makeLeaf(seedPrefix, 2);
+      const l3 = makeLeaf(seedPrefix, 3);
+      const l4 = makeLeaf(seedPrefix, 4);
+      const l5 = makeLeaf(seedPrefix, 5);
+      const l6 = makeLeaf(seedPrefix, 6);
+      const midRight = makeSplit(`${seedPrefix}-m2`, "vertical", 0.5, l3.node, l4.node);
+      const mid = makeSplit(`${seedPrefix}-m1`, "vertical", 0.3333, l2.node, midRight);
+      const bot = makeSplit(`${seedPrefix}-bot`, "vertical", 0.58, l5.node, l6.node);
+      const lower = makeSplit(`${seedPrefix}-lower`, "horizontal", 0.52, mid, bot);
+      return {
+        frameTree: makeSplit(`${seedPrefix}-root`, "horizontal", 0.35, l1.node, lower),
+        panelIds: [l1.panelId, l2.panelId, l3.panelId, l4.panelId, l5.panelId, l6.panelId],
+      };
+    },
+  },
 ];
 
 const LAYOUT_RECIPE_ALIASES: Readonly<Record<string, string>> = {
   "single-splash": "coloring-single-splash",
   "three-strip": "strip-3-horizontal",
   "four-grid": "grid-2x2",
-  "four-hero-top": "splash-top-3-bottom",
-  "four-dynamic-slant": "cinematic-16x9-4",
   "six-grid": "grid-2x3",
   "six-classroom-story": "grid-2x3",
   "eight-grid": "grid-2x4",
@@ -859,6 +1148,14 @@ export function buildPageFromRecipe(options: BuildPageFromRecipeOptions): ComicP
         `Panel ${i + 1} illustration`,
       ...(panelInput?.characterIds ? { characterIds: [...panelInput.characterIds] } : {}),
       filter,
+      ...(panelInput?.tone ? { tone: panelInput.tone } : {}),
+      ...(panelInput?.toneOpacity !== undefined
+        ? { toneOpacity: Math.min(0.8, Math.max(0.05, panelInput.toneOpacity)) }
+        : {}),
+      ...(panelInput?.effect ? { effect: panelInput.effect } : {}),
+      ...(panelInput?.effectOpacity !== undefined
+        ? { effectOpacity: Math.min(0.9, Math.max(0.1, panelInput.effectOpacity)) }
+        : {}),
       ...(panelInput?.altText ? { altText: panelInput.altText } : {}),
     };
 
