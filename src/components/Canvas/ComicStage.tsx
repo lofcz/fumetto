@@ -39,6 +39,7 @@ import type {
   ResolvedPanelGeometry,
 } from "@/types/comic";
 import { sameSnapGuides, type AlignmentGuide } from "@/utils/fikaSnap";
+import { isFumettoOwnedEvent } from "@/utils/portal";
 import { AlignmentLine } from "./AlignmentLine";
 import type { BubbleMutationMeta } from "./BubbleItem";
 import { BubbleLayer, isBubblePlacementTool } from "./BubbleLayer";
@@ -646,11 +647,11 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     {
       onWheel: ({ event, delta: [rawDx, rawDy], ctrlKey, metaKey }) => {
         if (!viewportRef.current) return;
-        event.preventDefault();
 
         const current = uiStore.getState();
         const rect = viewportRef.current.getBoundingClientRect();
         if (ctrlKey || metaKey) {
+          event.preventDefault();
           const cursorOffsetX = event.clientX - (rect.left + rect.width / 2);
           const cursorOffsetY = event.clientY - (rect.top + rect.height / 2);
 
@@ -684,6 +685,11 @@ export const ComicStage: React.FC<ComicStageProps> = ({
             dx = dy;
             dy = 0;
           }
+          const isPlainVerticalWheel =
+            !event.shiftKey && Math.abs(dx) <= 0.5 && Math.abs(dy) > 0;
+          if (current.readOnly && isPlainVerticalWheel) {
+            return;
+          }
           const clamped = clampPan(
             current.panX - dx,
             current.panY - dy,
@@ -692,6 +698,13 @@ export const ComicStage: React.FC<ComicStageProps> = ({
             pageWidth,
             pageHeight,
           );
+          const panChanged =
+            Math.abs(clamped.panX - current.panX) > 0.05 ||
+            Math.abs(clamped.panY - current.panY) > 0.05;
+          if (!panChanged) {
+            return;
+          }
+          event.preventDefault();
           setViewport({
             panX: clamped.panX,
             panY: clamped.panY,
@@ -799,10 +812,13 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     if (!enableKeyboardShortcuts) return;
 
     const isShortcutOwner = (e: KeyboardEvent): boolean => {
+      const myViewport = viewportRef.current;
+      if (!myViewport || !isFumettoOwnedEvent(e, myViewport)) {
+        return false;
+      }
       if (mountedStages.size <= 1) return true;
       const targetEl = resolveDeepElement(e);
       const activeEl = getDeepActiveElement();
-      const myViewport = viewportRef.current;
       if (
         elementContainsNode(myViewport, targetEl) ||
         elementContainsNode(myViewport, activeEl)
@@ -1010,6 +1026,13 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   const handleViewportPointerDownCapture = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       activeStageId = stageId;
+      if (
+        viewportRef.current &&
+        !isEditableEventTarget(e.nativeEvent, null) &&
+        !isInteractiveControlTarget(e.nativeEvent)
+      ) {
+        viewportRef.current.focus({ preventScroll: true });
+      }
       const shouldForcePan =
         e.button === 1 ||
         (e.button === 0 && (spacePanActive || activeTool === "pan"));
@@ -1734,6 +1757,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       editingBubbleId={editingBubbleId}
       zoom={zoom}
       readOnly={readOnly}
+      enableKeyboardShortcuts={enableKeyboardShortcuts}
       snapToGuides={snapToGuides}
       onAlignmentGuidesChange={handleAlignmentGuidesChange}
       onSelectBubble={selectBubble}
@@ -1781,6 +1805,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   return (
     <div
       ref={viewportRef}
+      tabIndex={-1}
       className={
         className ? `${styles.stageViewport} ${className}` : styles.stageViewport
       }

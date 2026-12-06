@@ -298,6 +298,11 @@ export const App: React.FC<AppProps> = ({
               onSelectStarter={handleSelectStarter}
               onImportDocument={handleImportDocument}
               onLocaleChange={handleChangeLocale}
+              showLocaleSwitcher={true}
+              showExamples={true}
+              showFileMenu={true}
+              showExportButton={true}
+              exportTabs={{ pdf: true, png: true, svg: true, json: true }}
             />
           ) : (
             <div className={styles.loadingScreen} role="status" aria-label="Loading">

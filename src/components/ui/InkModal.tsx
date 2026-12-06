@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { useEmbedPortalContainer } from "@/embed/EmbedRoot";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
+import { resolveFumettoPortalTarget } from "@/utils/portal";
 import styles from "./InkModal.module.scss";
 
 type OverlayPhase = "closed" | "enter" | "open" | "leave";
@@ -60,20 +61,7 @@ function resolveModalPortalTarget(
 ): HTMLElement | null {
   if (embedPortal?.isConnected) return embedPortal;
   if (typeof document === "undefined") return null;
-
-  const embedRoot = el?.closest(".fumetto-embed-root");
-  if (embedRoot instanceof HTMLElement) {
-    const scoped = embedRoot.querySelector<HTMLElement>(
-      ":scope > .fumetto-embed-portal",
-    );
-    if (scoped?.isConnected) return scoped;
-    return embedRoot;
-  }
-
-  const shell = document.getElementById("fumetto-shell");
-  if (shell instanceof HTMLElement) return shell;
-
-  return document.body;
+  return resolveFumettoPortalTarget(el);
 }
 
 export interface InkModalProps {

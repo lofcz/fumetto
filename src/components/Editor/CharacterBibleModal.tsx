@@ -28,6 +28,7 @@ import {
 } from "@/components/ui";
 import { InkColorPicker } from "@/components/ui/InkColorPicker";
 import { useEmbedPortalContainer } from "@/embed/EmbedRoot";
+import { resolveFumettoPortalTarget } from "@/utils/portal";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
@@ -91,19 +92,7 @@ function resolvePopoverPortalTarget(
 ): HTMLElement | null {
   if (embedPortal?.isConnected) return embedPortal;
   if (typeof document === "undefined") return null;
-
-  const embedRoot = anchorEl?.closest(".fumetto-embed-root");
-  if (embedRoot instanceof HTMLElement) {
-    const scoped = embedRoot.querySelector<HTMLElement>(
-      ":scope > .fumetto-embed-portal",
-    );
-    if (scoped?.isConnected) return scoped;
-    return embedRoot;
-  }
-
-  const shell = document.getElementById("fumetto-shell");
-  if (shell instanceof HTMLElement) return shell;
-  return document.body;
+  return resolveFumettoPortalTarget(anchorEl);
 }
 
 interface PaletteColorTriggerProps {

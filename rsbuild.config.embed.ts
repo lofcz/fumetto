@@ -71,16 +71,27 @@ export default defineConfig({
       copyOnBuild: false,
     },
   },
+  performance: {
+    chunkSplit: {
+      strategy: "all-in-one",
+    },
+  },
   tools: {
     htmlPlugin: false,
-    rspack: {
-      output: {
+    rspack(config, { rspack }) {
+      config.output = {
+        ...config.output,
         library: { type: "module" },
         environment: { importMeta: false },
-      },
-      experiments: {
+      };
+      config.experiments = {
+        ...config.experiments,
         outputModule: true,
-      },
+      };
+      config.plugins ??= [];
+      config.plugins.push(
+        new rspack.optimize.LimitChunkCountPlugin({ maxChunks: 1 }),
+      );
     },
   },
 });

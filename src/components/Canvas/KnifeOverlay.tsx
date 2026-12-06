@@ -10,6 +10,7 @@ import { polygonArea, polygonToPointsAttr } from "@/geometry/polygon";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import type { ComicCommandEnvelope } from "@/store/commands";
 import type { Point2D, ResolvedPanelGeometry } from "@/types/comic";
+import { isFumettoOwnedEvent } from "@/utils/portal";
 import styles from "./ComicStage.module.scss";
 
 export type PanelsSplitCommandEnvelope = ComicCommandEnvelope<"panels.split">;
@@ -224,6 +225,7 @@ export const KnifeOverlay: React.FC<KnifeOverlayProps> = ({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isFumettoOwnedEvent(e, svgRef.current)) return;
       if (e.key === "Shift") setShiftHeld(true);
       if (e.key === "Alt") setAltHeld(true);
     };

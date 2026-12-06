@@ -25,6 +25,7 @@ import {
   type AlignmentGuide,
   type SnapBox,
 } from "@/utils/fikaSnap";
+import { isFumettoOwnedEvent } from "@/utils/portal";
 import { BubbleItem, type BubbleMutationMeta } from "./BubbleItem";
 import styles from "./BubbleLayer.module.scss";
 
@@ -79,6 +80,7 @@ export interface BubbleLayerProps {
   editingBubbleId?: string | null;
   zoom?: number;
   readOnly?: boolean;
+  enableKeyboardShortcuts?: boolean;
   snapToGuides?: boolean;
   onAlignmentGuidesChange?: (guides: AlignmentGuide[]) => void;
   asSvgGroup?: boolean;
@@ -173,6 +175,7 @@ export function BubbleLayer({
   editingBubbleId: editingBubbleIdProp,
   zoom: zoomProp,
   readOnly: readOnlyProp,
+  enableKeyboardShortcuts = true,
   snapToGuides: snapToGuidesProp,
   onAlignmentGuidesChange,
   asSvgGroup = false,
@@ -206,6 +209,7 @@ export function BubbleLayer({
   const readOnly = readOnlyProp ?? storeReadOnly;
   const snapToGuides = snapToGuidesProp ?? storeSnapToGuides;
 
+  const layerRef = useRef<SVGGElement | null>(null);
   const placementRectRef = useRef<SVGRectElement | null>(null);
 
   const selectBubble = useCallback(
@@ -281,7 +285,14 @@ export function BubbleLayer({
   // Allow pressing Enter while a single bubble is selected to start inline editing
   // even when DOM focus is elsewhere on the canvas (outside form inputs).
   useEffect(() => {
-    if (readOnly || editingBubbleId || selectedBubbleIds.length !== 1) return;
+    if (
+      !enableKeyboardShortcuts ||
+      readOnly ||
+      editingBubbleId ||
+      selectedBubbleIds.length !== 1
+    ) {
+      return;
+    }
 
     const targetBubbleId = selectedBubbleIds[0];
     const targetBubble = page.bubbles.find((b) => b.id === targetBubbleId);
@@ -295,6 +306,7 @@ export function BubbleLayer({
 
     const handleWindowKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!isFumettoOwnedEvent(e, layerRef.current)) return;
       const activeEl = document.activeElement;
       if (
         activeEl instanceof HTMLInputElement ||
@@ -313,6 +325,7 @@ export function BubbleLayer({
     return () => window.removeEventListener("keydown", handleWindowKeyDown);
   }, [
     editingBubbleId,
+    enableKeyboardShortcuts,
     page.bubbles,
     readOnly,
     selectedBubbleIds,
@@ -440,7 +453,7 @@ export function BubbleLayer({
   }, [setEditingBubbleId]);
 
   const content = (
-    <g data-fumetto-layer="bubbles">
+    <g ref={layerRef} data-fumetto-layer="bubbles">
       {sortedBubbles.map((bubble) => {
         const snapBoxes: SnapBox[] = [
           ...sharedSnapBoxes,

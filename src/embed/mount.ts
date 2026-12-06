@@ -1,8 +1,17 @@
+declare let __webpack_public_path__: string;
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import "./EmbedRoot.module.scss";
 import { setFumettoAiPageInsert } from "@/configs/aiPageInsert";
 import { createComicStore } from "@/store/comicStore";
 import { createUiStore, useUiStore } from "@/store/uiStore";
+import {
+  EMBED_PORTAL_CLASS,
+  EMBED_ROOT_CLASS,
+  registerEmbedPortal,
+  unregisterEmbedPortal,
+} from "@/utils/portal";
+import { bindTooltips } from "@/utils/tooltipBindCore";
 import { createFumettoController } from "./createController";
 import { EmbedRoot } from "./EmbedRoot";
 import { ensureEmbedLocalesLoaded, normalizeEmbedLocale } from "./localeBridge";
@@ -33,6 +42,13 @@ export function mountFumetto(
     existing.destroy();
   }
 
+  // Defense-in-depth: align webpack/rspack public path if host provides assetBaseUrl
+  if (options.assetBaseUrl) {
+    __webpack_public_path__ = options.assetBaseUrl.endsWith("/")
+      ? options.assetBaseUrl
+      : `${options.assetBaseUrl}/`;
+  }
+
   ensureEmbedLocalesLoaded();
 
   const initialLocale = normalizeEmbedLocale(
@@ -48,16 +64,40 @@ export function mountFumetto(
     activePageId: comicStore.getState().document.pages[0]?.id ?? null,
   });
 
-  // Create an isolated container inside `host` so remounts never reuse a React 19 root node
-  const mountContainer = host.ownerDocument.createElement("div");
-  mountContainer.setAttribute("data-fumetto-mount", "true");
-  mountContainer.style.width = "100%";
-  mountContainer.style.height = "100%";
-  mountContainer.style.minWidth = "0";
-  mountContainer.style.minHeight = "0";
-  mountContainer.style.display = "flex";
-  mountContainer.style.flexDirection = "column";
-  host.appendChild(mountContainer);
+  const ownerDoc = host.ownerDocument ?? document;
+
+  // Apply `.fumetto-embed-root` ONCE on `host` (restored cleanly on teardown)
+  const hadEmbedRootClass = host.classList.contains(EMBED_ROOT_CLASS);
+  if (!hadEmbedRootClass) {
+    host.classList.add(EMBED_ROOT_CLASS);
+  }
+  const extraClassTokens = (options.className ?? "")
+    .split(/\s+/)
+    .filter((token) => token.length > 0 && !host.classList.contains(token));
+  for (const token of extraClassTokens) {
+    host.classList.add(token);
+  }
+
+  // Create isolated `.fumetto-embed-app` inside `host` so remounts never reuse a React 19 root node
+  const appRoot = ownerDoc.createElement("div");
+  appRoot.className = "fumetto-embed-app";
+  appRoot.setAttribute("data-fumetto-mount", "true");
+  host.appendChild(appRoot);
+
+  // Mount `.fumetto-embed-portal` on `options.portalContainer ?? document.body` so host
+  // `overflow: hidden`, `transform`, or `contain` ancestors never clip/shift popovers or fullscreen playback
+  const portalHost =
+    options.portalContainer ?? ownerDoc.body ?? ownerDoc.documentElement;
+  const portalRoot = ownerDoc.createElement("div");
+  portalRoot.className = EMBED_PORTAL_CLASS;
+  portalRoot.setAttribute("data-fumetto-portal", "true");
+  portalRoot.style.cssText =
+    "position:fixed;inset:0;z-index:2147483646;pointer-events:none;";
+  portalHost.appendChild(portalRoot);
+  registerEmbedPortal(host, portalRoot);
+
+  const unbindAppTooltips = bindTooltips(appRoot);
+  const unbindPortalTooltips = bindTooltips(portalRoot);
 
   const stageElementRef: { current: Element | null } = { current: null };
 
@@ -78,6 +118,9 @@ export function mountFumetto(
     }
     stageElementRef.current = null;
 
+    unbindAppTooltips();
+    unbindPortalTooltips();
+
     if (controller) {
       controller.destroy();
     } else {
@@ -94,9 +137,25 @@ export function mountFumetto(
       }
     }
 
-    if (mountContainer.parentNode === host) {
-      host.removeChild(mountContainer);
+    if (appRoot.parentNode === host) {
+      host.removeChild(appRoot);
     }
+
+    unregisterEmbedPortal(host, portalRoot);
+    if (portalRoot.parentNode) {
+      portalRoot.parentNode.removeChild(portalRoot);
+    }
+
+    if (!hadEmbedRootClass) {
+      host.classList.remove(EMBED_ROOT_CLASS);
+    }
+    for (const token of extraClassTokens) {
+      host.classList.remove(token);
+    }
+    host.removeAttribute("data-fumetto-locale");
+    host.removeAttribute("data-fumetto-readonly");
+    host.removeAttribute("data-fumetto-keyboard-shortcuts");
+    host.removeAttribute("data-fumetto-asset-base-url");
   };
 
   controller = createFumettoController({
@@ -122,18 +181,25 @@ export function mountFumetto(
   activeTeardownByController.set(controller, teardown);
 
   try {
-    root = createRoot(mountContainer);
+    root = createRoot(appRoot);
     root.render(
       createElement(EmbedRoot, {
         comicStore,
         uiStore,
         initialLocale,
         showTopBar: options.showTopBar ?? true,
+        showLocaleSwitcher: options.showLocaleSwitcher ?? false,
+        showExamples: options.showExamples ?? false,
+        showFileMenu: options.showFileMenu ?? false,
+        showExportButton: options.showExportButton ?? true,
+        exportTabs: options.exportTabs,
         className: options.className,
         assetBaseUrl: options.assetBaseUrl,
         onMediaUpload: options.onMediaUpload,
-        portalContainer: options.portalContainer,
+        portalContainer: portalRoot,
         enableKeyboardShortcuts: options.enableKeyboardShortcuts ?? true,
+        managedHost: true,
+        hostElement: host,
         onStageElementChange: (el: Element | null) => {
           stageElementRef.current = el;
         },

@@ -19,6 +19,10 @@ export interface ApplyEmbedLocaleOptions {
 
 let allLocalesPreloaded = false;
 const activeI18nSetters = new Set<EmbedI18nLocaleSetter>();
+const i18nSettersByUiStore = new WeakMap<
+  StoreApi<UiStore>,
+  Set<EmbedI18nLocaleSetter>
+>();
 
 /**
  * Normalizes any host-provided locale string to a supported Fumetto locale (`en`, `cs`, `sk`, `pl`).
@@ -50,10 +54,26 @@ export function ensureEmbedLocalesLoaded(): void {
 /**
  * Registers an active `<TypesafeI18n>` instance's `setLocale` function so
  * imperative `applyEmbedLocale(locale)` updates React i18n context immediately.
+ * When `uiStore` is an isolated embed store (`uiStore !== useUiStore`), the
+ * setter is scoped strictly to that store so concurrent mounts never leak.
  */
 export function registerEmbedLocaleSetter(
   setter: EmbedI18nLocaleSetter,
+  uiStore?: StoreApi<UiStore>,
 ): () => void {
+  const isIsolatedStore = Boolean(uiStore && uiStore !== useUiStore);
+  if (isIsolatedStore && uiStore) {
+    let storeSetters = i18nSettersByUiStore.get(uiStore);
+    if (!storeSetters) {
+      storeSetters = new Set();
+      i18nSettersByUiStore.set(uiStore, storeSetters);
+    }
+    storeSetters.add(setter);
+    return () => {
+      storeSetters?.delete(setter);
+    };
+  }
+
   activeI18nSetters.add(setter);
   return () => {
     activeI18nSetters.delete(setter);
@@ -61,8 +81,8 @@ export function registerEmbedLocaleSetter(
 }
 
 /**
- * Applies a Fumetto UI locale across `TypesafeI18n`, `setFumettoLocale`, and `useUiStore`
- * (plus any isolated embed `uiStore` passed via `options`).
+ * Applies a Fumetto UI locale across `TypesafeI18n` and `uiStore` (or global
+ * `setFumettoLocale` + shared `useUiStore` when not using an isolated embed store).
  */
 export function applyEmbedLocale(
   locale: FumettoLocale | string,
@@ -72,15 +92,15 @@ export function applyEmbedLocale(
 
   ensureEmbedLocalesLoaded();
   loadLocale(normalized);
-  setFumettoLocale(normalized);
 
   const isIsolatedStore = Boolean(options?.uiStore && options.uiStore !== useUiStore);
 
-  if (isIsolatedStore) {
-    if (options!.uiStore!.getState().locale !== normalized) {
-      options!.uiStore!.getState().setLocale(normalized);
+  if (isIsolatedStore && options?.uiStore) {
+    if (options.uiStore.getState().locale !== normalized) {
+      options.uiStore.getState().setLocale(normalized);
     }
   } else {
+    setFumettoLocale(normalized);
     if (useUiStore.getState().locale !== normalized) {
       useUiStore.getState().setLocale(normalized);
     }
@@ -94,7 +114,19 @@ export function applyEmbedLocale(
     }
   }
 
-  if (!isIsolatedStore) {
+  if (isIsolatedStore && options?.uiStore) {
+    const storeSetters = i18nSettersByUiStore.get(options.uiStore);
+    if (storeSetters) {
+      for (const setter of Array.from(storeSetters)) {
+        if (setter === options.setI18nLocale) continue;
+        try {
+          setter(normalized);
+        } catch {
+          // Isolate individual mounted instance errors
+        }
+      }
+    }
+  } else {
     for (const setter of Array.from(activeI18nSetters)) {
       if (setter === options?.setI18nLocale) continue;
       try {

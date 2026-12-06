@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { validateManifestParity } from "./generate-agentic-manifest.mjs";
 import { HOSTILE_BASE_URI_RE } from "./rewrite-embed-base-uri.mjs";
 import {
+  DEFAULT_PORTAL_CLASS,
   DEFAULT_ROOT_CLASS,
   findForbiddenCssDirectives,
   findUnscopedGlobalSelectors,
@@ -152,15 +153,21 @@ function assertEmbedCssScoped(cssContent, label) {
     forbidden.length === 0,
     `${label} contains forbidden CSS directives/paths (${forbidden.slice(0, 5).join(", ")})`,
   );
-  const offenders = findUnscopedGlobalSelectors(cssContent, DEFAULT_ROOT_CLASS, label);
+  const offenders = findUnscopedGlobalSelectors(
+    cssContent,
+    DEFAULT_ROOT_CLASS,
+    label,
+    DEFAULT_PORTAL_CLASS,
+  );
   assert(
     offenders.length === 0,
     `${label} contains unscoped selectors (${offenders.slice(0, 5).join(", ")}) — run scope-embed-css.mjs`,
   );
   if (cssContent.trim().length > 0 && cssContent.includes("{")) {
     assert(
-      cssContent.includes(`.${DEFAULT_ROOT_CLASS}`),
-      `${label} does not appear to be scoped under .${DEFAULT_ROOT_CLASS}`,
+      cssContent.includes(`.${DEFAULT_ROOT_CLASS}`) &&
+        cssContent.includes(`.${DEFAULT_PORTAL_CLASS}`),
+      `${label} does not appear to be scoped under :is(.${DEFAULT_ROOT_CLASS}, .${DEFAULT_PORTAL_CLASS})`,
     );
   }
 }
@@ -252,6 +259,26 @@ function assertOnDisk() {
   assert(
     leakedEmbed.length === 0,
     `forbidden _e2e/_bench test fixtures leaked into dist/embed: ${leakedEmbed.join(", ")}`,
+  );
+
+  const extraEmbedJs = embedFiles.filter(
+    (rel) =>
+      (rel.endsWith(".js") || rel.endsWith(".mjs")) &&
+      rel !== "dist/embed/fumetto-embed.js",
+  );
+  assert(
+    extraEmbedJs.length === 0,
+    `unexpected extra JS chunks emitted in dist/embed (must be single-bundle fumetto-embed.js): ${extraEmbedJs.join(", ")}`,
+  );
+
+  const asyncChunks = embedFiles.filter(
+    (rel) =>
+      rel.startsWith("dist/embed/chunks/") &&
+      (rel.endsWith(".js") || rel.endsWith(".mjs") || rel.endsWith(".css")),
+  );
+  assert(
+    asyncChunks.length === 0,
+    `unexpected async embed chunks emitted in dist/embed/chunks: ${asyncChunks.join(", ")}`,
   );
 
   // Check all JS files in dist/embed for hostile new URL("./", import.meta.url)
@@ -351,6 +378,27 @@ function assertTarball(tarball) {
   assert(
     leakedTarball.length === 0,
     `forbidden _e2e/_bench test fixtures leaked into tarball: ${leakedTarball.join(", ")}`,
+  );
+
+  const tarballExtraEmbedJs = [...files].filter(
+    (rel) =>
+      rel.startsWith("dist/embed/") &&
+      (rel.endsWith(".js") || rel.endsWith(".mjs")) &&
+      rel !== "dist/embed/fumetto-embed.js",
+  );
+  assert(
+    tarballExtraEmbedJs.length === 0,
+    `unexpected extra JS chunks packed into tarball (must be single-bundle fumetto-embed.js): ${tarballExtraEmbedJs.join(", ")}`,
+  );
+
+  const tarballAsyncChunks = [...files].filter(
+    (rel) =>
+      rel.startsWith("dist/embed/chunks/") &&
+      (rel.endsWith(".js") || rel.endsWith(".mjs") || rel.endsWith(".css")),
+  );
+  assert(
+    tarballAsyncChunks.length === 0,
+    `unexpected async embed chunks packed into tarball: ${tarballAsyncChunks.join(", ")}`,
   );
 
   assert(

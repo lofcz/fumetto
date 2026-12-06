@@ -4,18 +4,26 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { useStore, type StoreApi, type UseBoundStore } from "zustand";
 import "@/assets/styles/fonts.scss";
 import "@/assets/styles/global.scss";
+import "./EmbedRoot.module.scss";
 import { EditorShell } from "@/components/Editor/EditorShell";
 import TypesafeI18n, { useI18nContext } from "@/i18n/i18n-react";
 import { loadLocale } from "@/i18n/i18n-util.sync";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import { useUiStore, type UiStore } from "@/store/uiStore";
 import type { FumettoLocale } from "@/types/comic";
+import {
+  EMBED_PORTAL_CLASS,
+  registerEmbedPortal,
+  unregisterEmbedPortal,
+} from "@/utils/portal";
 import { bindTooltips } from "@/utils/tooltipBindCore";
 import {
   applyEmbedLocale,
@@ -23,12 +31,19 @@ import {
   normalizeEmbedLocale,
   registerEmbedLocaleSetter,
 } from "./localeBridge";
-import type { FumettoMediaUploadHandler } from "./types";
+import type { FumettoExportTabs, FumettoMediaUploadHandler } from "./types";
+
+const EMBED_DEFAULT_EXPORT_TABS: Readonly<Required<FumettoExportTabs>> = {
+  pdf: true,
+  png: true,
+  svg: true,
+  json: false,
+};
 
 const EmbedPortalContext = createContext<HTMLElement | null>(null);
 
 /**
- * Returns the active `.fumetto-embed-portal` DOM node inside the nearest `<EmbedRoot />`.
+ * Returns the active `.fumetto-embed-portal` DOM node for the nearest `<EmbedRoot />`.
  */
 export function useEmbedPortalContainer(): HTMLElement | null {
   return useContext(EmbedPortalContext);
@@ -43,33 +58,51 @@ export interface EmbedRootProps {
   initialLocale?: FumettoLocale;
   /** Show or hide the editor top toolbar (default: `true`). */
   showTopBar?: boolean;
+  /** Show or hide the locale switcher dropdown in the top bar (default: `false` in embed). */
+  showLocaleSwitcher?: boolean;
+  /** Show or hide built-in standalone demo examples in the file menu (default: `false` in embed). */
+  showExamples?: boolean;
+  /** Show or hide the File / Examples menu button in the top bar (default: `false` in embed). */
+  showFileMenu?: boolean;
+  /** Show or hide the Export button in the top bar (default: `true`). */
+  showExportButton?: boolean;
+  /** Controls which export formats are shown in the Export modal (default: `{ pdf: true, png: true, svg: true, json: false }`). */
+  exportTabs?: FumettoExportTabs;
   /** Optional extra CSS class appended to `.fumetto-embed-root`. */
   className?: string;
   /** Optional host-configured static asset base URL (CSS / fonts). */
   assetBaseUrl?: string;
   /** Optional host media upload handler for dropped/picked panel & character images. */
   onMediaUpload?: FumettoMediaUploadHandler;
-  /** Optional portal container override; defaults to the built-in `.fumetto-embed-portal`. */
+  /** Optional portal host container override; defaults to `document.body`. */
   portalContainer?: HTMLElement | null;
   /** Enable scoped stage keyboard shortcuts (default: `true`). */
   enableKeyboardShortcuts?: boolean;
   /** Callback tracking the live ComicStage `.comicSheet` DOM element for screenshot capture. */
   onStageElementChange?: (element: Element | null) => void;
+  /** Internal: set by `mountFumetto` when host/app/portal elements and tooltips are already managed. */
+  managedHost?: boolean;
+  /** Internal: `.fumetto-embed-root` host element when `managedHost` is true. */
+  hostElement?: HTMLElement | null;
 }
 
 interface EmbedLocaleSyncProps {
   locale: FumettoLocale;
+  uiStore: StoreApi<UiStore>;
 }
 
-const EmbedLocaleSync: React.FC<EmbedLocaleSyncProps> = ({ locale }) => {
+const EmbedLocaleSync: React.FC<EmbedLocaleSyncProps> = ({
+  locale,
+  uiStore,
+}) => {
   const { locale: activeI18nLocale, setLocale } = useI18nContext();
 
   useEffect(() => {
     return registerEmbedLocaleSetter((nextLocale) => {
       loadLocale(nextLocale);
       setLocale(nextLocale);
-    });
-  }, [setLocale]);
+    }, uiStore);
+  }, [setLocale, uiStore]);
 
   useEffect(() => {
     if (activeI18nLocale !== locale) {
@@ -83,20 +116,27 @@ const EmbedLocaleSync: React.FC<EmbedLocaleSyncProps> = ({ locale }) => {
 
 /**
  * Scoped React root for embedded Fumetto instances.
- * Wraps `<EditorShell />` inside `<TypesafeI18n>` and `.fumetto-embed-root`
- * with a dedicated `.fumetto-embed-portal` container for modals/popovers.
+ * Wraps `<EditorShell />` inside `<TypesafeI18n>` and `.fumetto-embed-root` > `.fumetto-embed-app`
+ * with a dedicated `.fumetto-embed-portal` mounted on `portalContainer ?? document.body`.
  */
 export const EmbedRoot: React.FC<EmbedRootProps> = ({
   comicStore = useComicStore,
   uiStore = useUiStore,
   initialLocale,
   showTopBar = true,
+  showLocaleSwitcher = false,
+  showExamples = false,
+  showFileMenu = false,
+  showExportButton = true,
+  exportTabs,
   className,
   assetBaseUrl,
   onMediaUpload,
   portalContainer: explicitPortalContainer,
   enableKeyboardShortcuts = true,
   onStageElementChange,
+  managedHost = false,
+  hostElement = null,
 }) => {
   ensureEmbedLocalesLoaded();
 
@@ -109,31 +149,80 @@ export const EmbedRoot: React.FC<EmbedRootProps> = ({
     return start;
   });
 
+  const resolvedExportTabs = useMemo<FumettoExportTabs>(
+    () => ({
+      ...EMBED_DEFAULT_EXPORT_TABS,
+      ...exportTabs,
+    }),
+    [exportTabs],
+  );
+
   const rootDivRef = useRef<HTMLDivElement | null>(null);
-  const portalDivRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const root = rootDivRef.current;
-    if (!root) return;
-    return bindTooltips(root);
-  }, []);
-  const [portalEl, setPortalEl] = useState<HTMLElement | null>(
-    explicitPortalContainer ?? null,
+  const appDivRef = useRef<HTMLDivElement | null>(null);
+  const [unmanagedPortalEl, setUnmanagedPortalEl] = useState<HTMLElement | null>(
+    null,
   );
+  const portalEl = managedHost
+    ? (explicitPortalContainer ?? null)
+    : unmanagedPortalEl;
 
-  const handlePortalRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      portalDivRef.current = node;
-      setPortalEl(explicitPortalContainer ?? node);
-    },
-    [explicitPortalContainer],
-  );
-
+  // Sync data-* metadata attributes onto host element when mounted via mountFumetto
   useEffect(() => {
-    if (explicitPortalContainer !== undefined) {
-      setPortalEl(explicitPortalContainer ?? portalDivRef.current);
+    if (!managedHost || !hostElement) return;
+    hostElement.setAttribute("data-fumetto-locale", resolvedLocale);
+    hostElement.setAttribute("data-fumetto-readonly", readOnly ? "true" : "false");
+    hostElement.setAttribute(
+      "data-fumetto-keyboard-shortcuts",
+      enableKeyboardShortcuts ? "true" : "false",
+    );
+    if (assetBaseUrl) {
+      hostElement.setAttribute("data-fumetto-asset-base-url", assetBaseUrl);
+    } else {
+      hostElement.removeAttribute("data-fumetto-asset-base-url");
     }
-  }, [explicitPortalContainer]);
+  }, [
+    managedHost,
+    hostElement,
+    resolvedLocale,
+    readOnly,
+    enableKeyboardShortcuts,
+    assetBaseUrl,
+  ]);
+
+  // When rendered directly in React (not via mountFumetto), manage the document.body
+  // portal root, portal registry, and single delegated tooltip bindings on both roots.
+  useLayoutEffect(() => {
+    if (managedHost) return;
+    const rootDiv = rootDivRef.current;
+    const appDiv = appDivRef.current;
+    if (!rootDiv || !appDiv || typeof document === "undefined") return;
+
+    const ownerDoc = rootDiv.ownerDocument ?? document;
+    const portalHost =
+      explicitPortalContainer ?? ownerDoc.body ?? ownerDoc.documentElement;
+    const createdPortal = ownerDoc.createElement("div");
+    createdPortal.className = EMBED_PORTAL_CLASS;
+    createdPortal.setAttribute("data-fumetto-portal", "true");
+    createdPortal.style.cssText =
+      "position:fixed;inset:0;z-index:2147483646;pointer-events:none;";
+    portalHost.appendChild(createdPortal);
+
+    registerEmbedPortal(rootDiv, createdPortal);
+    setUnmanagedPortalEl(createdPortal);
+
+    const disposeAppTooltips = bindTooltips(appDiv);
+    const disposePortalTooltips = bindTooltips(createdPortal);
+
+    return () => {
+      disposeAppTooltips();
+      disposePortalTooltips();
+      unregisterEmbedPortal(rootDiv, createdPortal);
+      if (createdPortal.parentNode) {
+        createdPortal.parentNode.removeChild(createdPortal);
+      }
+      setUnmanagedPortalEl((prev) => (prev === createdPortal ? null : prev));
+    };
+  }, [managedHost, explicitPortalContainer]);
 
   const handleStageSheetRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -209,27 +298,40 @@ export const EmbedRoot: React.FC<EmbedRootProps> = ({
     [onMediaUpload],
   );
 
-  const handleKeyDownBubble = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (enableKeyboardShortcuts) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      // Prevent stage-level window keyboard shortcuts inside this embed when disabled
-      e.nativeEvent.stopImmediatePropagation?.();
-      e.stopPropagation();
-    },
-    [enableKeyboardShortcuts],
+  const shellContent = (
+    <EmbedPortalContext.Provider value={portalEl}>
+      <TypesafeI18n locale={mountLocale}>
+        <EmbedLocaleSync locale={resolvedLocale} uiStore={uiStore} />
+        <EditorShell
+          comicStore={comicStore}
+          uiStore={uiStore}
+          hideTopBar={!showTopBar}
+          showLocaleSwitcher={showLocaleSwitcher}
+          showExamples={showExamples}
+          showFileMenu={showFileMenu}
+          showExportButton={showExportButton}
+          exportTabs={resolvedExportTabs}
+          enableKeyboardShortcuts={enableKeyboardShortcuts}
+          stageSheetRef={handleStageSheetRef}
+          onLocaleChange={handleLocaleChange}
+          onDropPanelImageFile={
+            onMediaUpload ? handleDropPanelImageFile : undefined
+          }
+          onUploadCharacterImage={
+            onMediaUpload ? handleUploadCharacterImage : undefined
+          }
+        />
+      </TypesafeI18n>
+    </EmbedPortalContext.Provider>
   );
 
-  const rootClassName = ["fumetto-embed-root", className].filter(Boolean).join(" ");
+  if (managedHost) {
+    return shellContent;
+  }
+
+  const rootClassName = ["fumetto-embed-root", className]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div
@@ -237,43 +339,14 @@ export const EmbedRoot: React.FC<EmbedRootProps> = ({
       className={rootClassName}
       data-fumetto-locale={resolvedLocale}
       data-fumetto-readonly={readOnly ? "true" : "false"}
-      data-fumetto-keyboard-shortcuts={enableKeyboardShortcuts ? "true" : "false"}
+      data-fumetto-keyboard-shortcuts={
+        enableKeyboardShortcuts ? "true" : "false"
+      }
       {...(assetBaseUrl ? { "data-fumetto-asset-base-url": assetBaseUrl } : {})}
-      onKeyDown={handleKeyDownBubble}
-      onKeyUp={handleKeyDownBubble}
-      style={{
-        position: "relative",
-        display: "flex",
-        flexDirection: "column",
-        width: "100%",
-        height: "100%",
-        minWidth: 0,
-        minHeight: 0,
-      }}
     >
-      <EmbedPortalContext.Provider value={portalEl}>
-        <TypesafeI18n locale={mountLocale}>
-          <EmbedLocaleSync locale={resolvedLocale} />
-          <EditorShell
-            comicStore={comicStore}
-            uiStore={uiStore}
-            hideTopBar={!showTopBar}
-            stageSheetRef={handleStageSheetRef}
-            onLocaleChange={handleLocaleChange}
-            onDropPanelImageFile={
-              onMediaUpload ? handleDropPanelImageFile : undefined
-            }
-            onUploadCharacterImage={
-              onMediaUpload ? handleUploadCharacterImage : undefined
-            }
-          />
-        </TypesafeI18n>
-      </EmbedPortalContext.Provider>
-      <div
-        ref={handlePortalRef}
-        className="fumetto-embed-portal"
-        data-fumetto-portal="true"
-      />
+      <div ref={appDivRef} className="fumetto-embed-app">
+        {shellContent}
+      </div>
     </div>
   );
 };

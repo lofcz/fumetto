@@ -53,6 +53,13 @@ export interface FumettoPageImageResult {
   pageId: string;
 }
 
+export interface FumettoExportTabs {
+  pdf?: boolean;
+  png?: boolean;
+  svg?: boolean;
+  json?: boolean;
+}
+
 export interface FumettoMountOptions {
   /** Initial canonical Western/European LTR comic document (`FumettoDocument` v1). */
   document?: FumettoDocument;
@@ -68,6 +75,16 @@ export interface FumettoMountOptions {
   onMediaUpload?: FumettoMediaUploadHandler;
   /** Show or hide the embedded top toolbar (default: `true`). */
   showTopBar?: boolean;
+  /** Show or hide the locale switcher dropdown in the top bar (default: `false` in embed). */
+  showLocaleSwitcher?: boolean;
+  /** Show or hide built-in standalone demo examples in the file menu (default: `false` in embed). */
+  showExamples?: boolean;
+  /** Show or hide the File / Examples menu button in the top bar (default: `false` in embed). */
+  showFileMenu?: boolean;
+  /** Show or hide the Export button in the top bar (default: `true`). */
+  showExportButton?: boolean;
+  /** Controls which export formats are shown in the Export modal (default: `{ pdf: true, png: true, svg: true, json: false }` in embed). */
+  exportTabs?: FumettoExportTabs;
   /** Optional extra CSS class name appended to `.fumetto-embed-root`. */
   className?: string;
   /** Optional host-configured static asset base URL (CSS / fonts). */

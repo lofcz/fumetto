@@ -132,7 +132,7 @@ export function ensureMathLiveLoaded(): Promise<MathLiveModule> {
           resolved.MathfieldElement.fontsDirectory = null;
           resolved.MathfieldElement.soundsDirectory = null;
           resolved.MathfieldElement.stylesheetScope =
-            ":is(#fumetto-shell, .fumetto-root, .fumetto-embed-root)";
+            ":is(#fumetto-shell, .fumetto-root, .fumetto-embed-root, .fumetto-embed-portal)";
         } catch {
           // Ignore read-only module namespaces or test mocks.
         }

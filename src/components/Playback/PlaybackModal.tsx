@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   Accessibility,
   AlertCircle,
@@ -17,6 +18,8 @@ import {
 } from "lucide-react";
 import { useStore, type StoreApi, type UseBoundStore } from "zustand";
 import { getComicTheme } from "@/configs/themes";
+import { useEmbedPortalContainer } from "@/embed/EmbedRoot";
+import { resolveFumettoPortalTarget } from "@/utils/portal";
 import { resolveFrameTree } from "@/geometry/frameTree";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
@@ -493,6 +496,7 @@ export const PlaybackModal: React.FC<PlaybackModalProps> = ({
   const setStorePlaybackOpen = useStore(uiStore, (s) => s.setPlaybackOpen);
   const storeLocale = useStore(uiStore, (s) => s.locale);
 
+  const embedPortal = useEmbedPortalContainer();
   const isOpen = openProp ?? storePlaybackOpen;
   const doc = documentProp ?? storeDoc;
 
@@ -1631,7 +1635,7 @@ export const PlaybackModal: React.FC<PlaybackModalProps> = ({
       ? clamp(activePanelIndex + 1, 1, totalPanelCount)
       : 0;
 
-  return (
+  const modalContent = (
     <div
       ref={overlayRef}
       className={styles.overlay}
@@ -1827,4 +1831,13 @@ export const PlaybackModal: React.FC<PlaybackModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") {
+    return modalContent;
+  }
+
+  const portalTarget = embedPortal?.isConnected
+    ? embedPortal
+    : resolveFumettoPortalTarget();
+  return createPortal(modalContent, portalTarget);
 };

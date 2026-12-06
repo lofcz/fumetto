@@ -13,11 +13,11 @@ import {
 import { useStore, type StoreApi, type UseBoundStore } from "zustand";
 import { ComicStage } from "@/components/Canvas/ComicStage";
 import { createRetryableLazy, LazyModalBoundary } from "@/components/ui";
-import {
-  createDemoStarterDocument,
-  type DemoStarterId,
-} from "@/demo/DemoGallery";
-import type { ExportCompletedEvent } from "@/export/ExportModal";
+import type { DemoStarterId } from "@/demo/DemoGallery";
+import type {
+  ExportCompletedEvent,
+  ExportTabsVisibility,
+} from "@/export/ExportModal";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
 import { getPageFormat } from "@/model/pageFormats";
@@ -171,6 +171,18 @@ export interface EditorShellProps {
   hideTopBar?: boolean;
   hidePageSidebar?: boolean;
   hideInspector?: boolean;
+  /** Show or hide the locale switcher dropdown in the top bar (default: `true`). */
+  showLocaleSwitcher?: boolean;
+  /** Show or hide built-in standalone demo examples in the file menu (default: `true`). */
+  showExamples?: boolean;
+  /** Show or hide the File / Examples menu button in the top bar (default: `true`). */
+  showFileMenu?: boolean;
+  /** Show or hide the Export button in the top bar (default: `true`). */
+  showExportButton?: boolean;
+  /** Controls which export format cards are displayed in the Export modal. */
+  exportTabs?: ExportTabsVisibility;
+  /** Enable scoped stage keyboard shortcuts (default: `true`). */
+  enableKeyboardShortcuts?: boolean;
   /** Additional CSS class applied alongside `.fumetto-root`. */
   className?: string;
 }
@@ -202,6 +214,12 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   hideTopBar = false,
   hidePageSidebar = false,
   hideInspector = false,
+  showLocaleSwitcher = true,
+  showExamples = true,
+  showFileMenu = true,
+  showExportButton = true,
+  exportTabs,
+  enableKeyboardShortcuts = true,
   className,
 }) => {
   const doc = useStore(comicStore, (s) => s.document);
@@ -484,10 +502,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Bind delegated Fika tooltips automatically when mounted standalone/embedded outside #fumetto-shell
+  // Bind delegated Fika tooltips automatically only when mounted outside #fumetto-shell and .fumetto-embed-root
   useEffect(() => {
     const root = editorRootRef.current;
-    if (!root || root.closest("#fumetto-shell")) return;
+    if (!root || root.closest("#fumetto-shell, .fumetto-embed-root")) return;
     let cancelled = false;
     let dispose: (() => void) | undefined;
     void import("@/utils/tooltipBindCore").then(({ bindTooltips }) => {
@@ -547,23 +565,6 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     observer.observe(stageEl);
     return () => observer.disconnect();
   }, [doc.id, doc.format, fitToView]);
-
-  const handleSelectStarter = useCallback(
-    (id: DemoStarterId) => {
-      if (onSelectStarter) {
-        onSelectStarter(id);
-        return;
-      }
-      const nextDoc = createDemoStarterDocument(id, effectiveLocale);
-      comicStore.getState().resetDocument(nextDoc);
-      const ui = uiStore.getState();
-      ui.setActivePageId(nextDoc.pages[0]?.id ?? null);
-      ui.setActivePageIndex(0);
-      ui.clearSelection();
-      ui.resetViewport();
-    },
-    [onSelectStarter, effectiveLocale, comicStore, uiStore],
-  );
 
   // Resolve active page + index cleanly even after page delete/reorder/reset
   const { activePage, resolvedPageIndex } = useMemo((): {
@@ -663,13 +664,17 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           onChangeInkSize={setInkSize}
           onChangeInkOpacity={setInkOpacity}
           onClearPageInk={handleClearPageInk}
-          onSelectStarter={handleSelectStarter}
+          onSelectStarter={onSelectStarter}
           onOpenImport={() => setImportModalOpen(true)}
           onExecuteCommand={onExecuteCommand}
           onExecuteBatch={onExecuteBatch}
           onUndo={onUndo}
           onRedo={onRedo}
           onLocaleChange={onLocaleChange}
+          showLocaleSwitcher={showLocaleSwitcher}
+          showExamples={showExamples}
+          showFileMenu={showFileMenu}
+          showExportButton={showExportButton}
         />
       )}
 
@@ -716,6 +721,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             inkColor={inkColor}
             inkSize={inkSize}
             inkOpacity={inkOpacity}
+            enableKeyboardShortcuts={enableKeyboardShortcuts}
           />
 
           {/* Subtle Ink floating zoom controls */}
@@ -877,6 +883,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             document={doc}
             activePageIndex={resolvedPageIndex}
             stageElement={sheetElement}
+            exportTabs={exportTabs}
             onExportComplete={onExportComplete}
           />
         </LazyModalBoundary>

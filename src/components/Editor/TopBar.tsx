@@ -105,6 +105,14 @@ export interface TopBarProps {
   onRedo?: () => unknown;
   onJumpToHistory?: (index: number) => unknown;
   onLocaleChange?: (locale: FumettoLocale) => void;
+  /** Show or hide the locale switcher dropdown (default: `true` in standalone). */
+  showLocaleSwitcher?: boolean;
+  /** Show or hide built-in demo examples inside the File menu (default: `true` in standalone). */
+  showExamples?: boolean;
+  /** Show or hide the File / Examples menu button (default: `true` in standalone). */
+  showFileMenu?: boolean;
+  /** Show or hide the Export button (default: `true`). */
+  showExportButton?: boolean;
   /** @deprecated Sidebar toggles are now Fika edge chevron pills; kept for caller compatibility. */
   hideSidebarToggles?: boolean;
 }
@@ -206,6 +214,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRedo,
   onJumpToHistory,
   onLocaleChange,
+  showLocaleSwitcher = true,
+  showExamples = true,
+  showFileMenu = true,
+  showExportButton = true,
 }) => {
   const doc = useStore(comicStore, (s) => s.document);
   const canUndo = useStore(comicStore, (s) => s.canUndo);
@@ -598,8 +610,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   const displayTitle = titleValue || LL.untitledComic();
   const titleSizer = `${displayTitle}\u00a0`;
 
+  const showExamplesSection = showExamples && Boolean(onSelectStarter);
+  const showNewBlankAction = Boolean(onSelectStarter);
+  const showImportAction = Boolean(onOpenImport);
+
   const fileMenuNode =
-    fileMenuOpen && fileMenuPortalTarget
+    showFileMenu && fileMenuOpen && fileMenuPortalTarget
       ? createPortal(
           <div
             ref={fileMenuPopoverRef}
@@ -608,69 +624,79 @@ export const TopBar: React.FC<TopBarProps> = ({
             aria-label={fileMenuCopy.tooltip}
             style={{ top: fileMenuPos.top, left: fileMenuPos.left }}
           >
-            <div className={styles.fileMenuSectionTitle}>
-              {fileMenuCopy.examplesHeading}
-            </div>
-            {exampleItems.map((starter) => {
-              const isActive = activeStarterId === starter.id;
-              return (
-                <button
-                  key={starter.id}
-                  type="button"
-                  role="menuitem"
-                  className={`${styles.fileMenuItem} ${
-                    isActive ? styles.fileMenuItemActive : ""
-                  }`}
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    onSelectStarter?.(starter.id);
-                  }}
-                >
+            {showExamplesSection && (
+              <>
+                <div className={styles.fileMenuSectionTitle}>
+                  {fileMenuCopy.examplesHeading}
+                </div>
+                {exampleItems.map((starter) => {
+                  const isActive = activeStarterId === starter.id;
+                  return (
+                    <button
+                      key={starter.id}
+                      type="button"
+                      role="menuitem"
+                      className={`${styles.fileMenuItem} ${
+                        isActive ? styles.fileMenuItemActive : ""
+                      }`}
+                      onClick={() => {
+                        setFileMenuOpen(false);
+                        onSelectStarter?.(starter.id);
+                      }}
+                    >
+                      <span className={styles.fileMenuItemLabel}>
+                        {starter.menuLabel}
+                      </span>
+                      {isActive && (
+                        <Check size={14} strokeWidth={2.2} aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+
+                {(showNewBlankAction || showImportAction) && (
+                  <div className={styles.fileMenuDivider} role="separator" />
+                )}
+              </>
+            )}
+
+            {showNewBlankAction && (
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.fileMenuItem}
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onSelectStarter?.("blank");
+                }}
+              >
+                <span className={styles.fileMenuItemLead}>
+                  <FilePlus2 size={14} strokeWidth={2} aria-hidden="true" />
                   <span className={styles.fileMenuItemLabel}>
-                    {starter.menuLabel}
+                    {fileMenuCopy.newBlank}
                   </span>
-                  {isActive && (
-                    <Check size={14} strokeWidth={2.2} aria-hidden="true" />
-                  )}
-                </button>
-              );
-            })}
-
-            <div className={styles.fileMenuDivider} role="separator" />
-
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.fileMenuItem}
-              onClick={() => {
-                setFileMenuOpen(false);
-                onSelectStarter?.("blank");
-              }}
-            >
-              <span className={styles.fileMenuItemLead}>
-                <FilePlus2 size={14} strokeWidth={2} aria-hidden="true" />
-                <span className={styles.fileMenuItemLabel}>
-                  {fileMenuCopy.newBlank}
                 </span>
-              </span>
-            </button>
+              </button>
+            )}
 
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.fileMenuItem}
-              onClick={() => {
-                setFileMenuOpen(false);
-                onOpenImport?.();
-              }}
-            >
-              <span className={styles.fileMenuItemLead}>
-                <Upload size={14} strokeWidth={2} aria-hidden="true" />
-                <span className={styles.fileMenuItemLabel}>
-                  {fileMenuCopy.importFile}
+            {showImportAction && (
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.fileMenuItem}
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onOpenImport?.();
+                }}
+              >
+                <span className={styles.fileMenuItemLead}>
+                  <Upload size={14} strokeWidth={2} aria-hidden="true" />
+                  <span className={styles.fileMenuItemLabel}>
+                    {fileMenuCopy.importFile}
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+            )}
           </div>,
           fileMenuPortalTarget,
         )
@@ -744,26 +770,28 @@ export const TopBar: React.FC<TopBarProps> = ({
       >
         {/* Left: File / Examples Dropdown, Editable Title, Undo / History / Redo */}
         <div className={`${styles.topBarSection} ${styles.topBarLeft}`}>
-          <button
-            ref={fileMenuBtnRef}
-            type="button"
-            className={styles.fileMenuBtn}
-            disabled={readOnly}
-            data-overlay-open={fileMenuOpen ? "" : undefined}
-            data-tooltip={fileMenuCopy.tooltip}
-            data-tooltip-placement="bottom"
-            aria-label={fileMenuCopy.tooltip}
-            aria-haspopup="menu"
-            aria-expanded={fileMenuOpen}
-            onClick={() => {
-              const next = !fileMenuOpen;
-              closeAllPopovers();
-              setFileMenuOpen(next);
-            }}
-          >
-            <FolderOpen size={15} strokeWidth={2} />
-            <ChevronDown size={12} strokeWidth={2.2} />
-          </button>
+          {showFileMenu && (
+            <button
+              ref={fileMenuBtnRef}
+              type="button"
+              className={styles.fileMenuBtn}
+              disabled={readOnly}
+              data-overlay-open={fileMenuOpen ? "" : undefined}
+              data-tooltip={fileMenuCopy.tooltip}
+              data-tooltip-placement="bottom"
+              aria-label={fileMenuCopy.tooltip}
+              aria-haspopup="menu"
+              aria-expanded={fileMenuOpen}
+              onClick={() => {
+                const next = !fileMenuOpen;
+                closeAllPopovers();
+                setFileMenuOpen(next);
+              }}
+            >
+              <FolderOpen size={15} strokeWidth={2} />
+              <ChevronDown size={12} strokeWidth={2.2} />
+            </button>
+          )}
 
           <div className={styles.titleWrap} data-value={titleSizer}>
             <input
@@ -1144,32 +1172,36 @@ export const TopBar: React.FC<TopBarProps> = ({
             )}
           </button>
 
-          <button
-            type="button"
-            className={styles.primaryBtn}
-            aria-label={LL.topBar.export()}
-            data-tooltip={LL.topBar.export()}
-            data-tooltip-placement="bottom"
-            onClick={() => setExportModalOpen(true)}
-          >
-            <Download size={14} strokeWidth={2} />
-            <span className={styles.exportLabelOptional}>
-              {LL.topBar.export()}
-            </span>
-          </button>
+          {showExportButton && (
+            <button
+              type="button"
+              className={styles.primaryBtn}
+              aria-label={LL.topBar.export()}
+              data-tooltip={LL.topBar.export()}
+              data-tooltip-placement="bottom"
+              onClick={() => setExportModalOpen(true)}
+            >
+              <Download size={14} strokeWidth={2} />
+              <span className={styles.exportLabelOptional}>
+                {LL.topBar.export()}
+              </span>
+            </button>
+          )}
 
-          <InkSelect
-            variant="outline"
-            size="sm"
-            className={styles.localeSelect}
-            menuWidth={84}
-            value={effectiveLocale}
-            options={localeOptions}
-            ariaLabel={LL.topBar.locale()}
-            tooltip={LL.topBar.locale()}
-            tooltipPlacement="bottom"
-            onChange={handleLocaleChange}
-          />
+          {showLocaleSwitcher && (
+            <InkSelect
+              variant="outline"
+              size="sm"
+              className={styles.localeSelect}
+              menuWidth={84}
+              value={effectiveLocale}
+              options={localeOptions}
+              ariaLabel={LL.topBar.locale()}
+              tooltip={LL.topBar.locale()}
+              tooltipPlacement="bottom"
+              onChange={handleLocaleChange}
+            />
+          )}
         </div>
       </div>
 

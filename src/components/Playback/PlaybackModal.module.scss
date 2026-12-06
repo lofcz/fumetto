@@ -46,6 +46,7 @@
   position: fixed;
   inset: 0;
   z-index: 1000;
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -79,10 +80,6 @@
     width: 100vw;
     height: 100vh;
   }
-}
-
-:global(.fumetto-embed-root) .overlay {
-  position: absolute;
 }
 
 // ---------------------------------------------------------------------------

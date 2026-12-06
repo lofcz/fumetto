@@ -12,6 +12,7 @@ import {
   imageUrlToColoringDataUrl,
 } from "@/playback/coloringFilter";
 import { getCachedDecodedImage, loadDecodedImage } from "@/utils/imageCache";
+import { isFumettoOwnedEvent } from "@/utils/portal";
 import {
   buildGradientDotsColumnSpec,
   buildMotionHorizontalGeometry,
@@ -152,6 +153,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
   const [clipId] = useState(
     () => `fumetto-panel-clip-${++panelClipIdCounter}-${nanoid(6)}`,
   );
+  const panelFrameRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
 
@@ -209,6 +211,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (!isFumettoOwnedEvent(e, panelFrameRef.current)) return;
       if (e.key === "Shift") setShiftHeld(true);
     };
     const handleKeyUp = (e: KeyboardEvent) => {
@@ -689,6 +692,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
 
   return (
     <div
+      ref={panelFrameRef}
       className={styles.panelFrame}
       data-panel-id={panelId}
       data-reading-order={readingOrder + 1}

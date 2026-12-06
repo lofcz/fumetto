@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEmbedPortalContainer } from "@/embed/EmbedRoot";
+import { resolveFumettoPortalTarget } from "@/utils/portal";
 import InkProgress from "./InkProgress";
 import styles from "./JobProgressOverlay.module.scss";
 
@@ -47,14 +48,7 @@ function resolveOverlayPortalTarget(
 ): HTMLElement | null {
   if (embedPortal?.isConnected) return embedPortal;
   if (typeof document === "undefined") return null;
-
-  const shell = document.getElementById("fumetto-shell");
-  if (shell instanceof HTMLElement) return shell;
-
-  const portal = document.querySelector<HTMLElement>(".fumetto-embed-portal");
-  if (portal?.isConnected) return portal;
-
-  return document.body;
+  return resolveFumettoPortalTarget();
 }
 
 const InkLoader = memo(() => {

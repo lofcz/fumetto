@@ -36,6 +36,13 @@ export interface ExportCompletedEvent {
   sizeBytes: number;
 }
 
+export interface ExportTabsVisibility {
+  pdf?: boolean;
+  png?: boolean;
+  svg?: boolean;
+  json?: boolean;
+}
+
 export interface ExportModalProps {
   open: boolean;
   onClose: () => void;
@@ -46,6 +53,8 @@ export interface ExportModalProps {
   stageElement?: Element | null;
   /** Initial format hint (kept for backwards API compatibility). */
   defaultFormat?: ExportFormatId;
+  /** Controls which export format cards are displayed (all `true` by default). */
+  exportTabs?: ExportTabsVisibility;
   /** Optional callback fired after download is triggered. */
   onExportComplete?: (event: ExportCompletedEvent) => void;
   className?: string;
@@ -231,9 +240,15 @@ export const ExportModal = memo((props: ExportModalProps) => {
     document: doc,
     activePageIndex = 0,
     stageElement = null,
+    exportTabs,
     onExportComplete,
     className,
   } = props;
+
+  const showPdf = exportTabs?.pdf ?? true;
+  const showPng = exportTabs?.png ?? true;
+  const showSvg = exportTabs?.svg ?? true;
+  const showJson = exportTabs?.json ?? true;
 
   const i18n = useI18nContext();
   const locale: FumettoLocale =
@@ -429,144 +444,152 @@ export const ExportModal = memo((props: ExportModalProps) => {
           </div>
 
           <div className={styles.formats}>
-            <article
-              className={[
-                styles["format-card"],
-                exporting ? styles.busy : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onClick={() => void downloadPdf()}
-            >
-              <div className={styles.glyph} aria-hidden="true">
-                PDF
-              </div>
-              <div className={styles.body}>
-                <div className={styles.name}>{copy.pdfTitle}</div>
-                <div className={styles.desc}>{copy.pdfDesc}</div>
-                <div className={styles.meta}>{pageCountLabel}</div>
-              </div>
-              <div
-                className={styles.btns}
-                onClick={(event) => event.stopPropagation()}
+            {showPdf ? (
+              <article
+                className={[
+                  styles["format-card"],
+                  exporting ? styles.busy : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={() => void downloadPdf()}
               >
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.export}`}
-                  data-export-format="pdf"
-                  disabled={exporting}
-                  onClick={() => void downloadPdf()}
+                <div className={styles.glyph} aria-hidden="true">
+                  PDF
+                </div>
+                <div className={styles.body}>
+                  <div className={styles.name}>{copy.pdfTitle}</div>
+                  <div className={styles.desc}>{copy.pdfDesc}</div>
+                  <div className={styles.meta}>{pageCountLabel}</div>
+                </div>
+                <div
+                  className={styles.btns}
+                  onClick={(event) => event.stopPropagation()}
                 >
-                  <Download size={14} strokeWidth={2} />
-                  <span>{copy.pdfButton}</span>
-                </button>
-              </div>
-            </article>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.export}`}
+                    data-export-format="pdf"
+                    disabled={exporting}
+                    onClick={() => void downloadPdf()}
+                  >
+                    <Download size={14} strokeWidth={2} />
+                    <span>{copy.pdfButton}</span>
+                  </button>
+                </div>
+              </article>
+            ) : null}
 
-            <article
-              className={[
-                styles["format-card"],
-                exporting ? styles.busy : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onClick={() => void downloadPng()}
-            >
-              <div className={styles.glyph} aria-hidden="true">
-                PNG
-              </div>
-              <div className={styles.body}>
-                <div className={styles.name}>{copy.pngTitle}</div>
-                <div className={styles.desc}>{copy.pngDesc}</div>
-                <div className={styles.meta}>{currentPageLabel}</div>
-              </div>
-              <div
-                className={styles.btns}
-                onClick={(event) => event.stopPropagation()}
+            {showPng ? (
+              <article
+                className={[
+                  styles["format-card"],
+                  exporting ? styles.busy : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={() => void downloadPng()}
               >
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.export}`}
-                  data-export-format="png"
-                  disabled={exporting}
-                  onClick={() => void downloadPng()}
+                <div className={styles.glyph} aria-hidden="true">
+                  PNG
+                </div>
+                <div className={styles.body}>
+                  <div className={styles.name}>{copy.pngTitle}</div>
+                  <div className={styles.desc}>{copy.pngDesc}</div>
+                  <div className={styles.meta}>{currentPageLabel}</div>
+                </div>
+                <div
+                  className={styles.btns}
+                  onClick={(event) => event.stopPropagation()}
                 >
-                  <Download size={14} strokeWidth={2} />
-                  <span>{copy.pngButton}</span>
-                </button>
-              </div>
-            </article>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.export}`}
+                    data-export-format="png"
+                    disabled={exporting}
+                    onClick={() => void downloadPng()}
+                  >
+                    <Download size={14} strokeWidth={2} />
+                    <span>{copy.pngButton}</span>
+                  </button>
+                </div>
+              </article>
+            ) : null}
 
-            <article
-              className={[
-                styles["format-card"],
-                exporting ? styles.busy : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onClick={() => void downloadSvg()}
-            >
-              <div className={styles.glyph} aria-hidden="true">
-                SVG
-              </div>
-              <div className={styles.body}>
-                <div className={styles.name}>{copy.svgTitle}</div>
-                <div className={styles.desc}>{copy.svgDesc}</div>
-                <div className={styles.meta}>{currentPageLabel}</div>
-              </div>
-              <div
-                className={styles.btns}
-                onClick={(event) => event.stopPropagation()}
+            {showSvg ? (
+              <article
+                className={[
+                  styles["format-card"],
+                  exporting ? styles.busy : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={() => void downloadSvg()}
               >
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.export}`}
-                  data-export-format="svg"
-                  disabled={exporting}
-                  onClick={() => void downloadSvg()}
+                <div className={styles.glyph} aria-hidden="true">
+                  SVG
+                </div>
+                <div className={styles.body}>
+                  <div className={styles.name}>{copy.svgTitle}</div>
+                  <div className={styles.desc}>{copy.svgDesc}</div>
+                  <div className={styles.meta}>{currentPageLabel}</div>
+                </div>
+                <div
+                  className={styles.btns}
+                  onClick={(event) => event.stopPropagation()}
                 >
-                  <Download size={14} strokeWidth={2} />
-                  <span>{copy.svgButton}</span>
-                </button>
-              </div>
-            </article>
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.export}`}
+                    data-export-format="svg"
+                    disabled={exporting}
+                    onClick={() => void downloadSvg()}
+                  >
+                    <Download size={14} strokeWidth={2} />
+                    <span>{copy.svgButton}</span>
+                  </button>
+                </div>
+              </article>
+            ) : null}
 
-            <article
-              className={[
-                styles["format-card"],
-                exporting ? styles.busy : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onClick={() => downloadJson()}
-            >
-              <div
-                className={`${styles.glyph} ${styles["glyph-json"]}`}
-                aria-hidden="true"
+            {showJson ? (
+              <article
+                className={[
+                  styles["format-card"],
+                  exporting ? styles.busy : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={() => downloadJson()}
               >
-                {"{ }"}
-              </div>
-              <div className={styles.body}>
-                <div className={styles.name}>{copy.jsonTitle}</div>
-                <div className={styles.desc}>{copy.jsonDesc}</div>
-                <div className={styles.meta}>{pageCountLabel}</div>
-              </div>
-              <div
-                className={styles.btns}
-                onClick={(event) => event.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  className={`${styles.btn} ${styles.export}`}
-                  data-export-format="json"
-                  disabled={exporting}
-                  onClick={downloadJson}
+                <div
+                  className={`${styles.glyph} ${styles["glyph-json"]}`}
+                  aria-hidden="true"
                 >
-                  <Download size={14} strokeWidth={2} />
-                  <span>{copy.jsonButton}</span>
-                </button>
-              </div>
-            </article>
+                  {"{ }"}
+                </div>
+                <div className={styles.body}>
+                  <div className={styles.name}>{copy.jsonTitle}</div>
+                  <div className={styles.desc}>{copy.jsonDesc}</div>
+                  <div className={styles.meta}>{pageCountLabel}</div>
+                </div>
+                <div
+                  className={styles.btns}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    className={`${styles.btn} ${styles.export}`}
+                    data-export-format="json"
+                    disabled={exporting}
+                    onClick={downloadJson}
+                  >
+                    <Download size={14} strokeWidth={2} />
+                    <span>{copy.jsonButton}</span>
+                  </button>
+                </div>
+              </article>
+            ) : null}
           </div>
 
           {errorMessage ? (

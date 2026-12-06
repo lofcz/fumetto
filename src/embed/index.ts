@@ -168,6 +168,7 @@ export {
 
 export type {
   FumettoController,
+  FumettoExportTabs,
   FumettoMediaUploadContext,
   FumettoMediaUploadHandler,
   FumettoMountOptions,

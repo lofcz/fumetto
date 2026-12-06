@@ -110,18 +110,31 @@ describe("deploy.yml and CSS scoping verification checks (P2 #12, #17)", () => {
   it("scope-embed-css rejects unscoped non-html selectors and strips/flags leaked Sass @use", () => {
     const leakyCss = `
       @use "/run/media/dev/fumetto/src/assets/styles/variables.scss" as *;
+      html, body { width: 100%; height: 100%; overflow: hidden; }
       * { box-sizing: border-box; }
       button { color: red; }
       .ring { outline: 1px solid blue; }
       body .fumetto-embed-root { margin: 0; }
+      :is(body, .fumetto-embed-root) .bad { color: purple; }
       .fumetto-embed-root .ok { color: green; }
+      .fumetto-embed-portal > * { pointer-events: auto; }
+      :is(.fumetto-embed-root, .fumetto-embed-portal) .popover { z-index: 5000; }
     `;
     const unscoped = findUnscopedGlobalSelectors(leakyCss);
     assert.ok(unscoped.includes("*"), "must flag bare * selector");
     assert.ok(unscoped.includes("button"), "must flag bare button selector");
     assert.ok(unscoped.includes(".ring"), "must flag bare .ring selector");
     assert.ok(unscoped.includes("body .fumetto-embed-root"), "must flag non-leading .fumetto-embed-root");
-    assert.ok(!unscoped.includes(".fumetto-embed-root .ok"), "must allow properly scoped selectors");
+    assert.ok(
+      unscoped.includes(":is(body, .fumetto-embed-root) .bad"),
+      "must reject :is() containing an unscoped selector",
+    );
+    assert.ok(!unscoped.includes(".fumetto-embed-root .ok"), "must allow properly scoped root selectors");
+    assert.ok(!unscoped.includes(".fumetto-embed-portal > *"), "must allow properly scoped portal selectors");
+    assert.ok(
+      !unscoped.includes(":is(.fumetto-embed-root, .fumetto-embed-portal) .popover"),
+      "must allow :is(.fumetto-embed-root, .fumetto-embed-portal) selectors",
+    );
 
     const forbidden = findForbiddenCssDirectives(leakyCss);
     assert.ok(forbidden.length >= 2, "must detect leaked @use and local machine path");
@@ -129,6 +142,16 @@ describe("deploy.yml and CSS scoping verification checks (P2 #12, #17)", () => {
     const scoped = scopeEmbedCss(leakyCss);
     assert.deepEqual(findUnscopedGlobalSelectors(scoped), []);
     assert.deepEqual(findForbiddenCssDirectives(scoped), []);
+    assert.match(
+      scoped,
+      /:is\(\.fumetto-embed-root,\s*\.fumetto-embed-portal\)\s+button\b/,
+      "must scope component rules to both embed root and embed portal",
+    );
+    assert.match(
+      scoped,
+      /\.fumetto-embed-root,\s*\.fumetto-embed-root\s*\{\s*width:\s*100%;\s*height:\s*100%;\s*overflow:\s*hidden;\s*\}/,
+      "must map html, body ONLY to .fumetto-embed-root (never .fumetto-embed-portal)",
+    );
   });
 });
 

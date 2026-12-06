@@ -18,11 +18,17 @@ body,
   isolation: isolate;
 }
 
-#fumetto-portals,
-.fumetto-embed-portal {
+#fumetto-portals {
   position: absolute;
   inset: 0;
   z-index: 4000;
+  pointer-events: none;
+}
+
+.fumetto-embed-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
   pointer-events: none;
 }
 
@@ -114,7 +120,7 @@ body,
   @include fumetto-scope-base($standalone: true);
 }
 
-@scope (.fumetto-embed-root) {
+@scope (.fumetto-embed-root, .fumetto-embed-portal) {
   @include fumetto-scope-base($standalone: false);
 }
 
