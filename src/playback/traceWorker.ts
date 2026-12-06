@@ -5,14 +5,15 @@ import type {
   TraceWorkerResponse,
   TracedStroke,
 } from "@/types/playback";
-import { extractColorWashStrokes } from "./colorRegions";
-import { traceInkStrokes } from "./skeleton";
 import {
-  computeInkWidthMap,
-  computeXDoG,
-  DEFAULT_MAX_TRACE_SIDE,
-  downscaleRgba,
-} from "./xdog";
+  createProceduralPainterlyRevealStrokes,
+  extractColorWashStrokes,
+} from "./colorRegions";
+import {
+  chainInkStrokesFromEdgeField,
+  computeStage1EdgeField,
+  DEFAULT_ETF_ANALYSIS_SIDE,
+} from "./skeleton";
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -20,7 +21,7 @@ function clamp(value: number, min: number, max: number): number {
 
 /**
  * Shared deterministic builder that computes durations and packages traced ink &
- * color-wash strokes into a `PanelPlaybackPlan`.
+ * painterly reveal strokes into a `PanelPlaybackPlan`.
  */
 export function assemblePanelPlaybackPlan(
   req: Pick<
@@ -49,7 +50,7 @@ export function assemblePanelPlaybackPlan(
   const colorDurationMs =
     colorStrokes.length === 0
       ? 0
-      : clamp(Math.round(420 + colorStrokes.length * 42), 600, 1800);
+      : clamp(Math.round(520 + colorStrokes.length * 14), 650, 2100);
 
   const dialogueDurationMs =
     bubbleIds.length === 0 ? 0 : bubbleIds.length * 1400;
@@ -72,43 +73,59 @@ export function assemblePanelPlaybackPlan(
  * Pure deterministic panel-tracing pipeline shared by the Web Worker `onmessage`
  * handler, main-thread fallback, and automated unit tests. Zero DOM or network deps.
  *
- * Automatically downscales oversized (> 512px) RGBA inputs before XDoG/EDT/skeleton
- * analysis while mapping all output stroke coordinates cleanly into `req.bounds`.
+ * Stage 1: Downscale to 384px -> Direct ETF -> Bilinear Normal-NMS -> Adaptive Hysteresis
+ *          -> Bidirectional ETF-Coherent Calligraphic Chaining + normal-axis width scan.
+ * Stage 2: Reuse Stage 1 ETF at 160px -> 3-Pass Hertzmann ETF-Aligned Painterly Reveal.
+ * CORS-tainted / empty RGBA fallback: emits 12 procedural broad diagonal painterly sweeps.
  */
 export function tracePanelRgba(
   req: TraceWorkerRequest,
   opts?: { maxAnalysisSide?: number },
 ): PanelPlaybackPlan {
-  const rawRgba = new Uint8Array(req.rgba);
   const { width, height, panelId, bounds } = req;
-  const maxSide = opts?.maxAnalysisSide ?? DEFAULT_MAX_TRACE_SIDE;
-  const scaled = downscaleRgba(rawRgba, width, height, maxSide);
+  const rawRgba = new Uint8Array(req.rgba);
 
-  const { inkMask } = computeXDoG(scaled.rgba, scaled.width, scaled.height, {
+  if (
+    width <= 0 ||
+    height <= 0 ||
+    rawRgba.byteLength < width * height * 4
+  ) {
+    const fallbackWashes = createProceduralPainterlyRevealStrokes(
+      panelId,
+      bounds,
+      12,
+    );
+    return assemblePanelPlaybackPlan(req, [], fallbackWashes);
+  }
+
+  const maxSide = opts?.maxAnalysisSide ?? DEFAULT_ETF_ANALYSIS_SIDE;
+  const field = computeStage1EdgeField(rawRgba, width, height, {
+    maxAnalysisSide: maxSide,
     sensitivity: req.xdogSensitivity,
   });
-  const widthMap = computeInkWidthMap(inkMask, scaled.width, scaled.height);
 
-  const inkStrokes = traceInkStrokes(
-    inkMask,
-    widthMap,
-    scaled.width,
-    scaled.height,
-    {
-      panelId,
-      bounds,
-    },
-    scaled.rgba,
-  );
+  const inkStrokes = chainInkStrokesFromEdgeField(field, {
+    panelId,
+    bounds,
+  });
 
   const colorStrokes = extractColorWashStrokes(
-    scaled.rgba,
-    inkMask,
-    scaled.width,
-    scaled.height,
+    field.rgba,
+    new Uint8Array(0),
+    field.width,
+    field.height,
     {
       panelId,
       bounds,
+      stage1Field: {
+        width: field.width,
+        height: field.height,
+        tx: field.tx,
+        ty: field.ty,
+        coherence: field.coherence,
+        gradientMag: field.gradientMag,
+        edgeStrength: field.edgeStrength,
+      },
     },
   );
 
@@ -134,7 +151,6 @@ function isDedicatedWorkerContext(): boolean {
   ) {
     return true;
   }
-  // Fallback check for worker environments without global WorkerGlobalScope symbol
   return (
     typeof (globalThis as { process?: unknown }).process === "undefined" &&
     typeof document === "undefined"

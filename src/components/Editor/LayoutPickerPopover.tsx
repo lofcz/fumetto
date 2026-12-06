@@ -1,8 +1,22 @@
-import { X } from "lucide-react";
+import { LayoutGrid, X } from "lucide-react";
 import { nanoid } from "nanoid";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { InkCheckbox } from "@/components/ui";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import {
+  InkCheckbox,
+  InkScrollArea,
+  InkTabs,
+  type InkTabItem,
+} from "@/components/ui";
+import { resolveFumettoPortalTarget } from "@/utils/portal";
 import { resolveFrameTree } from "@/geometry/frameTree";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
@@ -24,7 +38,7 @@ import type {
   PageFormatId,
   Point2D,
 } from "@/types/comic";
-import styles from "./EditorShell.module.scss";
+import styles from "./LayoutPickerPopover.module.scss";
 
 export type LayoutCategory = "all" | "strip" | "grid" | "feature" | "worksheet";
 
@@ -645,10 +659,21 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const [category, setCategory] = useState<LayoutCategory>("all");
   const [preserveContent, setPreserveContent] = useState(true);
-  const [position, setPosition] = useState<{ top: number; left: number }>({
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  const [position, setPosition] = useState<{
+    top: number;
+    left: number;
+    maxHeight: number;
+  }>({
     top: 60,
     left: 12,
+    maxHeight: 560,
   });
+
+  useLayoutEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    setPortalTarget(resolveFumettoPortalTarget(anchorEl));
+  }, [open, anchorEl]);
 
   // Position relative to anchor trigger button
   useEffect(() => {
@@ -656,11 +681,13 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
 
     const updatePosition = () => {
       const rect = anchorEl.getBoundingClientRect();
-      const popW = 392;
+      const popW = 404;
       const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+      const vh = typeof window !== "undefined" ? window.innerHeight : 768;
       const left = Math.max(12, Math.min(rect.left, vw - popW - 12));
       const top = Math.max(12, rect.bottom + 8);
-      setPosition({ top, left });
+      const maxHeight = Math.max(240, Math.min(560, vh - top - 16));
+      setPosition({ top, left, maxHeight });
     };
 
     updatePosition();
@@ -834,62 +861,62 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
     [page, readOnly, preserveContent, format, onExecuteCommand, onExecuteBatch, onClose],
   );
 
-  if (!open) {
+  if (!open || !portalTarget) {
     return null;
   }
 
-  const categories: Array<{ id: LayoutCategory; label: string }> = [
-    { id: "all", label: LL.topBar.layouts() },
-    { id: "strip", label: LL.layouts.categoryStrip() },
-    { id: "grid", label: LL.layouts.categoryGrid() },
-    { id: "feature", label: LL.layouts.categoryFeature() },
-    { id: "worksheet", label: LL.layouts.categoryWorksheet() },
+  const categoryTabs: InkTabItem[] = [
+    { key: "all", label: LL.topBar.layouts() },
+    { key: "strip", label: LL.layouts.categoryStrip() },
+    { key: "grid", label: LL.layouts.categoryGrid() },
+    { key: "feature", label: LL.layouts.categoryFeature() },
+    { key: "worksheet", label: LL.layouts.categoryWorksheet() },
   ];
 
-  return (
+  return createPortal(
     <div
       ref={popoverRef}
-      className={styles.layoutPopover}
+      className={styles.popover}
       role="dialog"
       aria-label={LL.layouts.title()}
-      style={{ top: position.top, left: position.left }}
+      style={{
+        top: position.top,
+        left: position.left,
+        maxHeight: position.maxHeight,
+      }}
     >
-      <div className={styles.layoutPopoverHeader}>
-        <span className={styles.layoutPopoverTitle}>{LL.layouts.title()}</span>
+      <div className={styles.header}>
+        <div className={styles.titleWrap}>
+          <span className={styles.titleIcon} aria-hidden="true">
+            <LayoutGrid size={13} strokeWidth={2} />
+          </span>
+          <span className={styles.title}>{LL.layouts.title()}</span>
+        </div>
         <button
           type="button"
-          className={styles.iconBtn}
+          className={styles.closeBtn}
           onClick={onClose}
           data-tooltip={LL.common.close()}
           data-tooltip-placement="bottom"
           aria-label={LL.common.close()}
-          style={{ width: 26, height: 26 }}
         >
-          <X size={15} />
+          <X size={15} strokeWidth={2} />
         </button>
       </div>
 
-      <div className={styles.layoutCategoryTabs} role="tablist">
-        {categories.map((cat) => {
-          const isActive = category === cat.id;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              className={`${styles.layoutCategoryTab} ${
-                isActive ? styles.layoutCategoryTabActive : ""
-              }`}
-              onClick={() => setCategory(cat.id)}
-            >
-              {cat.label}
-            </button>
-          );
-        })}
+      <div className={styles.tabsWrap}>
+        <InkTabs
+          tabs={categoryTabs}
+          value={category}
+          onChange={(nextKey) => setCategory(nextKey as LayoutCategory)}
+          tabStyle={{ fontSize: 12, padding: "7px 9px" }}
+        />
       </div>
 
-      <div className={styles.layoutGrid}>
+      <InkScrollArea
+        className={styles.gridScroll}
+        viewportClassName={styles.layoutGrid}
+      >
         {filteredLayouts.map((item) => {
           const isCurrent = page?.layoutId === item.id;
           const label = item.labels[locale] ?? item.labels.en;
@@ -904,7 +931,13 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
               onClick={() => handleSelectLayout(item)}
               aria-pressed={isCurrent}
             >
-              <LayoutThumbnail item={item} format={format} active={isCurrent} />
+              <span className={styles.thumbWrap}>
+                <LayoutThumbnail
+                  item={item}
+                  format={format}
+                  active={isCurrent}
+                />
+              </span>
               <span className={styles.layoutCardName}>{label}</span>
               <span className={styles.layoutCardMeta}>
                 {LL.pages.panelsCount({ count: item.panelCount })}
@@ -912,9 +945,9 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
             </button>
           );
         })}
-      </div>
+      </InkScrollArea>
 
-      <div className={styles.layoutPopoverFooter}>
+      <div className={styles.footer}>
         <InkCheckbox
           checked={preserveContent}
           disabled={readOnly}
@@ -923,6 +956,7 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
           {LL.layouts.preserveContent()}
         </InkCheckbox>
       </div>
-    </div>
+    </div>,
+    portalTarget,
   );
 };

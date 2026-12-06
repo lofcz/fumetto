@@ -55,6 +55,8 @@ export interface BubbleSvgGeometry {
     fillPath?: string;
     strokePath: string;
   };
+  /** Optional secondary accent stroke paths (double-border inset, sticky-note fold, ribbon ticks, focus rays). */
+  accentPaths?: string[];
   /** Optional blank-fill ruled guide lines (y coordinates in page space) for worksheet mode. */
   guideLinesY?: number[];
 }
@@ -74,6 +76,7 @@ interface ThemeBubblePalette {
   captionFill: string;
   captionTextColor: string;
   narrationFill: string;
+  stickyFill: string;
   sfxColor: string;
   blankFillBg: string;
   dialogueFont: string;
@@ -92,6 +95,7 @@ const THEME_PALETTES: Readonly<Record<ComicThemeId, ThemeBubblePalette>> = {
     captionFill: "#fef9c3",
     captionTextColor: "#18181b",
     narrationFill: "#f4f4f5",
+    stickyFill: "#fef08a",
     sfxColor: "#dc2626",
     blankFillBg: "#ffffff",
     dialogueFont: "Comic Relief",
@@ -108,6 +112,7 @@ const THEME_PALETTES: Readonly<Record<ComicThemeId, ThemeBubblePalette>> = {
     captionFill: "#fde68a",
     captionTextColor: "#18181b",
     narrationFill: "#fef3c7",
+    stickyFill: "#fde68a",
     sfxColor: "#b91c1c",
     blankFillBg: "#fffdf7",
     dialogueFont: "Balsamiq Sans",
@@ -124,6 +129,7 @@ const THEME_PALETTES: Readonly<Record<ComicThemeId, ThemeBubblePalette>> = {
     captionFill: "#fef3c7",
     captionTextColor: "#292524",
     narrationFill: "#f5f5f4",
+    stickyFill: "#fef08a",
     sfxColor: "#c2410c",
     blankFillBg: "#ffffff",
     dialogueFont: "Shantell Sans Variable",
@@ -140,6 +146,7 @@ const THEME_PALETTES: Readonly<Record<ComicThemeId, ThemeBubblePalette>> = {
     captionFill: "#fde047",
     captionTextColor: "#09090b",
     narrationFill: "#fef9c3",
+    stickyFill: "#fde047",
     sfxColor: "#1d4ed8",
     blankFillBg: "#fefce8",
     dialogueFont: "Nunito Variable",
@@ -156,6 +163,7 @@ const THEME_PALETTES: Readonly<Record<ComicThemeId, ThemeBubblePalette>> = {
     captionFill: "#ffffff",
     captionTextColor: "#000000",
     narrationFill: "#ffffff",
+    stickyFill: "#ffffff",
     sfxColor: "#000000",
     blankFillBg: "#ffffff",
     dialogueFont: "Comic Relief",
@@ -172,6 +180,7 @@ const THEME_PALETTES: Readonly<Record<ComicThemeId, ThemeBubblePalette>> = {
     captionFill: "#3f3f46",
     captionTextColor: "#fafafa",
     narrationFill: "#3f3f46",
+    stickyFill: "#3f3f46",
     sfxColor: "#facc15",
     blankFillBg: "#27272a",
     dialogueFont: "Patrick Hand",
@@ -607,12 +616,284 @@ function buildChamferedRectPolygon(
   ];
 }
 
+/** Jagged electric / radio / phone / robot voice balloon polygon. */
+function buildRadioBalloonPolygon(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  seed: number,
+): Point2D[] {
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const rx = width / 2;
+  const ry = height / 2;
+  const rand = createSeededRandom(seed);
+  const perimeter =
+    Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
+  const teeth = Math.round(clamp(perimeter / 26, 14, 26));
+  const totalVertices = teeth * 2;
+  const step = (Math.PI * 2) / totalVertices;
+  const exp = 2 / 3.4;
+  const pts: Point2D[] = [];
+
+  for (let i = 0; i < totalVertices; i++) {
+    const isPeak = i % 2 === 0;
+    const jitter = (rand() - 0.5) * step * 0.24;
+    const theta = i * step + jitter;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const baseX = Math.sign(cosT) * Math.pow(Math.abs(cosT), exp);
+    const baseY = Math.sign(sinT) * Math.pow(Math.abs(sinT), exp);
+    const rScale = isPeak ? 0.96 + rand() * 0.04 : 0.84 + rand() * 0.04;
+    pts.push({
+      x: clamp(cx + baseX * rx * rScale, x, x + width),
+      y: clamp(cy + baseY * ry * rScale, y, y + height),
+    });
+  }
+  return pts;
+}
+
+/** Wobbly / shaky / nervous wavy-edge speech balloon polygon. */
+function buildWavyBalloonPolygon(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  seed: number,
+): Point2D[] {
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const rx = width / 2;
+  const ry = height / 2;
+  const rand = createSeededRandom(seed);
+  const perimeter =
+    Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
+  let waves = Math.round(clamp(perimeter / 34, 10, 18));
+  if (waves % 2 !== 0) waves += 1;
+  const phase = rand() * Math.PI * 2;
+  const segments = waves * 6;
+  const exp = 2 / 2.25;
+  const pts: Point2D[] = [];
+
+  for (let i = 0; i < segments; i++) {
+    const theta = (i / segments) * Math.PI * 2;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const baseX = Math.sign(cosT) * Math.pow(Math.abs(cosT), exp);
+    const baseY = Math.sign(sinT) * Math.pow(Math.abs(sinT), exp);
+    const wave =
+      Math.sin(theta * waves + phase) * 0.065 +
+      Math.sin(theta * (waves / 2) - phase) * 0.022;
+    const rScale = 0.91 + wave;
+    pts.push({
+      x: clamp(cx + baseX * rx * rScale, x, x + width),
+      y: clamp(cy + baseY * ry * rScale, y, y + height),
+    });
+  }
+  return pts;
+}
+
+/** Dramatic dense radial flash/eureka burst polygon with alternating major/minor spikes. */
+function buildFlashBurstPolygon(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  seed: number,
+): Point2D[] {
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const rx = width / 2;
+  const ry = height / 2;
+  const rand = createSeededRandom(seed);
+  const perimeter =
+    Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
+  let spikes = Math.round(clamp(perimeter / 20, 20, 34));
+  if (spikes % 2 !== 0) spikes += 1;
+  const totalVertices = spikes * 2;
+  const step = (Math.PI * 2) / totalVertices;
+  const pts: Point2D[] = [];
+
+  for (let i = 0; i < totalVertices; i++) {
+    const isPeak = i % 2 === 0;
+    const spikeIdx = Math.floor(i / 2);
+    const isMajor = spikeIdx % 2 === 0;
+    const jitter = (rand() - 0.5) * step * 0.22;
+    const theta = i * step + jitter;
+    const rScale = isPeak
+      ? isMajor
+        ? 0.95 + rand() * 0.05
+        : 0.84 + rand() * 0.06
+      : 0.68 + rand() * 0.06;
+    pts.push({
+      x: clamp(cx + Math.cos(theta) * rx * rScale, x, x + width),
+      y: clamp(cy + Math.sin(theta) * ry * rScale, y, y + height),
+    });
+  }
+  return pts;
+}
+
+/** Crisp inner inset oval path for double-border emphasis balloons. */
+function buildDoubleBorderAccentPaths(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): string[] {
+  const inset = clamp(Math.min(width, height) * 0.075, 4, 8);
+  const innerW = width - inset * 2;
+  const innerH = height - inset * 2;
+  if (innerW <= 10 || innerH <= 10) return [];
+  const innerPoly = buildSpeechOvalPolygon(
+    x + inset,
+    y + inset,
+    innerW,
+    innerH,
+    56,
+  );
+  return [pointsToSvgPath(innerPoly)];
+}
+
+/** Classic swallowtail comic banner / ribbon scroll polygon. */
+function buildRibbonBannerPolygon(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): Point2D[] {
+  const notchDepth = clamp(Math.min(width * 0.11, height * 0.45), 6, 20);
+  const midY = y + height / 2;
+  return [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width - notchDepth, y: midY },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+    { x: x + notchDepth, y: midY },
+  ];
+}
+
+/** Subtle vertical scroll-fold crease accents near ribbon banner wings. */
+function buildRibbonAccentPaths(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): string[] {
+  const notchDepth = clamp(Math.min(width * 0.11, height * 0.45), 6, 20);
+  const foldOffset = clamp(notchDepth + 6, 10, width * 0.2);
+  if (width - foldOffset * 2 < 24 || height < 18) return [];
+  const leftX = roundCoord(x + foldOffset);
+  const rightX = roundCoord(x + width - foldOffset);
+  const padY = Math.min(4, height * 0.1);
+  const topY = roundCoord(y + padY);
+  const bottomY = roundCoord(y + height - padY);
+  return [
+    `M ${leftX} ${topY} L ${leftX} ${bottomY}`,
+    `M ${rightX} ${topY} L ${rightX} ${bottomY}`,
+  ];
+}
+
+/** Folded-corner classroom sticky note polygon. */
+function buildStickyNotePolygon(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): Point2D[] {
+  const fold = clamp(Math.min(width, height) * 0.2, 8, 22);
+  return [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height - fold },
+    { x: x + width - fold, y: y + height },
+    { x, y: y + height },
+  ];
+}
+
+/** Bottom-right dog-ear fold crease path for sticky note boxes. */
+function buildStickyNoteAccentPaths(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): string[] {
+  const fold = clamp(Math.min(width, height) * 0.2, 8, 22);
+  const fx = roundCoord(x + width - fold);
+  const fy = roundCoord(y + height - fold);
+  const rx = roundCoord(x + width);
+  const by = roundCoord(y + height);
+  return [`M ${fx} ${by} L ${fx} ${fy} L ${rx} ${fy}`];
+}
+
+/** Inner oval frame for soft radial emphasis / focus-lines balloons. */
+function buildFocusLinesBodyPolygon(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): Point2D[] {
+  const insetX = width * 0.1;
+  const insetY = height * 0.1;
+  return buildSpeechOvalPolygon(
+    x + insetX,
+    y + insetY,
+    Math.max(8, width - insetX * 2),
+    Math.max(8, height - insetY * 2),
+    56,
+  );
+}
+
+/** Crisp radiating inward emphasis lines surrounding a focus-lines bubble. */
+function buildFocusLinesAccentPaths(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  seed: number,
+): string[] {
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const rx = width / 2;
+  const ry = height / 2;
+  const rand = createSeededRandom(seed);
+  const perimeter =
+    Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
+  const rayCount = Math.round(clamp(perimeter / 24, 18, 32));
+  const exp = 2 / 2.25;
+  const paths: string[] = [];
+
+  for (let i = 0; i < rayCount; i++) {
+    const theta =
+      (i / rayCount) * Math.PI * 2 +
+      (rand() - 0.5) * ((Math.PI * 2) / rayCount) * 0.28;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const dirX = Math.sign(cosT) * Math.pow(Math.abs(cosT), exp);
+    const dirY = Math.sign(sinT) * Math.pow(Math.abs(sinT), exp);
+    const outerScale = 0.96 + rand() * 0.04;
+    const innerScale = 0.8 + rand() * 0.05;
+    const x1 = roundCoord(clamp(cx + dirX * rx * outerScale, x, x + width));
+    const y1 = roundCoord(clamp(cy + dirY * ry * outerScale, y, y + height));
+    const x2 = roundCoord(cx + dirX * rx * innerScale);
+    const y2 = roundCoord(cy + dirY * ry * innerScale);
+    paths.push(`M ${x1} ${y1} L ${x2} ${y2}`);
+  }
+  return paths;
+}
+
 function variantSupportsTail(variant: BubbleVariant): boolean {
   return (
     variant === "speech" ||
     variant === "thought" ||
     variant === "shout" ||
-    variant === "whisper"
+    variant === "whisper" ||
+    variant === "round-rect" ||
+    variant === "radio" ||
+    variant === "wavy" ||
+    variant === "burst" ||
+    variant === "double-border"
   );
 }
 
@@ -655,6 +936,38 @@ function computeTextBox(
     case "blank-fill":
       ratioX = 0.08;
       ratioY = 0.13;
+      break;
+    case "round-rect":
+      ratioX = 0.1;
+      ratioY = 0.14;
+      break;
+    case "radio":
+      ratioX = 0.17;
+      ratioY = 0.2;
+      break;
+    case "wavy":
+      ratioX = 0.17;
+      ratioY = 0.19;
+      break;
+    case "burst":
+      ratioX = 0.25;
+      ratioY = 0.26;
+      break;
+    case "double-border":
+      ratioX = 0.18;
+      ratioY = 0.2;
+      break;
+    case "ribbon":
+      ratioX = 0.15;
+      ratioY = 0.16;
+      break;
+    case "sticky-note":
+      ratioX = 0.09;
+      ratioY = 0.13;
+      break;
+    case "focus-lines":
+      ratioX = 0.21;
+      ratioY = 0.23;
       break;
   }
 
@@ -730,9 +1043,9 @@ function buildRoughPaths(
  */
 export function getDefaultBubbleStyle(
   variant: BubbleVariant,
-  themeId: ComicThemeId = "classroom-clean",
+  themeId: ComicThemeId = "dyslexia-contrast",
 ): BubbleVisualDefaults {
-  const palette = THEME_PALETTES[themeId] ?? THEME_PALETTES["classroom-clean"];
+  const palette = THEME_PALETTES[themeId] ?? THEME_PALETTES["dyslexia-contrast"];
 
   switch (variant) {
     case "speech":
@@ -849,6 +1162,118 @@ export function getDefaultBubbleStyle(
         defaultWidth: 210,
         defaultHeight: 92,
       };
+    case "round-rect":
+      return {
+        fill: palette.bubbleFill,
+        stroke: palette.bubbleStroke,
+        strokeWidth: palette.bubbleStrokeWidth,
+        textColor: palette.bubbleTextColor,
+        fontFamily: palette.dialogueFont,
+        fontSize: palette.defaultFontSize,
+        fontWeight: 400,
+        textAlign: "center",
+        hasTailByDefault: true,
+        defaultWidth: 198,
+        defaultHeight: 94,
+      };
+    case "radio":
+      return {
+        fill: palette.bubbleFill,
+        stroke: palette.bubbleStroke,
+        strokeWidth: roundCoord(palette.bubbleStrokeWidth + 0.2),
+        textColor: palette.bubbleTextColor,
+        fontFamily: palette.dialogueFont,
+        fontSize: palette.defaultFontSize,
+        fontWeight: 600,
+        textAlign: "center",
+        hasTailByDefault: true,
+        defaultWidth: 200,
+        defaultHeight: 98,
+      };
+    case "wavy":
+      return {
+        fill: palette.bubbleFill,
+        stroke: palette.bubbleStroke,
+        strokeWidth: palette.bubbleStrokeWidth,
+        textColor: palette.bubbleTextColor,
+        fontFamily: palette.dialogueFont,
+        fontSize: palette.defaultFontSize,
+        fontWeight: 400,
+        textAlign: "center",
+        hasTailByDefault: true,
+        defaultWidth: 196,
+        defaultHeight: 100,
+      };
+    case "burst":
+      return {
+        fill: palette.bubbleFill,
+        stroke: palette.bubbleStroke,
+        strokeWidth: roundCoord(palette.bubbleStrokeWidth + 0.5),
+        textColor: palette.bubbleTextColor,
+        fontFamily: palette.sfxFont,
+        fontSize: palette.defaultFontSize + 3,
+        fontWeight: 700,
+        textAlign: "center",
+        hasTailByDefault: true,
+        defaultWidth: 212,
+        defaultHeight: 120,
+      };
+    case "double-border":
+      return {
+        fill: palette.bubbleFill,
+        stroke: palette.bubbleStroke,
+        strokeWidth: palette.bubbleStrokeWidth,
+        textColor: palette.bubbleTextColor,
+        fontFamily: palette.dialogueFont,
+        fontSize: palette.defaultFontSize,
+        fontWeight: 600,
+        textAlign: "center",
+        hasTailByDefault: true,
+        defaultWidth: 202,
+        defaultHeight: 102,
+      };
+    case "ribbon":
+      return {
+        fill: palette.captionFill,
+        stroke: palette.bubbleStroke,
+        strokeWidth: palette.bubbleStrokeWidth,
+        textColor: palette.captionTextColor,
+        fontFamily: palette.captionFont,
+        fontSize: palette.defaultFontSize,
+        fontWeight: 700,
+        textAlign: "center",
+        hasTailByDefault: false,
+        defaultWidth: 244,
+        defaultHeight: 58,
+      };
+    case "sticky-note":
+      return {
+        fill: palette.stickyFill,
+        stroke: palette.bubbleStroke,
+        strokeWidth: roundCoord(Math.max(1.6, palette.bubbleStrokeWidth * 0.85)),
+        textColor: palette.captionTextColor,
+        fontFamily: palette.captionFont,
+        fontSize: Math.max(13, palette.defaultFontSize - 1),
+        fontWeight: 500,
+        textAlign: "left",
+        hasTailByDefault: false,
+        defaultWidth: 184,
+        defaultHeight: 136,
+      };
+    case "focus-lines":
+      return {
+        fill: palette.bubbleFill,
+        stroke: palette.bubbleStroke,
+        strokeWidth: roundCoord(Math.max(1.5, palette.bubbleStrokeWidth * 0.85)),
+        textColor: palette.bubbleTextColor,
+        fontFamily: palette.dialogueFont,
+        fontSize: palette.defaultFontSize + 1,
+        fontWeight: 700,
+        textAlign: "center",
+        hasTailByDefault: false,
+        defaultWidth: 210,
+        defaultHeight: 118,
+      };
   }
 }
 
@@ -903,8 +1328,8 @@ export function createBubbleDefaults(
 }
 
 /**
- * Builds complete SVG path geometry, boolean-unioned tail, roughjs paths,
- * worksheet guide lines, and inner text box for any of the 8 comic bubble variants.
+ * Builds complete SVG path geometry, boolean-unioned tail, accent paths, roughjs paths,
+ * worksheet guide lines, and inner text box for all 16 comic bubble variants.
  */
 export function buildBubbleSvg(
   bubble: ComicBubble,
@@ -928,6 +1353,7 @@ export function buildBubbleSvg(
       : hashStringToSeed(bubble.id || `${bubble.variant}:${x}:${y}`);
 
   let bodyPolygon: Point2D[];
+  let accentPaths: string[] | undefined;
   switch (bubble.variant) {
     case "speech":
     case "whisper":
@@ -950,6 +1376,41 @@ export function buildBubbleSvg(
       break;
     case "blank-fill":
       bodyPolygon = buildRoundedRectPolygon(x, y, width, height, 10, 4);
+      break;
+    case "round-rect":
+      bodyPolygon = buildRoundedRectPolygon(
+        x,
+        y,
+        width,
+        height,
+        clamp(Math.min(width, height) * 0.26, 8, 22),
+        6,
+      );
+      break;
+    case "radio":
+      bodyPolygon = buildRadioBalloonPolygon(x, y, width, height, seed);
+      break;
+    case "wavy":
+      bodyPolygon = buildWavyBalloonPolygon(x, y, width, height, seed);
+      break;
+    case "burst":
+      bodyPolygon = buildFlashBurstPolygon(x, y, width, height, seed);
+      break;
+    case "double-border":
+      bodyPolygon = buildSpeechOvalPolygon(x, y, width, height);
+      accentPaths = buildDoubleBorderAccentPaths(x, y, width, height);
+      break;
+    case "ribbon":
+      bodyPolygon = buildRibbonBannerPolygon(x, y, width, height);
+      accentPaths = buildRibbonAccentPaths(x, y, width, height);
+      break;
+    case "sticky-note":
+      bodyPolygon = buildStickyNotePolygon(x, y, width, height);
+      accentPaths = buildStickyNoteAccentPaths(x, y, width, height);
+      break;
+    case "focus-lines":
+      bodyPolygon = buildFocusLinesBodyPolygon(x, y, width, height);
+      accentPaths = buildFocusLinesAccentPaths(x, y, width, height, seed);
       break;
   }
 
@@ -1036,6 +1497,7 @@ export function buildBubbleSvg(
     ...(strokeDasharray ? { strokeDasharray } : {}),
     textColor,
     ...(roughPaths ? { roughPaths } : {}),
+    ...(accentPaths && accentPaths.length > 0 ? { accentPaths } : {}),
     ...(guideLinesY ? { guideLinesY } : {}),
   };
 }

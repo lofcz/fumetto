@@ -1,5 +1,4 @@
 import { snapdom } from "@zumer/snapdom";
-import getStroke from "perfect-freehand";
 import rough from "roughjs";
 import { getComicFont, resolveComicFontStack } from "@/configs/fonts";
 import { getComicTheme } from "@/configs/themes";
@@ -17,13 +16,31 @@ import {
   textContainsMathOrFim,
   textHasPartialFimBlanks,
 } from "@/utils/bubbleMathFim";
+import {
+  DEFAULT_THUMB_MAX_DIM,
+  getImageSourceDimensions,
+  getOptimizedImageThumb,
+} from "@/utils/imageCache";
+import {
+  buildInkStrokeSvgMarkup,
+  drawInkStrokeOnCanvas,
+} from "@/utils/inkBrushes";
+import {
+  buildPanelEffectSvgExport,
+  buildPanelToneSvgExport,
+  drawPanelEffectOnCanvas,
+  drawPanelToneOnCanvas,
+} from "@/utils/panelEffects";
+import {
+  buildExtendedStickerSvgMarkup,
+  drawExtendedStickerOnCanvas,
+} from "@/utils/stickerArtwork";
 import type {
   FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicPanel,
   ComicSticker,
-  InkStroke,
   Point2D,
   Rect2D,
   ResolvedPanelGeometry,
@@ -51,7 +68,7 @@ export interface ExportStyleOverrides {
 }
 
 export interface RenderPageToCanvasOptions extends ExportStyleOverrides {
-  /** Output resolution multiplier (default 2, clamped 0.5..4). Takes precedence over `dpi`. */
+  /** Output resolution multiplier (default 2, clamped 0.5..4, or 0.2..4 in thumbnail mode). Takes precedence over `dpi`. */
   scale?: number;
   /** Target print/screen DPI (e.g. 150 or 300). Converted to `scale = dpi / 96` when `scale` is omitted. */
   dpi?: number;
@@ -59,6 +76,10 @@ export interface RenderPageToCanvasOptions extends ExportStyleOverrides {
   stageElement?: Element | null;
   /** When true and `stageElement` is provided with no style overrides, prefer `@zumer/snapdom`. */
   preferSnapdom?: boolean;
+  /** When true (or when `scale <= 0.45`), load automatically downsampled panel bitmaps via `getOptimizedImageThumb`. */
+  preferThumbnails?: boolean;
+  /** Optional maximum pixel dimension for automatically downsampled panel thumbnails. */
+  thumbnailMaxDim?: number;
 }
 
 export interface ExportPagePngOptions extends RenderPageToCanvasOptions {
@@ -122,6 +143,8 @@ export interface EffectiveExportStyle {
 const PRINT_BLEED_MM = 3;
 const DEFAULT_EXPORT_SCALE = 2;
 const MIN_EXPORT_SCALE = 0.5;
+const MIN_THUMB_EXPORT_SCALE = 0.2;
+const THUMBNAIL_SCALE_THRESHOLD = 0.45;
 const MAX_EXPORT_SCALE = 4;
 
 const roughApi =
@@ -224,45 +247,23 @@ function buildRoughPolygonStrokePaths(
   return paths.length > 0 ? paths : [pathD];
 }
 
-function buildFreehandOutlinePath(stroke: InkStroke): string {
-  if (!stroke.points || stroke.points.length === 0) return "";
-  const inputPoints = stroke.points.map(([x, y, pressure]) => ({
-    x,
-    y,
-    ...(pressure !== undefined ? { pressure } : {}),
-  }));
-  const outline = getStroke(inputPoints, {
-    size: Math.max(1, stroke.size),
-    thinning: 0.48,
-    smoothing: 0.5,
-    streamline: 0.5,
-    simulatePressure: stroke.points.every((pt) => pt[2] === undefined),
-  });
-  if (outline.length === 0) return "";
-
-  const parts: string[] = [];
-  const [firstX, firstY] = outline[0];
-  parts.push(`M ${roundCoord(firstX)} ${roundCoord(firstY)}`);
-
-  for (let i = 0; i < outline.length; i++) {
-    const [x0, y0] = outline[i];
-    const [x1, y1] = outline[(i + 1) % outline.length];
-    const mx = (x0 + x1) / 2;
-    const my = (y0 + y1) / 2;
-    parts.push(
-      `Q ${roundCoord(x0)} ${roundCoord(y0)} ${roundCoord(mx)} ${roundCoord(my)}`,
-    );
+function shouldUseThumbnailImages(opts?: RenderPageToCanvasOptions): boolean {
+  if (opts?.preferThumbnails) return true;
+  if (typeof opts?.scale === "number" && Number.isFinite(opts.scale)) {
+    return opts.scale <= THUMBNAIL_SCALE_THRESHOLD;
   }
-  parts.push("Z");
-  return parts.join(" ");
+  return false;
 }
 
 function resolveExportScale(opts?: RenderPageToCanvasOptions): number {
+  const minScale = shouldUseThumbnailImages(opts)
+    ? MIN_THUMB_EXPORT_SCALE
+    : MIN_EXPORT_SCALE;
   if (typeof opts?.scale === "number" && Number.isFinite(opts.scale)) {
-    return clamp(opts.scale, MIN_EXPORT_SCALE, MAX_EXPORT_SCALE);
+    return clamp(opts.scale, minScale, MAX_EXPORT_SCALE);
   }
   if (typeof opts?.dpi === "number" && Number.isFinite(opts.dpi) && opts.dpi > 0) {
-    return clamp(opts.dpi / PAGE_DPI, MIN_EXPORT_SCALE, MAX_EXPORT_SCALE);
+    return clamp(opts.dpi / PAGE_DPI, minScale, MAX_EXPORT_SCALE);
   }
   return DEFAULT_EXPORT_SCALE;
 }
@@ -441,7 +442,9 @@ function resolveBubbleFontFamily(
 ): string {
   return (
     bubble.fontFamily ||
-    (bubble.variant === "sfx" || bubble.variant === "shout"
+    (bubble.variant === "sfx" ||
+    bubble.variant === "shout" ||
+    bubble.variant === "burst"
       ? defaults.fontFamily
       : style.defaultFontFamily || defaults.fontFamily)
   );
@@ -490,7 +493,22 @@ function collectPageFontSpecs(
   }
 
   for (const sticker of page.stickers) {
-    if (sticker.label?.trim()) {
+    const canonical = resolveCanonicalStickerKind(sticker.kind);
+    if (canonical === "image-text-impact") {
+      specs.push({ family: "Bangers", weight: 400, text: sticker.label || "BOOM!" });
+    } else if (canonical === "image-text-hand") {
+      specs.push({
+        family: "Shantell Sans Variable",
+        weight: 700,
+        text: sticker.label || "Meanwhile...",
+      });
+    } else if (canonical === "image-text-stamp") {
+      specs.push({
+        family: "Nunito Variable",
+        weight: 800,
+        text: sticker.label || "TOP SECRET",
+      });
+    } else if (sticker.label?.trim()) {
       specs.push({ family: "Nunito Variable", weight: 700, text: sticker.label });
     }
   }
@@ -588,7 +606,7 @@ export function normalizeSvgDataUriForRaster(
 }
 
 export interface LoadedCorsSafeImage {
-  source: HTMLImageElement | ImageBitmap | null;
+  source: HTMLImageElement | HTMLCanvasElement | ImageBitmap | null;
   naturalWidth: number;
   naturalHeight: number;
   corsBlocked: boolean;
@@ -1014,6 +1032,16 @@ type CanonicalStickerKind =
   | "microscope"
   | "burst"
   | "heart"
+  | "shape-rect"
+  | "shape-circle"
+  | "shape-arrow"
+  | "shape-curved-arrow"
+  | "shape-highlight"
+  | "shape-ring"
+  | "shape-line"
+  | "image-text-impact"
+  | "image-text-hand"
+  | "image-text-stamp"
   | "custom";
 
 const STICKER_ALIAS_MAP: Readonly<Record<string, CanonicalStickerKind>> = {
@@ -1054,6 +1082,46 @@ const STICKER_ALIAS_MAP: Readonly<Record<string, CanonicalStickerKind>> = {
   "speech-burst": "burst",
   badge: "burst",
   heart: "heart",
+  "shape-rect": "shape-rect",
+  rect: "shape-rect",
+  rectangle: "shape-rect",
+  box: "shape-rect",
+  frame: "shape-rect",
+  "shape-circle": "shape-circle",
+  circle: "shape-circle",
+  oval: "shape-circle",
+  ellipse: "shape-circle",
+  "shape-arrow": "shape-arrow",
+  "pointer-arrow": "shape-arrow",
+  "vector-arrow": "shape-arrow",
+  "shape-curved-arrow": "shape-curved-arrow",
+  "curved-pointer": "shape-curved-arrow",
+  "sweep-arrow": "shape-curved-arrow",
+  "shape-highlight": "shape-highlight",
+  highlight: "shape-highlight",
+  "highlighter-band": "shape-highlight",
+  "marker-band": "shape-highlight",
+  "shape-ring": "shape-ring",
+  ring: "shape-ring",
+  spotlight: "shape-ring",
+  "focus-ring": "shape-ring",
+  "circle-outline": "shape-ring",
+  "shape-line": "shape-line",
+  line: "shape-line",
+  divider: "shape-line",
+  rule: "shape-line",
+  "image-text-impact": "image-text-impact",
+  "comic-title": "image-text-impact",
+  "impact-text": "image-text-impact",
+  "display-text": "image-text-impact",
+  "image-text-hand": "image-text-hand",
+  "hand-caption": "image-text-hand",
+  "floating-text": "image-text-hand",
+  "image-caption": "image-text-hand",
+  "image-text-stamp": "image-text-stamp",
+  "stamp-text": "image-text-stamp",
+  "comic-stamp": "image-text-stamp",
+  "badge-text": "image-text-stamp",
 };
 
 const STICKER_DEFAULT_COLORS: Readonly<Record<CanonicalStickerKind, string>> = {
@@ -1070,6 +1138,16 @@ const STICKER_DEFAULT_COLORS: Readonly<Record<CanonicalStickerKind, string>> = {
   microscope: "#0d9488",
   burst: "#ef4444",
   heart: "#ef4444",
+  "shape-rect": "#2563eb",
+  "shape-circle": "#0284c7",
+  "shape-arrow": "#dc2626",
+  "shape-curved-arrow": "#7c3aed",
+  "shape-highlight": "#fde047",
+  "shape-ring": "#dc2626",
+  "shape-line": "#18181b",
+  "image-text-impact": "#ef4444",
+  "image-text-hand": "#18181b",
+  "image-text-stamp": "#dc2626",
   custom: "#facc15",
 };
 
@@ -1373,6 +1451,61 @@ function buildStickerPrimitives(
           lineJoin: "round",
         },
       ];
+    case "shape-arrow":
+      return [
+        {
+          type: "path",
+          d: "M7 29.5 H42 V19 L57 32 L42 45 V34.5 H7 C5.2 34.5 5.2 29.5 7 29.5 Z",
+          fill,
+          stroke: ink,
+          strokeWidth: 2.2,
+          lineJoin: "round",
+          lineCap: "round",
+        },
+      ];
+    case "shape-curved-arrow":
+      return [
+        ...(coloringMode
+          ? []
+          : [
+              {
+                type: "path" as const,
+                d: "M11 49 C12 24, 26 16, 48 21",
+                fill: "none",
+                stroke: "#ffffff",
+                strokeWidth: 8.5,
+                lineCap: "round" as const,
+                opacity: 0.78,
+              },
+              {
+                type: "path" as const,
+                d: "M39 11 L53 22 L38 30",
+                fill: "none",
+                stroke: "#ffffff",
+                strokeWidth: 8.5,
+                lineCap: "round" as const,
+                lineJoin: "round" as const,
+                opacity: 0.78,
+              },
+            ]),
+        {
+          type: "path",
+          d: "M11 49 C12 24, 26 16, 48 21",
+          fill: "none",
+          stroke: coloringMode ? ink : fill,
+          strokeWidth: 5.2,
+          lineCap: "round",
+        },
+        {
+          type: "path",
+          d: "M39 11 L53 22 L38 30",
+          fill: "none",
+          stroke: coloringMode ? ink : fill,
+          strokeWidth: 5.2,
+          lineCap: "round",
+          lineJoin: "round",
+        },
+      ];
     default:
       return [
         {
@@ -1422,6 +1555,20 @@ function drawStickerOnCanvas(
     ? "#ffffff"
     : sticker.color || STICKER_DEFAULT_COLORS[canonicalKind];
   const ink = style.coloringMode ? "#000000" : "#18181b";
+
+  if (
+    drawExtendedStickerOnCanvas(
+      ctx,
+      sticker,
+      canonicalKind,
+      fill,
+      ink,
+      style.coloringMode,
+    )
+  ) {
+    return;
+  }
+
   const primitives = buildStickerPrimitives(
     canonicalKind,
     fill,
@@ -1633,6 +1780,27 @@ function drawBubbleOnCanvas(
     }
   }
 
+  // Secondary accent paths (double-border inset, sticky-note fold, ribbon ticks, focus rays)
+  if (
+    geo.accentPaths &&
+    geo.accentPaths.length > 0 &&
+    stroke !== "none" &&
+    geo.strokeWidth > 0
+  ) {
+    ctx.save();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(1, geo.strokeWidth * 0.78);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    const dash = parseDashArray(geo.strokeDasharray);
+    if (dash.length > 0) ctx.setLineDash(dash);
+    for (const accentD of geo.accentPaths) {
+      ctx.stroke(new Path2D(accentD));
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   const isPartialFim =
     style.worksheetBlankBubbles && textHasPartialFimBlanks(bubble.text);
   const showGuideLines =
@@ -1837,20 +2005,55 @@ export async function renderPageToCanvas(
     sortReadingOrder: true,
   });
 
-  // Preload panel images in parallel using guaranteed CORS-clean loading
+  // Preload panel images in parallel: use automatically downsampled thumbnails at thumbnail scale,
+  // or guaranteed CORS-clean full-resolution loading for exports.
+  const useThumbnails = shouldUseThumbnailImages(opts);
   const loadedImages = new Map<string, LoadedCorsSafeImage>();
   await Promise.all(
     resolvedPanels.map(async (geom) => {
       const panel = page.panels[geom.panelId];
-      if (panel?.imageUrl) {
-        const targetLongEdge = clamp(
-          Math.round(Math.max(geom.bounds.width, geom.bounds.height) * scale),
-          640,
-          2400,
-        );
-        const loaded = await loadCorsSafeImage(panel.imageUrl, targetLongEdge);
-        loadedImages.set(geom.panelId, loaded);
+      if (!panel?.imageUrl) return;
+
+      if (useThumbnails) {
+        const panelPixelEdge =
+          Math.max(geom.bounds.width, geom.bounds.height) * scale;
+        const thumbMaxDim =
+          typeof opts?.thumbnailMaxDim === "number" &&
+          Number.isFinite(opts.thumbnailMaxDim) &&
+          opts.thumbnailMaxDim > 0
+            ? Math.round(opts.thumbnailMaxDim)
+            : panelPixelEdge <= DEFAULT_THUMB_MAX_DIM
+              ? DEFAULT_THUMB_MAX_DIM
+              : clamp(
+                  Math.ceil(panelPixelEdge / 128) * 128,
+                  DEFAULT_THUMB_MAX_DIM,
+                  640,
+                );
+        try {
+          const thumb = await getOptimizedImageThumb(panel.imageUrl, thumbMaxDim);
+          const { width: natW, height: natH } = getImageSourceDimensions(thumb);
+          if (natW > 0 && natH > 0) {
+            loadedImages.set(geom.panelId, {
+              source: thumb,
+              naturalWidth: natW,
+              naturalHeight: natH,
+              corsBlocked: false,
+              cleanup: NOOP_CLEANUP,
+            });
+            return;
+          }
+        } catch {
+          // Fall through to full CORS-safe loader below.
+        }
       }
+
+      const targetLongEdge = clamp(
+        Math.round(Math.max(geom.bounds.width, geom.bounds.height) * scale),
+        640,
+        2400,
+      );
+      const loaded = await loadCorsSafeImage(panel.imageUrl, targetLongEdge);
+      loadedImages.set(geom.panelId, loaded);
     }),
   );
 
@@ -1883,11 +2086,17 @@ export async function renderPageToCanvas(
         let drawableSource: HTMLImageElement | HTMLCanvasElement | ImageBitmap = imgSource;
         if (useColoring) {
           try {
-            const maxDim = clamp(
-              Math.round(Math.max(geom.bounds.width, geom.bounds.height) * scale),
-              640,
-              2400,
-            );
+            const maxDim = useThumbnails
+              ? clamp(
+                  Math.round(Math.max(geom.bounds.width, geom.bounds.height) * scale),
+                  256,
+                  640,
+                )
+              : clamp(
+                  Math.round(Math.max(geom.bounds.width, geom.bounds.height) * scale),
+                  640,
+                  2400,
+                );
             drawableSource = renderColoringCanvas(imgSource, {
               style: style.coloringStyle,
               sensitivity: style.coloringSensitivity,
@@ -1936,6 +2145,12 @@ export async function renderPageToCanvas(
         }
       }
 
+      // Comic screentone & action effect overlays inside clipped panel
+      if (panel) {
+        drawPanelToneOnCanvas(ctx, panel, geom.bounds, style.coloringMode);
+        drawPanelEffectOnCanvas(ctx, panel, geom.bounds, style.coloringMode);
+      }
+
       // Panel caption (hidden in wordless mode)
       if (panel?.caption && !style.wordlessMode) {
         drawCaptionOnCanvas(ctx, panel, geom.bounds, style);
@@ -1973,15 +2188,9 @@ export async function renderPageToCanvas(
       }
     }
 
-    // 2. Render freehand ink strokes
+    // 2. Render freehand ink strokes (all 4 brush profiles)
     for (const stroke of page.inkStrokes) {
-      const pathD = buildFreehandOutlinePath(stroke);
-      if (!pathD) continue;
-      ctx.save();
-      ctx.globalAlpha = clamp(stroke.opacity ?? 1, 0, 1);
-      ctx.fillStyle = style.coloringMode ? "#000000" : stroke.color;
-      ctx.fill(new Path2D(pathD));
-      ctx.restore();
+      drawInkStrokeOnCanvas(ctx, stroke, style.coloringMode);
     }
 
     // 3. Render stickers sorted by zIndex
@@ -2245,6 +2454,18 @@ function buildSvgStickerMarkup(
     ? "#ffffff"
     : sticker.color || STICKER_DEFAULT_COLORS[canonicalKind];
   const ink = style.coloringMode ? "#000000" : "#18181b";
+
+  const extendedMarkup = buildExtendedStickerSvgMarkup(
+    sticker,
+    canonicalKind,
+    fill,
+    ink,
+    style.coloringMode,
+  );
+  if (extendedMarkup !== null) {
+    return extendedMarkup;
+  }
+
   const primitives = buildStickerPrimitives(
     canonicalKind,
     fill,
@@ -2378,6 +2599,21 @@ function buildSvgBubbleMarkup(
     parts.push(
       `<path d="${geo.combinedPath}" fill="${escapeXml(fill)}" stroke="${escapeXml(stroke)}" stroke-width="${roundCoord(geo.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`,
     );
+  }
+
+  // Secondary accent paths (double-border inset, sticky-note fold, ribbon ticks, focus rays)
+  if (
+    geo.accentPaths &&
+    geo.accentPaths.length > 0 &&
+    stroke !== "none" &&
+    geo.strokeWidth > 0
+  ) {
+    const accentStrokeWidth = roundCoord(Math.max(1, geo.strokeWidth * 0.78));
+    for (const accentD of geo.accentPaths) {
+      parts.push(
+        `<path d="${accentD}" fill="none" stroke="${escapeXml(stroke)}" stroke-width="${accentStrokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`,
+      );
+    }
   }
 
   const isPartialFim =
@@ -2585,6 +2821,29 @@ export async function exportPageSvg(
       innerParts.push(buildSvgPlaceholderMarkup(panel, geom.bounds, style));
     }
 
+    if (panel) {
+      const toneExport = buildPanelToneSvgExport(
+        panel,
+        geom.bounds,
+        clipId,
+        style.coloringMode,
+      );
+      if (toneExport) {
+        defs.push(...toneExport.defs);
+        innerParts.push(toneExport.markup);
+      }
+      const effectExport = buildPanelEffectSvgExport(
+        panel,
+        geom.bounds,
+        clipId,
+        style.coloringMode,
+      );
+      if (effectExport) {
+        defs.push(...effectExport.defs);
+        innerParts.push(effectExport.markup);
+      }
+    }
+
     if (panel?.caption && !style.wordlessMode) {
       innerParts.push(buildSvgCaptionMarkup(panel, geom.bounds, style));
     }
@@ -2622,15 +2881,9 @@ export async function exportPageSvg(
     );
   }
 
-  // Ink strokes
+  // Ink strokes (all 4 brush profiles)
   const inkElements = page.inkStrokes
-    .map((stroke) => {
-      const pathD = buildFreehandOutlinePath(stroke);
-      if (!pathD) return "";
-      const fill = style.coloringMode ? "#000000" : stroke.color;
-      const opacity = clamp(stroke.opacity ?? 1, 0, 1);
-      return `<path data-ink-id="${escapeXml(stroke.id)}" d="${pathD}" fill="${escapeXml(fill)}" fill-opacity="${roundCoord(opacity)}" />`;
-    })
+    .map((stroke) => buildInkStrokeSvgMarkup(stroke, style.coloringMode))
     .filter(Boolean);
 
   // Stickers

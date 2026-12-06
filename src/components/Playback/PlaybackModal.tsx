@@ -1686,6 +1686,16 @@ export const PlaybackModal: React.FC<PlaybackModalProps> = ({
             >
               <AlertCircle size={13} />
               <span>{exportError}</span>
+              <button
+                type="button"
+                className={styles.statusDismissBtn}
+                onClick={() => setExportError(null)}
+                data-tooltip={LL.common.close()}
+                data-tooltip-placement="bottom"
+                aria-label={LL.common.close()}
+              >
+                <X size={12} />
+              </button>
             </span>
           )}
         </div>

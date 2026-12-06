@@ -719,7 +719,7 @@ const PYTHAGORAS_COPY: Readonly<Record<FumettoLocale, PythagorasCopy>> = {
 
 function buildIllustratedScience(locale: FumettoLocale): FumettoDocument {
   const copy = SCIENCE_COPY[locale];
-  const theme = getComicTheme("franco-belgian");
+  const theme = getComicTheme("dyslexia-contrast");
   const panelIds = [
     "sci_p1",
     "sci_p2",
@@ -813,9 +813,9 @@ function buildIllustratedScience(locale: FumettoLocale): FumettoDocument {
     gradeLevel: "4–7",
     locale,
     format: "a4-portrait",
-    themeId: "franco-belgian",
+    themeId: "dyslexia-contrast",
     readingDirection: "ltr",
-    styleOptions: createDefaultStyleOptions("franco-belgian"),
+    styleOptions: createDefaultStyleOptions("dyslexia-contrast"),
     characters,
     pages: [
       {
@@ -838,7 +838,7 @@ function buildIllustratedScience(locale: FumettoLocale): FumettoDocument {
 
 function buildWordlessFirstAid(locale: FumettoLocale): FumettoDocument {
   const copy = FIRST_AID_COPY[locale];
-  const theme = getComicTheme("classroom-clean");
+  const theme = getComicTheme("dyslexia-contrast");
   const panelIds = ["fa_p1", "fa_p2", "fa_p3", "fa_p4"] as const;
 
   const { frameTree } = buildLayoutFrameTree("four-grid", (i) => panelIds[i] ?? `fa_p${i + 1}`);
@@ -912,7 +912,7 @@ function buildWordlessFirstAid(locale: FumettoLocale): FumettoDocument {
   });
 
   const styleOptions = {
-    ...createDefaultStyleOptions("classroom-clean"),
+    ...createDefaultStyleOptions("dyslexia-contrast"),
     wordlessMode: true,
   };
 
@@ -925,7 +925,7 @@ function buildWordlessFirstAid(locale: FumettoLocale): FumettoDocument {
     gradeLevel: "3–8",
     locale,
     format: "classroom-16x9",
-    themeId: "classroom-clean",
+    themeId: "dyslexia-contrast",
     readingDirection: "ltr",
     styleOptions,
     characters,
@@ -1130,7 +1130,7 @@ function buildColoringFable(locale: FumettoLocale): FumettoDocument {
 
 function buildWorksheetDialogue(locale: FumettoLocale): FumettoDocument {
   const copy = WORKSHEET_COPY[locale];
-  const theme = getComicTheme("warm-notebook");
+  const theme = getComicTheme("dyslexia-contrast");
   const panelIds = ["ws_p1", "ws_p2", "ws_p3", "ws_p4", "ws_p5", "ws_p6"] as const;
 
   const { frameTree } = buildLayoutFrameTree("six-grid", (i) => panelIds[i] ?? `ws_p${i + 1}`);
@@ -1183,7 +1183,7 @@ function buildWorksheetDialogue(locale: FumettoLocale): FumettoDocument {
       fontFamily: theme.defaultFontFamily,
       fontSize: 14,
       textAlign: "left",
-      fill: "#ffffff",
+      fill: theme.bubbleFill,
       stroke: theme.bubbleStroke,
       strokeWidth: theme.bubbleStrokeWidth,
       textColor: theme.bubbleTextColor,
@@ -1200,7 +1200,7 @@ function buildWorksheetDialogue(locale: FumettoLocale): FumettoDocument {
   });
 
   const styleOptions = {
-    ...createDefaultStyleOptions("warm-notebook"),
+    ...createDefaultStyleOptions("dyslexia-contrast"),
     worksheetBlankBubbles: true,
   };
 
@@ -1213,7 +1213,7 @@ function buildWorksheetDialogue(locale: FumettoLocale): FumettoDocument {
     gradeLevel: "3–6",
     locale,
     format: "a4-portrait",
-    themeId: "warm-notebook",
+    themeId: "dyslexia-contrast",
     readingDirection: "ltr",
     styleOptions,
     characters,
@@ -1240,7 +1240,7 @@ export function createPythagorasMathStarter(
   locale: FumettoLocale = "en",
 ): FumettoDocument {
   const copy = PYTHAGORAS_COPY[locale] ?? PYTHAGORAS_COPY.en;
-  const theme = getComicTheme("franco-belgian");
+  const theme = getComicTheme("dyslexia-contrast");
   const panelIds = ["pyth_p1", "pyth_p2", "pyth_p3", "pyth_p4"] as const;
 
   const { frameTree } = buildLayoutFrameTree(
@@ -1324,9 +1324,9 @@ export function createPythagorasMathStarter(
     gradeLevel: "6–9",
     locale,
     format: "classroom-16x9",
-    themeId: "franco-belgian",
+    themeId: "dyslexia-contrast",
     readingDirection: "ltr",
-    styleOptions: createDefaultStyleOptions("franco-belgian"),
+    styleOptions: createDefaultStyleOptions("dyslexia-contrast"),
     characters,
     pages: [
       {

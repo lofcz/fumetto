@@ -27,6 +27,7 @@ export interface ColorWashStroke {
   brushWidth: number;
   opacity: number;
   regionArea: number;
+  pass?: 0 | 1 | 2;
 }
 
 export interface PanelPlaybackPlan {

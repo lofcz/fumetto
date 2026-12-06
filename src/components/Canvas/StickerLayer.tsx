@@ -1,11 +1,29 @@
 import { nanoid } from "nanoid";
 import type React from "react";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { computeResizedBoxRect } from "@/geometry/bubbles";
 import { pointInPolygon } from "@/geometry/polygon";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
 import { useUiStore } from "@/store/uiStore";
+import {
+  computeImageTextLayout,
+  getDefaultImageTextLabel,
+  isBoundsAwareShapeKind,
+  isImageTextStickerKind,
+} from "@/utils/stickerArtwork";
+import {
+  buildSnapIndex,
+  clientDeltaToCanvas,
+  getViewportRenderedScale,
+  rectToSnapBox,
+  sameSnapGuides,
+  snapMovingBox,
+  snapResizePoint,
+  type AlignmentGuide,
+  type SnapBox,
+  type SnapIndex,
+} from "@/utils/fikaSnap";
 import type {
   ComicPage,
   ComicSticker,
@@ -28,7 +46,17 @@ export type EducationalStickerKind =
   | "star"
   | "exclamation"
   | "microscope"
-  | "burst";
+  | "burst"
+  | "shape-rect"
+  | "shape-circle"
+  | "shape-arrow"
+  | "shape-curved-arrow"
+  | "shape-highlight"
+  | "shape-ring"
+  | "shape-line"
+  | "image-text-impact"
+  | "image-text-hand"
+  | "image-text-stamp";
 
 export interface StickerCatalogItem {
   kind: EducationalStickerKind;
@@ -36,7 +64,14 @@ export interface StickerCatalogItem {
   defaultColor: string;
   defaultWidth: number;
   defaultHeight: number;
-  category: "direction" | "feedback" | "science" | "callout";
+  category:
+    | "direction"
+    | "feedback"
+    | "science"
+    | "callout"
+    | "shape"
+    | "image-text";
+  defaultLabel?: string;
 }
 
 export const EDUCATIONAL_STICKERS: readonly StickerCatalogItem[] = [
@@ -136,6 +171,91 @@ export const EDUCATIONAL_STICKERS: readonly StickerCatalogItem[] = [
     defaultHeight: 76,
     category: "callout",
   },
+  // Geometric Shapes & Arrows
+  {
+    kind: "shape-rect",
+    aliases: ["rect", "rectangle", "box", "frame"],
+    defaultColor: "#2563eb",
+    defaultWidth: 132,
+    defaultHeight: 88,
+    category: "shape",
+  },
+  {
+    kind: "shape-circle",
+    aliases: ["circle", "oval", "ellipse"],
+    defaultColor: "#0284c7",
+    defaultWidth: 96,
+    defaultHeight: 96,
+    category: "shape",
+  },
+  {
+    kind: "shape-arrow",
+    aliases: ["pointer-arrow", "vector-arrow"],
+    defaultColor: "#dc2626",
+    defaultWidth: 112,
+    defaultHeight: 48,
+    category: "shape",
+  },
+  {
+    kind: "shape-curved-arrow",
+    aliases: ["curved-pointer", "sweep-arrow"],
+    defaultColor: "#7c3aed",
+    defaultWidth: 96,
+    defaultHeight: 84,
+    category: "shape",
+  },
+  {
+    kind: "shape-highlight",
+    aliases: ["highlight", "highlighter-band", "marker-band"],
+    defaultColor: "#fde047",
+    defaultWidth: 168,
+    defaultHeight: 36,
+    category: "shape",
+  },
+  {
+    kind: "shape-ring",
+    aliases: ["ring", "spotlight", "focus-ring", "circle-outline"],
+    defaultColor: "#dc2626",
+    defaultWidth: 108,
+    defaultHeight: 108,
+    category: "shape",
+  },
+  {
+    kind: "shape-line",
+    aliases: ["line", "divider", "rule"],
+    defaultColor: "#18181b",
+    defaultWidth: 148,
+    defaultHeight: 28,
+    category: "shape",
+  },
+  // Stylized Image Text / Comic Lettering (no speech balloon border)
+  {
+    kind: "image-text-impact",
+    aliases: ["comic-title", "impact-text", "display-text"],
+    defaultColor: "#ef4444",
+    defaultWidth: 220,
+    defaultHeight: 76,
+    category: "image-text",
+    defaultLabel: "BOOM!",
+  },
+  {
+    kind: "image-text-hand",
+    aliases: ["hand-caption", "floating-text", "image-caption"],
+    defaultColor: "#18181b",
+    defaultWidth: 210,
+    defaultHeight: 58,
+    category: "image-text",
+    defaultLabel: "Meanwhile...",
+  },
+  {
+    kind: "image-text-stamp",
+    aliases: ["stamp-text", "comic-stamp", "badge-text"],
+    defaultColor: "#dc2626",
+    defaultWidth: 188,
+    defaultHeight: 64,
+    category: "image-text",
+    defaultLabel: "TOP SECRET",
+  },
 ] as const;
 
 export function normalizeStickerKind(kind: string): EducationalStickerKind {
@@ -170,7 +290,7 @@ export function createStickerDefaults(
     height: overrides?.height ?? spec.defaultHeight,
     rotation: overrides?.rotation ?? 0,
     color: overrides?.color ?? spec.defaultColor,
-    label: overrides?.label,
+    label: overrides?.label ?? spec.defaultLabel,
     zIndex: overrides?.zIndex ?? 1,
   };
 }
@@ -472,6 +592,251 @@ export function renderStickerGraphic(
           )}
         </g>
       );
+    case "shape-rect":
+      return (
+        <g>
+          <rect
+            x="8"
+            y="14"
+            width="48"
+            height="36"
+            rx="6"
+            fill={fill}
+            fillOpacity={0.22}
+            stroke={fill}
+            strokeWidth={3.2}
+            strokeLinejoin="round"
+          />
+        </g>
+      );
+    case "shape-circle":
+      return (
+        <g>
+          <circle
+            cx="32"
+            cy="32"
+            r="22"
+            fill={fill}
+            fillOpacity={0.22}
+            stroke={fill}
+            strokeWidth={3.2}
+          />
+        </g>
+      );
+    case "shape-arrow":
+      return (
+        <g>
+          <path
+            d="M7 29.5 H42 V19 L57 32 L42 45 V34.5 H7 C5.2 34.5 5.2 29.5 7 29.5 Z"
+            fill={fill}
+            stroke={ink}
+            strokeWidth={2.2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </g>
+      );
+    case "shape-curved-arrow":
+      return (
+        <g>
+          <path
+            d="M11 49 C12 24, 26 16, 48 21"
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity={0.78}
+            strokeWidth={8.5}
+            strokeLinecap="round"
+          />
+          <path
+            d="M39 11 L53 22 L38 30"
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity={0.78}
+            strokeWidth={8.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M11 49 C12 24, 26 16, 48 21"
+            fill="none"
+            stroke={fill}
+            strokeWidth={5.2}
+            strokeLinecap="round"
+          />
+          <path
+            d="M39 11 L53 22 L38 30"
+            fill="none"
+            stroke={fill}
+            strokeWidth={5.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      );
+    case "shape-highlight":
+      return (
+        <g>
+          <rect
+            x="6"
+            y="22"
+            width="52"
+            height="20"
+            rx="8"
+            fill={fill}
+            fillOpacity={0.55}
+            style={{ mixBlendMode: "multiply" }}
+          />
+          <line
+            x1="12"
+            y1="32"
+            x2="52"
+            y2="32"
+            stroke={ink}
+            strokeOpacity={0.22}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        </g>
+      );
+    case "shape-ring":
+      return (
+        <g>
+          <circle
+            cx="32"
+            cy="32"
+            r="21"
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity={0.85}
+            strokeWidth={9}
+          />
+          <circle
+            cx="32"
+            cy="32"
+            r="21"
+            fill="none"
+            stroke={fill}
+            strokeWidth={5.5}
+          />
+        </g>
+      );
+    case "shape-line":
+      return (
+        <g>
+          <line
+            x1="8"
+            y1="44"
+            x2="56"
+            y2="20"
+            stroke="#ffffff"
+            strokeOpacity={0.8}
+            strokeWidth={7.5}
+            strokeLinecap="round"
+          />
+          <line
+            x1="8"
+            y1="44"
+            x2="56"
+            y2="20"
+            stroke={fill}
+            strokeWidth={4.5}
+            strokeLinecap="round"
+          />
+        </g>
+      );
+    case "image-text-impact":
+      return (
+        <g transform="rotate(-6 32 32)">
+          <text
+            x="32"
+            y="38"
+            textAnchor="middle"
+            fontFamily='"Bangers", "Comic Relief", sans-serif'
+            fontSize="22"
+            letterSpacing="1"
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={7}
+            strokeLinejoin="round"
+          >
+            {label?.trim() ? label.trim().slice(0, 6).toUpperCase() : "BOOM!"}
+          </text>
+          <text
+            x="32"
+            y="38"
+            textAnchor="middle"
+            fontFamily='"Bangers", "Comic Relief", sans-serif'
+            fontSize="22"
+            letterSpacing="1"
+            fill={fill}
+            stroke={ink}
+            strokeWidth={2.4}
+            paintOrder="stroke fill"
+            strokeLinejoin="round"
+          >
+            {label?.trim() ? label.trim().slice(0, 6).toUpperCase() : "BOOM!"}
+          </text>
+        </g>
+      );
+    case "image-text-hand":
+      return (
+        <g>
+          <text
+            x="32"
+            y="37"
+            textAnchor="middle"
+            fontFamily='"Shantell Sans Variable", "Patrick Hand", cursive'
+            fontSize="16"
+            fontWeight="700"
+            fill={fill}
+            stroke="#ffffff"
+            strokeWidth={4.5}
+            paintOrder="stroke fill"
+            strokeLinejoin="round"
+          >
+            {label?.trim() ? label.trim().slice(0, 7) : "Note..."}
+          </text>
+        </g>
+      );
+    case "image-text-stamp":
+      return (
+        <g transform="rotate(-6 32 32)">
+          <rect
+            x="6"
+            y="18"
+            width="52"
+            height="28"
+            rx="5"
+            fill="rgba(255, 255, 255, 0.88)"
+            stroke={fill}
+            strokeWidth={2.6}
+          />
+          <rect
+            x="9.5"
+            y="21.5"
+            width="45"
+            height="21"
+            rx="3"
+            fill="none"
+            stroke={fill}
+            strokeOpacity={0.75}
+            strokeWidth={1.1}
+            strokeDasharray="3 2"
+          />
+          <text
+            x="32"
+            y="36"
+            textAnchor="middle"
+            fontFamily='"Nunito Variable", sans-serif'
+            fontSize="11.5"
+            fontWeight="800"
+            letterSpacing="0.8"
+            fill={fill}
+          >
+            {label?.trim() ? label.trim().slice(0, 7).toUpperCase() : "STAMP"}
+          </text>
+        </g>
+      );
   }
 }
 
@@ -490,6 +855,8 @@ export interface StickerLayerProps {
   selectedStickerId?: string | null;
   zoom?: number;
   readOnly?: boolean;
+  snapToGuides?: boolean;
+  onAlignmentGuidesChange?: (guides: AlignmentGuide[]) => void;
   asSvgGroup?: boolean;
   className?: string;
   onSelectSticker?: (stickerId: string | null) => void;
@@ -568,13 +935,25 @@ function findPanelAtPoint(
   );
 }
 
+function resolveDragScale(
+  el: SVGGraphicsElement | null,
+  pageWidth: number,
+  zoom: number,
+): number {
+  const sheetEl =
+    (el?.closest?.('[data-fumetto-sheet="true"]') as HTMLElement | null) ??
+    (el?.ownerSVGElement as unknown as HTMLElement | null);
+  return getViewportRenderedScale(sheetEl, pageWidth, zoom);
+}
+
 interface StickerMoveDrag {
   stickerId: string;
   pointerId: number;
   coalesceKey: string;
   startClientX: number;
   startClientY: number;
-  startPagePoint: Point2D;
+  renderedScale: number;
+  snapIndex: SnapIndex;
   startX: number;
   startY: number;
   width: number;
@@ -590,7 +969,8 @@ interface StickerResizeDrag {
   coalesceKey: string;
   startClientX: number;
   startClientY: number;
-  startPagePoint: Point2D;
+  renderedScale: number;
+  snapIndex: SnapIndex;
   startX: number;
   startY: number;
   startWidth: number;
@@ -605,8 +985,14 @@ interface StickerItemProps {
   pageHeight: number;
   zoom: number;
   isSelected: boolean;
+  isEditing: boolean;
   readOnly: boolean;
+  snapToGuides: boolean;
+  snapBoxes: readonly SnapBox[];
+  onAlignmentGuidesChange?: (guides: AlignmentGuide[]) => void;
   onSelect: (stickerId: string) => void;
+  onStartEdit: (stickerId: string) => void;
+  onEndEdit: () => void;
   onUpdate?: (
     stickerId: string,
     patch: Partial<Omit<ComicSticker, "id">>,
@@ -626,8 +1012,14 @@ function StickerItem({
   pageHeight,
   zoom,
   isSelected,
+  isEditing,
   readOnly,
+  snapToGuides,
+  snapBoxes,
+  onAlignmentGuidesChange,
   onSelect,
+  onStartEdit,
+  onEndEdit,
   onUpdate,
   onCommit,
   onDelete,
@@ -636,13 +1028,88 @@ function StickerItem({
   const LL = i18nCtx?.LL?.a11y ? i18nCtx.LL : getLL();
 
   const groupRef = useRef<SVGGElement | null>(null);
+  const editorInputRef = useRef<HTMLTextAreaElement | null>(null);
   const moveDragRef = useRef<StickerMoveDrag | null>(null);
   const resizeDragRef = useRef<StickerResizeDrag | null>(null);
   const dragSeqRef = useRef(0);
+  const lastGuidesRef = useRef<AlignmentGuide[]>([]);
+  const onAlignmentGuidesChangeRef = useRef(onAlignmentGuidesChange);
+  onAlignmentGuidesChangeRef.current = onAlignmentGuidesChange;
+
+  const emitAlignmentGuides = useCallback((nextGuides: AlignmentGuide[]) => {
+    if (sameSnapGuides(lastGuidesRef.current, nextGuides)) return;
+    lastGuidesRef.current = nextGuides;
+    onAlignmentGuidesChangeRef.current?.(nextGuides);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (lastGuidesRef.current.length > 0) {
+        lastGuidesRef.current = [];
+        onAlignmentGuidesChangeRef.current?.([]);
+      }
+    };
+  }, []);
+
+  const normalizedKind = normalizeStickerKind(sticker.kind);
+  const isImageText = isImageTextStickerKind(normalizedKind);
+  const isBoundsShape = isBoundsAwareShapeKind(normalizedKind);
+
+  const [draftLabel, setDraftLabel] = useState(
+    () =>
+      sticker.label ??
+      (isImageText ? getDefaultImageTextLabel(normalizedKind) : ""),
+  );
+
+  useEffect(() => {
+    if (!isEditing) return;
+    const frame = requestAnimationFrame(() => {
+      editorInputRef.current?.focus();
+      editorInputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isEditing]);
+
+  const beginInlineEdit = useCallback(() => {
+    setDraftLabel(
+      sticker.label ??
+        (isImageText ? getDefaultImageTextLabel(normalizedKind) : ""),
+    );
+    onStartEdit(sticker.id);
+  }, [isImageText, normalizedKind, onStartEdit, sticker.id, sticker.label]);
+
+  const commitInlineLabel = useCallback(
+    (nextValue: string) => {
+      const trimmed = nextValue.trim();
+      const fallback = isImageText
+        ? getDefaultImageTextLabel(normalizedKind)
+        : "";
+      const finalLabel = trimmed.length > 0 ? trimmed : fallback;
+      if (finalLabel !== (sticker.label ?? "")) {
+        onCommit?.(
+          sticker.id,
+          { label: finalLabel },
+          { label: "Edit image text" },
+        );
+      }
+      onEndEdit();
+    },
+    [isImageText, normalizedKind, onCommit, onEndEdit, sticker.id, sticker.label],
+  );
+
+  const handleDoubleClick = useCallback(
+    (e: React.MouseEvent<SVGGElement>) => {
+      if (readOnly || !isImageText) return;
+      e.stopPropagation();
+      onSelect(sticker.id);
+      beginInlineEdit();
+    },
+    [readOnly, isImageText, onSelect, beginInlineEdit, sticker.id],
+  );
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<SVGGElement>) => {
-      if (readOnly || e.button !== 0) return;
+      if (readOnly || isEditing || e.button !== 0) return;
       e.stopPropagation();
 
       onSelect(sticker.id);
@@ -650,18 +1117,8 @@ function StickerItem({
       e.currentTarget.setPointerCapture(e.pointerId);
 
       dragSeqRef.current += 1;
-      const startPagePoint = clientToPagePoint(
-        groupRef.current,
-        e.clientX,
-        e.clientY,
-        {
-          clientX: e.clientX,
-          clientY: e.clientY,
-          pageX: sticker.x,
-          pageY: sticker.y,
-        },
-        zoom,
-      );
+      const renderedScale = resolveDragScale(groupRef.current, pageWidth, zoom);
+      const snapIndex = buildSnapIndex([...snapBoxes]);
 
       moveDragRef.current = {
         stickerId: sticker.id,
@@ -669,7 +1126,8 @@ function StickerItem({
         coalesceKey: `sticker-move:${sticker.id}:${dragSeqRef.current}`,
         startClientX: e.clientX,
         startClientY: e.clientY,
-        startPagePoint,
+        renderedScale,
+        snapIndex,
         startX: sticker.x,
         startY: sticker.y,
         width: sticker.width,
@@ -678,7 +1136,19 @@ function StickerItem({
         latestPatch: null,
       };
     },
-    [onSelect, readOnly, sticker.height, sticker.id, sticker.width, sticker.x, sticker.y, zoom],
+    [
+      isEditing,
+      onSelect,
+      pageWidth,
+      readOnly,
+      snapBoxes,
+      sticker.height,
+      sticker.id,
+      sticker.width,
+      sticker.x,
+      sticker.y,
+      zoom,
+    ],
   );
 
   const handlePointerMove = useCallback(
@@ -696,27 +1166,57 @@ function StickerItem({
         drag.hasMoved = true;
       }
 
-      const curPoint = clientToPagePoint(
-        groupRef.current,
-        e.clientX,
-        e.clientY,
-        {
-          clientX: drag.startClientX,
-          clientY: drag.startClientY,
-          pageX: drag.startPagePoint.x,
-          pageY: drag.startPagePoint.y,
-        },
-        zoom,
+      const delta = clientDeltaToCanvas(
+        e.clientX - drag.startClientX,
+        e.clientY - drag.startClientY,
+        drag.renderedScale,
       );
+
+      let rawDx = delta.x;
+      let rawDy = delta.y;
+      let axisLock: "x" | "y" | null = null;
+      if (e.shiftKey) {
+        if (Math.abs(rawDx) >= Math.abs(rawDy)) {
+          rawDy = 0;
+          axisLock = "x";
+        } else {
+          rawDx = 0;
+          axisLock = "y";
+        }
+      }
 
       const maxX = Math.max(0, pageWidth - drag.width);
       const maxY = Math.max(0, pageHeight - drag.height);
-      const nextX = roundCoord(
-        clamp(drag.startX + (curPoint.x - drag.startPagePoint.x), 0, maxX),
-      );
-      const nextY = roundCoord(
-        clamp(drag.startY + (curPoint.y - drag.startPagePoint.y), 0, maxY),
-      );
+      let candidateX = clamp(drag.startX + rawDx, 0, maxX);
+      let candidateY = clamp(drag.startY + rawDy, 0, maxY);
+
+      if (snapToGuides && !e.altKey) {
+        const movingBox = rectToSnapBox({
+          x: candidateX,
+          y: candidateY,
+          width: drag.width,
+          height: drag.height,
+        });
+        const snap = snapMovingBox(movingBox, drag.snapIndex.boxes, {
+          mode: "smart",
+          canvas: { width: pageWidth, height: pageHeight },
+          zoom: drag.renderedScale,
+          index: drag.snapIndex,
+          ctrlMeasures: e.ctrlKey || e.metaKey,
+        });
+        if (axisLock !== "y") {
+          candidateX = clamp(candidateX + snap.offsetX, 0, maxX);
+        }
+        if (axisLock !== "x") {
+          candidateY = clamp(candidateY + snap.offsetY, 0, maxY);
+        }
+        emitAlignmentGuides(snap.guides);
+      } else {
+        emitAlignmentGuides([]);
+      }
+
+      const nextX = roundCoord(candidateX);
+      const nextY = roundCoord(candidateY);
 
       const patch: Partial<Omit<ComicSticker, "id">> = { x: nextX, y: nextY };
       drag.latestPatch = patch;
@@ -725,7 +1225,7 @@ function StickerItem({
         label: "Move sticker",
       });
     },
-    [onUpdate, pageHeight, pageWidth, zoom],
+    [emitAlignmentGuides, onUpdate, pageHeight, pageWidth, snapToGuides],
   );
 
   const handlePointerUp = useCallback(
@@ -743,6 +1243,7 @@ function StickerItem({
       }
 
       moveDragRef.current = null;
+      emitAlignmentGuides([]);
       if (drag.hasMoved && drag.latestPatch) {
         onCommit?.(drag.stickerId, drag.latestPatch, {
           coalesceKey: drag.coalesceKey,
@@ -750,7 +1251,7 @@ function StickerItem({
         });
       }
     },
-    [onCommit],
+    [emitAlignmentGuides, onCommit],
   );
 
   const handleResizePointerDown = useCallback(
@@ -761,18 +1262,8 @@ function StickerItem({
       e.currentTarget.setPointerCapture(e.pointerId);
 
       dragSeqRef.current += 1;
-      const startPagePoint = clientToPagePoint(
-        groupRef.current,
-        e.clientX,
-        e.clientY,
-        {
-          clientX: e.clientX,
-          clientY: e.clientY,
-          pageX: sticker.x,
-          pageY: sticker.y,
-        },
-        zoom,
-      );
+      const renderedScale = resolveDragScale(groupRef.current, pageWidth, zoom);
+      const snapIndex = buildSnapIndex([...snapBoxes]);
 
       resizeDragRef.current = {
         stickerId: sticker.id,
@@ -781,7 +1272,8 @@ function StickerItem({
         coalesceKey: `sticker-resize:${sticker.id}:${dragSeqRef.current}`,
         startClientX: e.clientX,
         startClientY: e.clientY,
-        startPagePoint,
+        renderedScale,
+        snapIndex,
         startX: sticker.x,
         startY: sticker.y,
         startWidth: sticker.width,
@@ -791,7 +1283,9 @@ function StickerItem({
       };
     },
     [
+      pageWidth,
       readOnly,
+      snapBoxes,
       sticker.height,
       sticker.id,
       sticker.rotation,
@@ -808,23 +1302,13 @@ function StickerItem({
       if (!drag || drag.pointerId !== e.pointerId) return;
       e.stopPropagation();
 
-      const curPoint = clientToPagePoint(
-        groupRef.current,
-        e.clientX,
-        e.clientY,
-        {
-          clientX: drag.startClientX,
-          clientY: drag.startClientY,
-          pageX: drag.startPagePoint.x,
-          pageY: drag.startPagePoint.y,
-        },
-        zoom,
+      const delta = clientDeltaToCanvas(
+        e.clientX - drag.startClientX,
+        e.clientY - drag.startClientY,
+        drag.renderedScale,
       );
 
-      const rawDx = curPoint.x - drag.startPagePoint.x;
-      const rawDy = curPoint.y - drag.startPagePoint.y;
-
-      const patch: Partial<Omit<ComicSticker, "id">> = computeResizedBoxRect({
+      let resized = computeResizedBoxRect({
         corner: drag.corner,
         startX: drag.startX,
         startY: drag.startY,
@@ -833,19 +1317,73 @@ function StickerItem({
         minWidth: MIN_STICKER_SIZE,
         minHeight: MIN_STICKER_SIZE,
         rotationDeg: drag.startRotation,
-        rawDx,
-        rawDy,
+        rawDx: delta.x,
+        rawDy: delta.y,
         pageWidth,
         pageHeight,
         preserveAspect: e.shiftKey,
       });
+
+      if (
+        snapToGuides &&
+        !e.altKey &&
+        !e.shiftKey &&
+        Math.abs(drag.startRotation) < 1e-3
+      ) {
+        const isWest = drag.corner === "nw" || drag.corner === "sw";
+        const isNorth = drag.corner === "nw" || drag.corner === "ne";
+        const edgeX = isWest ? resized.x : resized.x + resized.width;
+        const edgeY = isNorth ? resized.y : resized.y + resized.height;
+        const snap = snapResizePoint(edgeX, edgeY, drag.snapIndex.boxes, {
+          mode: "smart",
+          canvas: { width: pageWidth, height: pageHeight },
+          zoom: drag.renderedScale,
+          index: drag.snapIndex,
+          moving: rectToSnapBox(resized),
+          resizeWidth: true,
+          resizeHeight: true,
+        });
+        const nextEdgeX = clamp(edgeX - snap.offsetX, 0, pageWidth);
+        const nextEdgeY = clamp(edgeY - snap.offsetY, 0, pageHeight);
+        let nextX = resized.x;
+        let nextY = resized.y;
+        let nextW = resized.width;
+        let nextH = resized.height;
+
+        if (isWest) {
+          const right = resized.x + resized.width;
+          nextX = Math.min(nextEdgeX, right - MIN_STICKER_SIZE);
+          nextW = right - nextX;
+        } else {
+          nextW = Math.max(MIN_STICKER_SIZE, nextEdgeX - resized.x);
+        }
+        if (isNorth) {
+          const bottom = resized.y + resized.height;
+          nextY = Math.min(nextEdgeY, bottom - MIN_STICKER_SIZE);
+          nextH = bottom - nextY;
+        } else {
+          nextH = Math.max(MIN_STICKER_SIZE, nextEdgeY - resized.y);
+        }
+
+        resized = {
+          x: roundCoord(nextX),
+          y: roundCoord(nextY),
+          width: roundCoord(nextW),
+          height: roundCoord(nextH),
+        };
+        emitAlignmentGuides(snap.guides);
+      } else {
+        emitAlignmentGuides([]);
+      }
+
+      const patch: Partial<Omit<ComicSticker, "id">> = resized;
       drag.latestPatch = patch;
       onUpdate?.(drag.stickerId, patch, {
         coalesceKey: drag.coalesceKey,
         label: "Resize sticker",
       });
     },
-    [onUpdate, pageHeight, pageWidth, zoom],
+    [emitAlignmentGuides, onUpdate, pageHeight, pageWidth, snapToGuides],
   );
 
   const handleResizePointerUp = useCallback(
@@ -863,6 +1401,7 @@ function StickerItem({
       }
 
       resizeDragRef.current = null;
+      emitAlignmentGuides([]);
       if (drag.latestPatch) {
         onCommit?.(drag.stickerId, drag.latestPatch, {
           coalesceKey: drag.coalesceKey,
@@ -870,12 +1409,19 @@ function StickerItem({
         });
       }
     },
-    [onCommit],
+    [emitAlignmentGuides, onCommit],
   );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<SVGGElement>) => {
-      if (readOnly || !isSelected) return;
+      if (readOnly || !isSelected || isEditing) return;
+
+      if (isImageText && e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        beginInlineEdit();
+        return;
+      }
 
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
@@ -910,6 +1456,9 @@ function StickerItem({
       );
     },
     [
+      beginInlineEdit,
+      isEditing,
+      isImageText,
       isSelected,
       onDelete,
       onUpdate,
@@ -967,14 +1516,331 @@ function StickerItem({
     },
   ];
 
-  const normalizedKind = normalizeStickerKind(sticker.kind);
+  const imageTextLayout = useMemo(() => {
+    if (!isImageText) return null;
+    return computeImageTextLayout(
+      normalizedKind,
+      sticker.width,
+      sticker.height,
+      sticker.color,
+      sticker.label,
+      false,
+    );
+  }, [
+    isImageText,
+    normalizedKind,
+    sticker.width,
+    sticker.height,
+    sticker.color,
+    sticker.label,
+  ]);
+
+  const spec = getStickerSpec(sticker.kind);
+  const activeColor = sticker.color || spec.defaultColor;
+
+  const renderBoundsAwareShape = (): React.ReactNode => {
+    const w = Math.max(4, sticker.width);
+    const h = Math.max(4, sticker.height);
+    const pad = 2.5;
+
+    if (normalizedKind === "shape-rect") {
+      const rx = Math.min(10, Math.min(w, h) * 0.16);
+      return (
+        <rect
+          className={styles.stickerGraphic}
+          x={sticker.x + pad}
+          y={sticker.y + pad}
+          width={Math.max(4, w - pad * 2)}
+          height={Math.max(4, h - pad * 2)}
+          rx={rx}
+          fill={activeColor}
+          fillOpacity={0.22}
+          stroke={activeColor}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      );
+    }
+
+    if (normalizedKind === "shape-circle") {
+      return (
+        <ellipse
+          className={styles.stickerGraphic}
+          cx={cx}
+          cy={cy}
+          rx={Math.max(2, w / 2 - pad)}
+          ry={Math.max(2, h / 2 - pad)}
+          fill={activeColor}
+          fillOpacity={0.22}
+          stroke={activeColor}
+          strokeWidth={3}
+        />
+      );
+    }
+
+    if (normalizedKind === "shape-highlight") {
+      const rx = Math.min(12, h * 0.36);
+      return (
+        <rect
+          className={styles.stickerGraphic}
+          x={sticker.x + 1}
+          y={sticker.y + 1}
+          width={Math.max(4, w - 2)}
+          height={Math.max(4, h - 2)}
+          rx={rx}
+          fill={activeColor}
+          fillOpacity={0.44}
+          style={{ mixBlendMode: "multiply" }}
+        />
+      );
+    }
+
+    if (normalizedKind === "shape-ring") {
+      const ringStroke = clamp(Math.min(w, h) * 0.1, 4, 10);
+      const rx = Math.max(2, w / 2 - ringStroke / 2 - 2);
+      const ry = Math.max(2, h / 2 - ringStroke / 2 - 2);
+      return (
+        <g className={styles.stickerGraphic}>
+          {/* Transparent hit area so user can click inside ring to drag */}
+          <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="transparent" />
+          <ellipse
+            cx={cx}
+            cy={cy}
+            rx={rx}
+            ry={ry}
+            fill="none"
+            stroke="#ffffff"
+            strokeOpacity={0.82}
+            strokeWidth={ringStroke + 3}
+          />
+          <ellipse
+            cx={cx}
+            cy={cy}
+            rx={rx}
+            ry={ry}
+            fill="none"
+            stroke={activeColor}
+            strokeWidth={ringStroke}
+          />
+        </g>
+      );
+    }
+
+    // shape-line
+    const strokeW = clamp(Math.min(w, h) * 0.18, 3, 7);
+    const inset = Math.min(8, w * 0.08);
+    return (
+      <g className={styles.stickerGraphic}>
+        <rect
+          x={sticker.x}
+          y={sticker.y}
+          width={w}
+          height={h}
+          fill="transparent"
+        />
+        <line
+          x1={sticker.x + inset}
+          y1={cy}
+          x2={sticker.x + w - inset}
+          y2={cy}
+          stroke="#ffffff"
+          strokeOpacity={0.78}
+          strokeWidth={strokeW + 2.5}
+          strokeLinecap="round"
+        />
+        <line
+          x1={sticker.x + inset}
+          y1={cy}
+          x2={sticker.x + w - inset}
+          y2={cy}
+          stroke={activeColor}
+          strokeWidth={strokeW}
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  };
+
+  const renderImageText = (): React.ReactNode => {
+    if (!imageTextLayout) return null;
+    const tiltTransform =
+      Math.abs(imageTextLayout.tiltDeg) > 1e-3
+        ? `rotate(${imageTextLayout.tiltDeg} ${cx} ${cy})`
+        : undefined;
+    const totalH = imageTextLayout.lines.length * imageTextLayout.lineHeight;
+    const startY =
+      sticker.y + (sticker.height - totalH) / 2 + imageTextLayout.lineHeight / 2;
+
+    return (
+      <g className={styles.stickerGraphic} transform={tiltTransform}>
+        <rect
+          x={sticker.x}
+          y={sticker.y}
+          width={sticker.width}
+          height={sticker.height}
+          fill="transparent"
+        />
+        {imageTextLayout.stampFrame ? (
+          <>
+            <rect
+              x={sticker.x + imageTextLayout.stampFrame.x}
+              y={sticker.y + imageTextLayout.stampFrame.y}
+              width={imageTextLayout.stampFrame.width}
+              height={imageTextLayout.stampFrame.height}
+              rx={imageTextLayout.stampFrame.rx}
+              fill={imageTextLayout.stampFrame.bgFill}
+              stroke={imageTextLayout.stampFrame.borderColor}
+              strokeWidth={imageTextLayout.stampFrame.outerStrokeWidth}
+            />
+            <rect
+              x={
+                sticker.x +
+                imageTextLayout.stampFrame.x +
+                imageTextLayout.stampFrame.innerInset
+              }
+              y={
+                sticker.y +
+                imageTextLayout.stampFrame.y +
+                imageTextLayout.stampFrame.innerInset
+              }
+              width={Math.max(
+                4,
+                imageTextLayout.stampFrame.width -
+                  imageTextLayout.stampFrame.innerInset * 2,
+              )}
+              height={Math.max(
+                4,
+                imageTextLayout.stampFrame.height -
+                  imageTextLayout.stampFrame.innerInset * 2,
+              )}
+              rx={Math.max(2, imageTextLayout.stampFrame.rx - 2.5)}
+              fill="none"
+              stroke={imageTextLayout.stampFrame.borderColor}
+              strokeOpacity={0.78}
+              strokeWidth={imageTextLayout.stampFrame.innerStrokeWidth}
+              strokeDasharray="4 2.5"
+            />
+          </>
+        ) : null}
+
+        {!isEditing ? (
+          <>
+            {imageTextLayout.outerHaloColor &&
+            imageTextLayout.outerHaloWidth > 0 &&
+            imageTextLayout.innerStrokeColor &&
+            imageTextLayout.innerStrokeWidth > 0 ? (
+              <>
+                <text
+                  fontFamily={imageTextLayout.fontStack}
+                  fontSize={imageTextLayout.fontSize}
+                  fontWeight={imageTextLayout.fontWeight}
+                  letterSpacing={imageTextLayout.letterSpacing || undefined}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill="none"
+                  stroke={imageTextLayout.outerHaloColor}
+                  strokeWidth={imageTextLayout.outerHaloWidth}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  className={styles.imageTextSvg}
+                >
+                  {imageTextLayout.lines.map((line, idx) => (
+                    <tspan
+                      key={idx}
+                      x={cx}
+                      y={startY + idx * imageTextLayout.lineHeight}
+                    >
+                      {line}
+                    </tspan>
+                  ))}
+                </text>
+                <text
+                  fontFamily={imageTextLayout.fontStack}
+                  fontSize={imageTextLayout.fontSize}
+                  fontWeight={imageTextLayout.fontWeight}
+                  letterSpacing={imageTextLayout.letterSpacing || undefined}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill={imageTextLayout.fillColor}
+                  stroke={imageTextLayout.innerStrokeColor}
+                  strokeWidth={imageTextLayout.innerStrokeWidth}
+                  paintOrder="stroke fill"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  className={styles.imageTextSvg}
+                >
+                  {imageTextLayout.lines.map((line, idx) => (
+                    <tspan
+                      key={idx}
+                      x={cx}
+                      y={startY + idx * imageTextLayout.lineHeight}
+                    >
+                      {line}
+                    </tspan>
+                  ))}
+                </text>
+              </>
+            ) : imageTextLayout.outerHaloColor &&
+              imageTextLayout.outerHaloWidth > 0 ? (
+              <text
+                fontFamily={imageTextLayout.fontStack}
+                fontSize={imageTextLayout.fontSize}
+                fontWeight={imageTextLayout.fontWeight}
+                letterSpacing={imageTextLayout.letterSpacing || undefined}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill={imageTextLayout.fillColor}
+                stroke={imageTextLayout.outerHaloColor}
+                strokeWidth={imageTextLayout.outerHaloWidth}
+                paintOrder="stroke fill"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                className={styles.imageTextSvg}
+              >
+                {imageTextLayout.lines.map((line, idx) => (
+                  <tspan
+                    key={idx}
+                    x={cx}
+                    y={startY + idx * imageTextLayout.lineHeight}
+                  >
+                    {line}
+                  </tspan>
+                ))}
+              </text>
+            ) : (
+              <text
+                fontFamily={imageTextLayout.fontStack}
+                fontSize={imageTextLayout.fontSize}
+                fontWeight={imageTextLayout.fontWeight}
+                letterSpacing={imageTextLayout.letterSpacing || undefined}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill={imageTextLayout.fillColor}
+                className={styles.imageTextSvg}
+              >
+                {imageTextLayout.lines.map((line, idx) => (
+                  <tspan
+                    key={idx}
+                    x={cx}
+                    y={startY + idx * imageTextLayout.lineHeight}
+                  >
+                    {line}
+                  </tspan>
+                ))}
+              </text>
+            )}
+          </>
+        ) : null}
+      </g>
+    );
+  };
 
   return (
     <g
       ref={groupRef}
       className={`${styles.stickerGroup} ${
         readOnly ? styles.stickerGroupReadOnly : ""
-      }`}
+      } ${isEditing ? styles.bubbleGroupEditing : ""}`}
       transform={rotationTransform}
       tabIndex={readOnly ? undefined : 0}
       role="group"
@@ -985,23 +1851,95 @@ function StickerItem({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onDoubleClick={handleDoubleClick}
       onKeyDown={handleKeyDown}
     >
-      {/* Crisp nested SVG scales the 64x64 educational stamp cleanly to any width/height */}
-      <svg
-        className={styles.stickerGraphic}
-        x={sticker.x}
-        y={sticker.y}
-        width={sticker.width}
-        height={sticker.height}
-        viewBox="0 0 64 64"
-        preserveAspectRatio="xMidYMid meet"
-      >
-        {renderStickerGraphic(sticker.kind, sticker.color, sticker.label)}
-      </svg>
+      {isImageText ? (
+        renderImageText()
+      ) : isBoundsShape ? (
+        renderBoundsAwareShape()
+      ) : (
+        /* Crisp nested SVG scales the 64x64 educational stamp cleanly to any width/height */
+        <svg
+          className={styles.stickerGraphic}
+          x={sticker.x}
+          y={sticker.y}
+          width={sticker.width}
+          height={sticker.height}
+          viewBox="0 0 64 64"
+          preserveAspectRatio="xMidYMid meet"
+        >
+          {renderStickerGraphic(sticker.kind, sticker.color, sticker.label)}
+        </svg>
+      )}
 
-      {/* Optional sticker text label */}
-      {sticker.label && sticker.label.trim().length > 0 && (
+      {/* Inline text editor for double-clicked image-text-* stickers */}
+      {isImageText && isEditing && !readOnly && imageTextLayout ? (
+        <foreignObject
+          className={styles.inlineEditorForeignObject}
+          x={sticker.x}
+          y={sticker.y}
+          width={Math.max(48, sticker.width)}
+          height={Math.max(28, sticker.height)}
+          data-fumetto-inline-editor={sticker.id}
+        >
+          <div
+            className={styles.inlineEditorWrapper}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            <textarea
+              ref={editorInputRef}
+              className={styles.inlineEditorTextarea}
+              value={draftLabel}
+              aria-label="Edit image text"
+              style={{
+                fontFamily: imageTextLayout.fontStack,
+                fontSize: `${clamp(imageTextLayout.fontSize, 13, 32)}px`,
+                fontWeight: imageTextLayout.fontWeight,
+                color:
+                  normalizedKind === "image-text-impact"
+                    ? "#18181b"
+                    : imageTextLayout.fillColor,
+                textAlign: "center",
+                lineHeight: 1.15,
+              }}
+              onChange={(e) => {
+                const next = e.currentTarget.value;
+                setDraftLabel(next);
+                onUpdate?.(
+                  sticker.id,
+                  { label: next },
+                  {
+                    coalesceKey: `sticker-text:${sticker.id}`,
+                    label: "Edit image text",
+                  },
+                );
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onEndEdit();
+                  return;
+                }
+                if (
+                  e.key === "Enter" &&
+                  (!e.shiftKey || e.metaKey || e.ctrlKey)
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  commitInlineLabel(e.currentTarget.value);
+                }
+              }}
+              onBlur={(e) => commitInlineLabel(e.currentTarget.value)}
+            />
+          </div>
+        </foreignObject>
+      ) : null}
+
+      {/* Optional sticker text label (image-text-* renders its label directly above) */}
+      {!isImageText && sticker.label && sticker.label.trim().length > 0 && (
         <text
           className={styles.stickerLabel}
           x={cx}
@@ -1065,6 +2003,8 @@ export function StickerLayer({
   selectedStickerId: selectedStickerIdProp,
   zoom: zoomProp,
   readOnly: readOnlyProp,
+  snapToGuides: snapToGuidesProp,
+  onAlignmentGuidesChange,
   asSvgGroup = false,
   className,
   onSelectSticker,
@@ -1081,6 +2021,7 @@ export function StickerLayer({
   const storeSelectedStickerId = useUiStore((s) => s.selectedStickerId);
   const storeZoom = useUiStore((s) => s.zoom);
   const storeReadOnly = useUiStore((s) => s.readOnly);
+  const storeSnapToGuides = useUiStore((s) => s.snapToGuides);
 
   const activeTool = activeToolProp ?? storeActiveTool;
   const selectedStickerId =
@@ -1089,8 +2030,23 @@ export function StickerLayer({
       : storeSelectedStickerId;
   const zoom = zoomProp ?? storeZoom;
   const readOnly = readOnlyProp ?? storeReadOnly;
+  const snapToGuides = snapToGuidesProp ?? storeSnapToGuides;
 
   const placementRectRef = useRef<SVGRectElement | null>(null);
+  const [editingStickerId, setEditingStickerId] = useState<string | null>(null);
+
+  const activeEditingStickerId =
+    !readOnly && editingStickerId && selectedStickerId === editingStickerId
+      ? editingStickerId
+      : null;
+
+  const handleStartEdit = useCallback((stickerId: string) => {
+    setEditingStickerId(stickerId);
+  }, []);
+
+  const handleEndEdit = useCallback(() => {
+    setEditingStickerId(null);
+  }, []);
 
   const selectSticker = useCallback(
     (stickerId: string | null) => {
@@ -1120,6 +2076,25 @@ export function StickerLayer({
       .sort((a, b) => a.sticker.zIndex - b.sticker.zIndex || a.index - b.index)
       .map((entry) => entry.sticker);
   }, [page.stickers]);
+
+  // Precompute SnapBoxes for panels + bubbles + sibling stickers
+  const sharedSnapBoxes = useMemo<SnapBox[]>(() => {
+    const boxes: SnapBox[] = [];
+    if (panels) {
+      for (const panel of panels) {
+        boxes.push(rectToSnapBox(panel.bounds));
+      }
+    }
+    for (const bubble of page.bubbles) {
+      boxes.push(rectToSnapBox(bubble));
+    }
+    return boxes;
+  }, [panels, page.bubbles]);
+
+  const stickerBoxEntries = useMemo(
+    () => sortedStickers.map((s) => ({ id: s.id, box: rectToSnapBox(s) })),
+    [sortedStickers],
+  );
 
   const isPlacing = !readOnly && activeTool === "sticker";
 
@@ -1190,21 +2165,35 @@ export function StickerLayer({
 
   const content = (
     <g data-fumetto-layer="stickers">
-      {sortedStickers.map((sticker) => (
-        <StickerItem
-          key={sticker.id}
-          sticker={sticker}
-          pageWidth={pageWidth}
-          pageHeight={pageHeight}
-          zoom={zoom}
-          isSelected={selectedStickerId === sticker.id}
-          readOnly={readOnly}
-          onSelect={selectSticker}
-          onUpdate={onUpdateSticker}
-          onCommit={onCommitSticker}
-          onDelete={onDeleteSticker}
-        />
-      ))}
+      {sortedStickers.map((sticker) => {
+        const snapBoxes: SnapBox[] = [
+          ...sharedSnapBoxes,
+          ...stickerBoxEntries
+            .filter((entry) => entry.id !== sticker.id)
+            .map((entry) => entry.box),
+        ];
+        return (
+          <StickerItem
+            key={sticker.id}
+            sticker={sticker}
+            pageWidth={pageWidth}
+            pageHeight={pageHeight}
+            zoom={zoom}
+            isSelected={selectedStickerId === sticker.id}
+            isEditing={activeEditingStickerId === sticker.id}
+            readOnly={readOnly}
+            snapToGuides={snapToGuides}
+            snapBoxes={snapBoxes}
+            onAlignmentGuidesChange={onAlignmentGuidesChange}
+            onSelect={selectSticker}
+            onStartEdit={handleStartEdit}
+            onEndEdit={handleEndEdit}
+            onUpdate={onUpdateSticker}
+            onCommit={onCommitSticker}
+            onDelete={onDeleteSticker}
+          />
+        );
+      })}
 
       {isPlacing && (
         <rect

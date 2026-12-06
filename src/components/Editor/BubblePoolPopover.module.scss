@@ -1,0 +1,165 @@
+// Fumetto Bubble Pool Popover — 1:1 inspired by Fika ShapePool Ink Gallery
+// variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+@keyframes bubblePoolEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes bubblePoolEnterTop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.popover {
+  @include ink-popover;
+  position: fixed;
+  z-index: 5100;
+  width: 344px;
+  max-width: calc(100vw - 16px);
+  max-height: min(440px, calc(100vh - 24px));
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  outline: none;
+  user-select: none;
+  font-family: $uiFont;
+  transform-origin: top left;
+  animation: bubblePoolEnter 0.15s $inkEase;
+
+  &[data-placement="top"] {
+    transform-origin: bottom left;
+    animation: bubblePoolEnterTop 0.15s $inkEase;
+  }
+}
+
+.scrollBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(438px, calc(100vh - 26px));
+}
+
+.scrollContent {
+  padding: 12px 12px 13px;
+}
+
+.gallerySection {
+  & + & {
+    margin-top: 11px;
+    padding-top: 11px;
+    border-top: 1px solid $borderColor;
+  }
+}
+
+.sectionLabel {
+  margin-bottom: 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: #a1a1aa;
+}
+
+.tileGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 3px 5px;
+  border: 0;
+  border-radius: 8px;
+  background: #fafafa;
+  color: $textColor;
+  font-family: $uiFont;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.07);
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase,
+    transform $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.tileActive) {
+    background: $paper;
+    color: $ink;
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px rgba(24, 24, 27, 0.16),
+      0 2px 6px rgba(24, 24, 27, 0.06);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  &.tileActive {
+    background: $paper;
+    color: $ink;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+.bubbleArt {
+  width: 44px;
+  height: 26px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tileLabel {
+  @include ellipsis-oneline;
+  display: block;
+  max-width: 100%;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.005em;
+  color: $inkMuted;
+  text-align: center;
+  transition: color $transitionDelayFast $inkEase;
+}
+
+.tile:hover:not(:disabled) .tileLabel,
+.tileActive .tileLabel {
+  color: $ink;
+}
+
+.tileActive .tileLabel {
+  font-weight: 600;
+}

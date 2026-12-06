@@ -21,6 +21,9 @@ import {
   shouldCommitInlineEditOnUnmount,
   shouldRenderBubbleGuideLines,
 } from "@/geometry";
+import { toolToBubbleVariant } from "@/components/Canvas/BubbleLayer";
+import { BubbleVariantSchema } from "@/model/serialization";
+import { createUiStore } from "@/store/uiStore";
 import { COMIC_FONTS, COMIC_THEMES } from "@/model/presets";
 import type { BubbleVariant, ComicBubble, ComicThemeId } from "@/types/comic";
 
@@ -33,6 +36,14 @@ const ALL_BUBBLE_VARIANTS: readonly BubbleVariant[] = [
   "narration",
   "sfx",
   "blank-fill",
+  "round-rect",
+  "radio",
+  "wavy",
+  "burst",
+  "double-border",
+  "ribbon",
+  "sticky-note",
+  "focus-lines",
 ];
 
 const TAIL_SUPPORTED_VARIANTS: readonly BubbleVariant[] = [
@@ -40,6 +51,11 @@ const TAIL_SUPPORTED_VARIANTS: readonly BubbleVariant[] = [
   "thought",
   "shout",
   "whisper",
+  "round-rect",
+  "radio",
+  "wavy",
+  "burst",
+  "double-border",
 ];
 
 const NO_TAIL_VARIANTS: readonly BubbleVariant[] = [
@@ -47,6 +63,9 @@ const NO_TAIL_VARIANTS: readonly BubbleVariant[] = [
   "narration",
   "sfx",
   "blank-fill",
+  "ribbon",
+  "sticky-note",
+  "focus-lines",
 ];
 
 const ALL_THEMES = Object.keys(COMIC_THEMES) as ComicThemeId[];
@@ -56,8 +75,8 @@ const SK_PHRASE = "Ľubozvučná slovenčina";
 const SK_EXTENDED = "Kŕdeľ ďatľov učí koňa žrať kôru";
 const PL_PANGRAM = "Zażółć gęślą jaźń";
 
-describe("bubbles: all 8 variants & theme styling", () => {
-  it("builds valid SVG geometry, textBox, and paint defaults for all 8 variants", () => {
+describe("bubbles: all 16 variants & theme styling", () => {
+  it("builds valid SVG geometry, textBox, and paint defaults for all 16 variants", () => {
     for (const variant of ALL_BUBBLE_VARIANTS) {
       const bubble = createBubbleDefaults(variant, {
         id: `bubble-${variant}`,
@@ -1091,5 +1110,85 @@ describe("regression P2 #9, P2 #10, P2 #11 & P3 #13: blank-fill guides, tail no-
       expect(line.replaceAll(family, "")).toBe("");
     }
     expect(emojiFit.lines.join("")).toBe(family.repeat(8));
+  });
+});
+
+describe("16-variant bubble library: accentPaths, polybool tails, UiStore pendingBubbleVariant & schema", () => {
+  it("generates accentPaths for double-border, ribbon, sticky-note, and focus-lines", () => {
+    const doubleBorder = buildBubbleSvg(
+      createBubbleDefaults("double-border", { id: "db1", width: 200, height: 100 }),
+    );
+    expect(doubleBorder.accentPaths?.length).toBe(1);
+    expect(doubleBorder.accentPaths![0].startsWith("M ")).toBe(true);
+    expect(doubleBorder.accentPaths![0].endsWith("Z")).toBe(true);
+
+    const ribbon = buildBubbleSvg(
+      createBubbleDefaults("ribbon", { id: "rb1", width: 240, height: 60 }),
+    );
+    expect(ribbon.accentPaths?.length).toBe(2);
+
+    const sticky = buildBubbleSvg(
+      createBubbleDefaults("sticky-note", { id: "sn1", width: 180, height: 130 }),
+    );
+    expect(sticky.accentPaths?.length).toBe(1);
+    expect(sticky.accentPaths![0].startsWith("M ")).toBe(true);
+
+    const focus = buildBubbleSvg(
+      createBubbleDefaults("focus-lines", { id: "fl1", width: 210, height: 118, seed: 99 }),
+    );
+    expect(focus.accentPaths).toBeDefined();
+    expect(focus.accentPaths!.length).toBeGreaterThanOrEqual(18);
+  });
+
+  it("unions new tail-bearing variants cleanly with tails into a single subpath", () => {
+    for (const variant of [
+      "round-rect",
+      "radio",
+      "wavy",
+      "burst",
+      "double-border",
+    ] as const) {
+      const bubble = createBubbleDefaults(variant, {
+        id: `new-tail-${variant}`,
+        x: 100,
+        y: 80,
+        width: 210,
+        height: 110,
+        seed: 55,
+        tail: {
+          enabled: true,
+          tipX: 180,
+          tipY: 250,
+          bend: variant === "radio" || variant === "burst" ? 0 : 22,
+          style: variant === "radio" || variant === "burst" ? "straight" : "curved",
+        },
+      });
+      const svg = buildBubbleSvg(bubble);
+      const subpaths = parseSvgSubpaths(svg.combinedPath);
+      expect(subpaths.length).toBe(1);
+      expect(svg.combinedPath).not.toBe(svg.bodyPath);
+      expect(svg.combinedPath).toContain("250");
+    }
+  });
+
+  it("tracks pendingBubbleVariant in UiStore, resolves bubble placement tool, and validates all 16 variants", () => {
+    const uiStore = createUiStore();
+    expect(uiStore.getState().pendingBubbleVariant).toBe("speech");
+
+    for (const variant of ALL_BUBBLE_VARIANTS) {
+      expect(BubbleVariantSchema.safeParse(variant).success).toBe(true);
+      uiStore.getState().setPendingBubbleVariant(variant);
+      expect(uiStore.getState().pendingBubbleVariant).toBe(variant);
+      expect(toolToBubbleVariant("bubble", uiStore.getState().pendingBubbleVariant)).toBe(
+        variant,
+      );
+    }
+
+    // Legacy tool IDs continue mapping cleanly regardless of pendingBubbleVariant
+    expect(toolToBubbleVariant("thought", "ribbon")).toBe("thought");
+    expect(toolToBubbleVariant("shout", "ribbon")).toBe("shout");
+    expect(toolToBubbleVariant("caption", "ribbon")).toBe("caption");
+    expect(toolToBubbleVariant("sfx", "ribbon")).toBe("sfx");
+    expect(toolToBubbleVariant("blank-fill", "ribbon")).toBe("blank-fill");
   });
 });

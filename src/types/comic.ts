@@ -21,6 +21,25 @@ export type PanelBorderStyle = "clean" | "rough" | "none";
 
 export type PanelFilterKind = "none" | "coloring" | "sepia" | "grayscale";
 
+export type PanelToneKind =
+  | "none"
+  | "dots-light"
+  | "dots-dense"
+  | "hatch-diag"
+  | "hatch-cross"
+  | "gradient-dots";
+
+export type PanelEffectKind =
+  | "none"
+  | "speed-lines"
+  | "motion-h"
+  | "sparkle"
+  | "vignette";
+
+export type InkBrushKind = "g-pen" | "marker" | "highlighter" | "crayon";
+
+export type InkBrushMode = InkBrushKind | "eraser";
+
 export type BubbleVariant =
   | "speech"
   | "thought"
@@ -29,7 +48,15 @@ export type BubbleVariant =
   | "caption"
   | "narration"
   | "sfx"
-  | "blank-fill";
+  | "blank-fill"
+  | "round-rect"
+  | "radio"
+  | "wavy"
+  | "burst"
+  | "double-border"
+  | "ribbon"
+  | "sticky-note"
+  | "focus-lines";
 
 export type BubbleTailStyle = "curved" | "straight" | "thought";
 
@@ -91,6 +118,10 @@ export interface ComicPanel {
   characterIds?: string[];
   filter?: PanelFilterKind;
   altText?: string;
+  tone?: PanelToneKind;
+  toneOpacity?: number;
+  effect?: PanelEffectKind;
+  effectOpacity?: number;
 }
 
 export interface PanelBleed {
@@ -164,6 +195,7 @@ export interface InkStroke {
   color: string;
   size: number;
   opacity?: number;
+  brush?: InkBrushKind;
 }
 
 export interface ComicPage {

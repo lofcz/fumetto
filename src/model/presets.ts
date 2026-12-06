@@ -238,11 +238,11 @@ export const DEFAULT_IMAGE_TRANSFORM: Readonly<ImageTransform> = Object.freeze({
 });
 
 export function getComicTheme(id: ComicThemeId): ComicThemePreset {
-  return COMIC_THEMES[id] ?? COMIC_THEMES["classroom-clean"];
+  return COMIC_THEMES[id] ?? COMIC_THEMES["dyslexia-contrast"];
 }
 
 export function createDefaultStyleOptions(
-  themeId: ComicThemeId = "classroom-clean",
+  themeId: ComicThemeId = "dyslexia-contrast",
 ): ComicStyleOptions {
   const theme = getComicTheme(themeId);
   return {
@@ -614,7 +614,7 @@ export function createBlankPage(options?: {
 }): ComicPage {
   const layoutId = resolveLayoutPresetId(options?.layoutId ?? "four-grid");
   const preset = getLayoutPreset(layoutId);
-  const theme = getComicTheme(options?.themeId ?? "classroom-clean");
+  const theme = getComicTheme(options?.themeId ?? "dyslexia-contrast");
   const { frameTree, panels } = preset.build();
 
   return {
@@ -651,7 +651,7 @@ export function createBlankDocument(options?: {
 }): FumettoDocument {
   const locale: FumettoLocale = options?.locale ?? "en";
   const format: PageFormatId = options?.format ?? "a4-portrait";
-  const themeId: ComicThemeId = options?.themeId ?? "classroom-clean";
+  const themeId: ComicThemeId = options?.themeId ?? "dyslexia-contrast";
   const layoutId: LayoutPresetId = resolveLayoutPresetId(options?.layoutId ?? "four-grid");
 
   return {

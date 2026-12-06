@@ -479,7 +479,12 @@ export function bubbleVariantSupportsTail(variant: BubbleVariant): boolean {
     variant === "thought" ||
     variant === "shout" ||
     variant === "whisper" ||
-    variant === "blank-fill"
+    variant === "blank-fill" ||
+    variant === "round-rect" ||
+    variant === "radio" ||
+    variant === "wavy" ||
+    variant === "burst" ||
+    variant === "double-border"
   );
 }
 

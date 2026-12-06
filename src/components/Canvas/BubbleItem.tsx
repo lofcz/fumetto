@@ -19,7 +19,6 @@ import type {
   ComicBubble,
   ComicStyleOptions,
   ComicThemeId,
-  Point2D,
 } from "@/types/comic";
 import {
   ensureMathLiveLoaded,
@@ -30,6 +29,18 @@ import {
   textContainsMathOrFim,
   textHasPartialFimBlanks,
 } from "@/utils/bubbleMathFim";
+import {
+  buildSnapIndex,
+  clientDeltaToCanvas,
+  getViewportRenderedScale,
+  rectToSnapBox,
+  sameSnapGuides,
+  snapMovingBox,
+  snapResizePoint,
+  type AlignmentGuide,
+  type SnapBox,
+  type SnapIndex,
+} from "@/utils/fikaSnap";
 import styles from "./BubbleLayer.module.scss";
 import { TailHandle, type TailMutationMeta } from "./TailHandle";
 
@@ -51,6 +62,8 @@ export interface BubbleItemProps {
   isEditing?: boolean;
   readOnly?: boolean;
   snapToGuides?: boolean;
+  snapBoxes?: readonly SnapBox[];
+  onAlignmentGuidesChange?: (guides: AlignmentGuide[]) => void;
   onSelect?: (bubbleId: string, additive?: boolean) => void;
   onStartEditing?: (bubbleId: string) => void;
   onStopEditing?: () => void;
@@ -80,34 +93,15 @@ function roundCoord(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function clientToPagePoint(
+function resolveDragScale(
   el: SVGGraphicsElement | null,
-  clientX: number,
-  clientY: number,
-  fallbackOrigin: { clientX: number; clientY: number; pageX: number; pageY: number },
+  pageWidth: number,
   zoom: number,
-): Point2D {
-  const ownerSvg = el?.ownerSVGElement ?? null;
-  const targetEl = ownerSvg ?? el;
-  if (targetEl) {
-    const ctm = targetEl.getScreenCTM();
-    if (ctm) {
-      try {
-        const inv = ctm.inverse();
-        return {
-          x: clientX * inv.a + clientY * inv.c + inv.e,
-          y: clientX * inv.b + clientY * inv.d + inv.f,
-        };
-      } catch {
-        // Non-invertible CTM; fall through to zoom-delta fallback.
-      }
-    }
-  }
-  const safeZoom = Math.max(0.1, zoom);
-  return {
-    x: fallbackOrigin.pageX + (clientX - fallbackOrigin.clientX) / safeZoom,
-    y: fallbackOrigin.pageY + (clientY - fallbackOrigin.clientY) / safeZoom,
-  };
+): number {
+  const sheetEl =
+    (el?.closest?.('[data-fumetto-sheet="true"]') as HTMLElement | null) ??
+    (el?.ownerSVGElement as unknown as HTMLElement | null);
+  return getViewportRenderedScale(sheetEl, pageWidth, zoom);
 }
 
 interface MoveDragState {
@@ -115,7 +109,8 @@ interface MoveDragState {
   coalesceKey: string;
   startClientX: number;
   startClientY: number;
-  startPagePoint: Point2D;
+  renderedScale: number;
+  snapIndex: SnapIndex;
   startX: number;
   startY: number;
   startTail?: BubbleTail;
@@ -129,7 +124,8 @@ interface ResizeDragState {
   coalesceKey: string;
   startClientX: number;
   startClientY: number;
-  startPagePoint: Point2D;
+  renderedScale: number;
+  snapIndex: SnapIndex;
   startX: number;
   startY: number;
   startWidth: number;
@@ -335,12 +331,14 @@ export function BubbleItem({
   pageWidth,
   pageHeight,
   styleOptions,
-  themeId = "classroom-clean",
+  themeId = "dyslexia-contrast",
   zoom = 1,
   isSelected = false,
   isEditing = false,
   readOnly = false,
   snapToGuides = true,
+  snapBoxes,
+  onAlignmentGuidesChange,
   onSelect,
   onStartEditing,
   onStopEditing,
@@ -356,6 +354,24 @@ export function BubbleItem({
   const resizeDragRef = useRef<ResizeDragState | null>(null);
   const dragSeqRef = useRef(0);
   const editSessionRef = useRef(0);
+  const lastGuidesRef = useRef<AlignmentGuide[]>([]);
+  const onAlignmentGuidesChangeRef = useRef(onAlignmentGuidesChange);
+  onAlignmentGuidesChangeRef.current = onAlignmentGuidesChange;
+
+  const emitAlignmentGuides = useCallback((nextGuides: AlignmentGuide[]) => {
+    if (sameSnapGuides(lastGuidesRef.current, nextGuides)) return;
+    lastGuidesRef.current = nextGuides;
+    onAlignmentGuidesChangeRef.current?.(nextGuides);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (lastGuidesRef.current.length > 0) {
+        lastGuidesRef.current = [];
+        onAlignmentGuidesChangeRef.current?.([]);
+      }
+    };
+  }, []);
 
   const hasRichMathOrFim = useMemo(
     () => textContainsMathOrFim(bubble.text),
@@ -412,7 +428,9 @@ export function BubbleItem({
 
   const rawFontFamily =
     bubble.fontFamily ||
-    (bubble.variant === "sfx" || bubble.variant === "shout"
+    (bubble.variant === "sfx" ||
+    bubble.variant === "shout" ||
+    bubble.variant === "burst"
       ? defaults.fontFamily
       : styleOptions.defaultFontFamily || defaults.fontFamily);
   const fontStack = useMemo(
@@ -526,25 +544,16 @@ export function BubbleItem({
 
       e.currentTarget.setPointerCapture(e.pointerId);
       dragSeqRef.current += 1;
-      const startPagePoint = clientToPagePoint(
-        groupRef.current,
-        e.clientX,
-        e.clientY,
-        {
-          clientX: e.clientX,
-          clientY: e.clientY,
-          pageX: bubble.x,
-          pageY: bubble.y,
-        },
-        zoom,
-      );
+      const renderedScale = resolveDragScale(groupRef.current, pageWidth, zoom);
+      const snapIndex = buildSnapIndex(snapBoxes ? [...snapBoxes] : []);
 
       moveDragRef.current = {
         pointerId: e.pointerId,
         coalesceKey: `bubble-move:${bubble.id}:${dragSeqRef.current}`,
         startClientX: e.clientX,
         startClientY: e.clientY,
-        startPagePoint,
+        renderedScale,
+        snapIndex,
         startX: bubble.x,
         startY: bubble.y,
         startTail: bubble.tail ? { ...bubble.tail } : undefined,
@@ -552,7 +561,19 @@ export function BubbleItem({
         latestPatch: null,
       };
     },
-    [bubble.id, bubble.locked, bubble.tail, bubble.x, bubble.y, isEditing, onSelect, readOnly, zoom],
+    [
+      bubble.id,
+      bubble.locked,
+      bubble.tail,
+      bubble.x,
+      bubble.y,
+      isEditing,
+      onSelect,
+      pageWidth,
+      readOnly,
+      snapBoxes,
+      zoom,
+    ],
   );
 
   const handleBodyPointerMove = useCallback(
@@ -570,26 +591,57 @@ export function BubbleItem({
         drag.hasMoved = true;
       }
 
-      const curPoint = clientToPagePoint(
-        groupRef.current,
-        e.clientX,
-        e.clientY,
-        {
-          clientX: drag.startClientX,
-          clientY: drag.startClientY,
-          pageX: drag.startPagePoint.x,
-          pageY: drag.startPagePoint.y,
-        },
-        zoom,
+      const delta = clientDeltaToCanvas(
+        e.clientX - drag.startClientX,
+        e.clientY - drag.startClientY,
+        drag.renderedScale,
       );
 
-      const rawDx = curPoint.x - drag.startPagePoint.x;
-      const rawDy = curPoint.y - drag.startPagePoint.y;
+      let rawDx = delta.x;
+      let rawDy = delta.y;
+      let axisLock: "x" | "y" | null = null;
+      if (e.shiftKey) {
+        if (Math.abs(rawDx) >= Math.abs(rawDy)) {
+          rawDy = 0;
+          axisLock = "x";
+        } else {
+          rawDx = 0;
+          axisLock = "y";
+        }
+      }
 
       const maxX = Math.max(0, pageWidth - bubble.width);
       const maxY = Math.max(0, pageHeight - bubble.height);
-      const nextX = roundCoord(clamp(drag.startX + rawDx, 0, maxX));
-      const nextY = roundCoord(clamp(drag.startY + rawDy, 0, maxY));
+      let candidateX = clamp(drag.startX + rawDx, 0, maxX);
+      let candidateY = clamp(drag.startY + rawDy, 0, maxY);
+
+      if (snapToGuides && !e.altKey) {
+        const movingBox = rectToSnapBox({
+          x: candidateX,
+          y: candidateY,
+          width: bubble.width,
+          height: bubble.height,
+        });
+        const snap = snapMovingBox(movingBox, drag.snapIndex.boxes, {
+          mode: "smart",
+          canvas: { width: pageWidth, height: pageHeight },
+          zoom: drag.renderedScale,
+          index: drag.snapIndex,
+          ctrlMeasures: e.ctrlKey || e.metaKey,
+        });
+        if (axisLock !== "y") {
+          candidateX = clamp(candidateX + snap.offsetX, 0, maxX);
+        }
+        if (axisLock !== "x") {
+          candidateY = clamp(candidateY + snap.offsetY, 0, maxY);
+        }
+        emitAlignmentGuides(snap.guides);
+      } else {
+        emitAlignmentGuides([]);
+      }
+
+      const nextX = roundCoord(candidateX);
+      const nextY = roundCoord(candidateY);
 
       const appliedDx = nextX - drag.startX;
       const appliedDy = nextY - drag.startY;
@@ -614,7 +666,16 @@ export function BubbleItem({
         label: "Move bubble",
       });
     },
-    [bubble.height, bubble.id, bubble.width, onUpdateBubble, pageHeight, pageWidth, zoom],
+    [
+      bubble.height,
+      bubble.id,
+      bubble.width,
+      emitAlignmentGuides,
+      onUpdateBubble,
+      pageHeight,
+      pageWidth,
+      snapToGuides,
+    ],
   );
 
   const handleBodyPointerUp = useCallback(
@@ -632,6 +693,7 @@ export function BubbleItem({
       }
 
       moveDragRef.current = null;
+      emitAlignmentGuides([]);
       if (drag.hasMoved && drag.latestPatch) {
         onCommitBubble?.(bubble.id, drag.latestPatch, {
           coalesceKey: drag.coalesceKey,
@@ -639,7 +701,7 @@ export function BubbleItem({
         });
       }
     },
-    [bubble.id, onCommitBubble],
+    [bubble.id, emitAlignmentGuides, onCommitBubble],
   );
 
   const handleBodyDoubleClick = useCallback(
@@ -733,18 +795,8 @@ export function BubbleItem({
       e.currentTarget.setPointerCapture(e.pointerId);
 
       dragSeqRef.current += 1;
-      const startPagePoint = clientToPagePoint(
-        groupRef.current,
-        e.clientX,
-        e.clientY,
-        {
-          clientX: e.clientX,
-          clientY: e.clientY,
-          pageX: bubble.x,
-          pageY: bubble.y,
-        },
-        zoom,
-      );
+      const renderedScale = resolveDragScale(groupRef.current, pageWidth, zoom);
+      const snapIndex = buildSnapIndex(snapBoxes ? [...snapBoxes] : []);
 
       resizeDragRef.current = {
         corner,
@@ -752,7 +804,8 @@ export function BubbleItem({
         coalesceKey: `bubble-resize:${bubble.id}:${dragSeqRef.current}`,
         startClientX: e.clientX,
         startClientY: e.clientY,
-        startPagePoint,
+        renderedScale,
+        snapIndex,
         startX: bubble.x,
         startY: bubble.y,
         startWidth: bubble.width,
@@ -769,7 +822,9 @@ export function BubbleItem({
       bubble.width,
       bubble.x,
       bubble.y,
+      pageWidth,
       readOnly,
+      snapBoxes,
       zoom,
     ],
   );
@@ -780,23 +835,13 @@ export function BubbleItem({
       if (!drag || drag.pointerId !== e.pointerId) return;
       e.stopPropagation();
 
-      const curPoint = clientToPagePoint(
-        groupRef.current,
-        e.clientX,
-        e.clientY,
-        {
-          clientX: drag.startClientX,
-          clientY: drag.startClientY,
-          pageX: drag.startPagePoint.x,
-          pageY: drag.startPagePoint.y,
-        },
-        zoom,
+      const delta = clientDeltaToCanvas(
+        e.clientX - drag.startClientX,
+        e.clientY - drag.startClientY,
+        drag.renderedScale,
       );
 
-      const rawDx = curPoint.x - drag.startPagePoint.x;
-      const rawDy = curPoint.y - drag.startPagePoint.y;
-
-      const patch: Partial<Omit<ComicBubble, "id">> = computeResizedBoxRect({
+      let resized = computeResizedBoxRect({
         corner: drag.corner,
         startX: drag.startX,
         startY: drag.startY,
@@ -805,18 +850,74 @@ export function BubbleItem({
         minWidth: MIN_BUBBLE_WIDTH,
         minHeight: MIN_BUBBLE_HEIGHT,
         rotationDeg: drag.startRotation,
-        rawDx,
-        rawDy,
+        rawDx: delta.x,
+        rawDy: delta.y,
         pageWidth,
         pageHeight,
       });
+
+      if (snapToGuides && !e.altKey && Math.abs(drag.startRotation) < 1e-3) {
+        const isWest = drag.corner === "nw" || drag.corner === "sw";
+        const isNorth = drag.corner === "nw" || drag.corner === "ne";
+        const edgeX = isWest ? resized.x : resized.x + resized.width;
+        const edgeY = isNorth ? resized.y : resized.y + resized.height;
+        const snap = snapResizePoint(edgeX, edgeY, drag.snapIndex.boxes, {
+          mode: "smart",
+          canvas: { width: pageWidth, height: pageHeight },
+          zoom: drag.renderedScale,
+          index: drag.snapIndex,
+          moving: rectToSnapBox(resized),
+          resizeWidth: true,
+          resizeHeight: true,
+        });
+        const nextEdgeX = clamp(edgeX - snap.offsetX, 0, pageWidth);
+        const nextEdgeY = clamp(edgeY - snap.offsetY, 0, pageHeight);
+        let nextX = resized.x;
+        let nextY = resized.y;
+        let nextW = resized.width;
+        let nextH = resized.height;
+
+        if (isWest) {
+          const right = resized.x + resized.width;
+          nextX = Math.min(nextEdgeX, right - MIN_BUBBLE_WIDTH);
+          nextW = right - nextX;
+        } else {
+          nextW = Math.max(MIN_BUBBLE_WIDTH, nextEdgeX - resized.x);
+        }
+        if (isNorth) {
+          const bottom = resized.y + resized.height;
+          nextY = Math.min(nextEdgeY, bottom - MIN_BUBBLE_HEIGHT);
+          nextH = bottom - nextY;
+        } else {
+          nextH = Math.max(MIN_BUBBLE_HEIGHT, nextEdgeY - resized.y);
+        }
+
+        resized = {
+          x: roundCoord(nextX),
+          y: roundCoord(nextY),
+          width: roundCoord(nextW),
+          height: roundCoord(nextH),
+        };
+        emitAlignmentGuides(snap.guides);
+      } else {
+        emitAlignmentGuides([]);
+      }
+
+      const patch: Partial<Omit<ComicBubble, "id">> = resized;
       drag.latestPatch = patch;
       onUpdateBubble?.(bubble.id, patch, {
         coalesceKey: drag.coalesceKey,
         label: "Resize bubble",
       });
     },
-    [bubble.id, onUpdateBubble, pageHeight, pageWidth, zoom],
+    [
+      bubble.id,
+      emitAlignmentGuides,
+      onUpdateBubble,
+      pageHeight,
+      pageWidth,
+      snapToGuides,
+    ],
   );
 
   const handleResizePointerUp = useCallback(
@@ -834,6 +935,7 @@ export function BubbleItem({
       }
 
       resizeDragRef.current = null;
+      emitAlignmentGuides([]);
       if (drag.latestPatch) {
         onCommitBubble?.(bubble.id, drag.latestPatch, {
           coalesceKey: drag.coalesceKey,
@@ -841,7 +943,7 @@ export function BubbleItem({
         });
       }
     },
-    [bubble.id, onCommitBubble],
+    [bubble.id, emitAlignmentGuides, onCommitBubble],
   );
 
   // Wordless mode cleanly hides dialogue bubbles while preserving explicit blank-fill boxes.
@@ -1001,6 +1103,23 @@ export function BubbleItem({
               fill={geometry.fill}
               stroke={geometry.stroke}
               strokeWidth={geometry.strokeWidth}
+              strokeDasharray={geometry.strokeDasharray}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
+
+        {/* Secondary accent paths (double-border inset, sticky-note fold, ribbon ticks, focus-lines rays) */}
+        {geometry.accentPaths &&
+          geometry.stroke !== "none" &&
+          geometry.strokeWidth > 0 &&
+          geometry.accentPaths.map((d, idx) => (
+            <path
+              key={`accent-${idx}`}
+              d={d}
+              fill="none"
+              stroke={geometry.stroke}
+              strokeWidth={roundCoord(Math.max(1, geometry.strokeWidth * 0.78))}
               strokeDasharray={geometry.strokeDasharray}
               strokeLinecap="round"
               strokeLinejoin="round"

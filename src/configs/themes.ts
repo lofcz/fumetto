@@ -29,7 +29,7 @@ export interface ComicThemeSpec {
   forceColoringMode?: boolean;
 }
 
-export const DEFAULT_COMIC_THEME_ID: ComicThemeId = "classroom-clean";
+export const DEFAULT_COMIC_THEME_ID: ComicThemeId = "dyslexia-contrast";
 
 /**
  * Six WCAG-AA contrast-safe educational Western/European comic themes.

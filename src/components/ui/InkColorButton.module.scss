@@ -1,0 +1,209 @@
+$checkerboard: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23ffffff'/%3E%3Crect width='4' height='4' fill='%23e4e4e7'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%23e4e4e7'/%3E%3C/svg%3E");
+
+.colorBtn {
+  width: 100%;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: $borderRadius;
+  background: $surface;
+  color: $textColor;
+  font-family: $uiFont;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  min-width: 0;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background: $surfaceHover;
+    color: $ink;
+  }
+
+  &[data-overlay-open="true"] {
+    background: $surfaceHover;
+    color: $ink;
+    box-shadow: inset 0 0 0 1.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  &.compact {
+    width: auto;
+    height: 28px;
+    padding: 0 6px 0 4px;
+    gap: 4px;
+    border-radius: 999px;
+  }
+
+  &.customActive {
+    box-shadow:
+      0 0 0 1.5px $paper,
+      0 0 0 3px $ink;
+  }
+}
+
+.colorBlock {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 999px;
+  overflow: hidden;
+  background-image: $checkerboard;
+  background-size: 8px 8px;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.12);
+
+  &.light {
+    box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.2);
+  }
+}
+
+.compact .colorBlock {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+}
+
+.colorFill {
+  width: 100%;
+  height: 100%;
+}
+
+.transparentSlash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -15%;
+    width: 130%;
+    height: 1.75px;
+    background-color: $danger;
+    transform: translateY(-50%) rotate(-45deg);
+  }
+}
+
+.hexLabel {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  @include ellipsis-oneline;
+}
+
+.hexLabelMuted {
+  font-family: $uiFont;
+  letter-spacing: 0;
+  color: $inkMuted;
+}
+
+.chevron {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: #a1a1aa;
+  transition:
+    transform $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+}
+
+.colorBtn:hover:not(:disabled) .chevron,
+.colorBtn[data-overlay-open="true"] .chevron {
+  color: $inkMuted;
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.popover {
+  position: absolute;
+  z-index: 5200;
+  padding: 12px;
+  @include ink-popover;
+  animation: ink-color-popover-in 140ms $inkEase both;
+}
+
+@keyframes ink-color-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.swatchRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.inlineSwatch {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.1);
+  transition:
+    transform $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    transform: scale(1.08);
+  }
+
+  &.light {
+    box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.2);
+  }
+
+  &.transparent {
+    background-image: $checkerboard;
+    background-size: 8px 8px;
+  }
+
+  &.selected {
+    box-shadow:
+      0 0 0 2px $paper,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}

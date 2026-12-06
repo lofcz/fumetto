@@ -1,0 +1,421 @@
+// Fumetto Visual Pickers — Fika Ink Design System
+// variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+// ============================================================================
+// Bubble Type Visual Gallery (2-col default / 4-col compact)
+// ============================================================================
+
+.bubbleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 2px;
+}
+
+.bubbleGridCompact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.visualTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 6px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: #fafafa;
+  color: $textColor;
+  font-family: $uiFont;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.07);
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase,
+    transform $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.visualTileSelected) {
+    background: $paper;
+    color: $ink;
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px rgba(24, 24, 27, 0.16),
+      0 2px 6px rgba(24, 24, 27, 0.06);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  &.visualTileSelected {
+    background: $paper;
+    color: $ink;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+.bubbleGridCompact .visualTile {
+  padding: 6px 3px 5px;
+  gap: 3px;
+  border-radius: 8px;
+}
+
+.bubbleArt {
+  width: 54px;
+  height: 32px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.bubbleGridCompact .bubbleArt {
+  width: 40px;
+  height: 24px;
+}
+
+.tileLabel {
+  display: block;
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.005em;
+  color: $inkMuted;
+  text-align: center;
+  transition: color $transitionDelayFast $inkEase;
+  @include ellipsis-oneline;
+}
+
+.bubbleGridCompact .tileLabel {
+  font-size: 10px;
+}
+
+.visualTile:hover:not(:disabled) .tileLabel,
+.visualTileSelected .tileLabel {
+  color: $ink;
+}
+
+.visualTileSelected .tileLabel {
+  font-weight: 600;
+}
+
+// ============================================================================
+// 3-Column Visual Silhouette Tiles (Tail Style & Border Style)
+// ============================================================================
+
+.tileGrid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 2px;
+}
+
+.compactTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 4px 6px;
+  border: 0;
+  border-radius: 9px;
+  background: #fafafa;
+  color: $textColor;
+  font-family: $uiFont;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.07);
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase,
+    transform $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.compactTileSelected) {
+    background: $paper;
+    color: $ink;
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px rgba(24, 24, 27, 0.16),
+      0 2px 6px rgba(24, 24, 27, 0.06);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  &.compactTileSelected {
+    background: $paper;
+    color: $ink;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+.compactTile:hover:not(:disabled) .tileLabel,
+.compactTileSelected .tileLabel {
+  color: $ink;
+}
+
+.compactTileSelected .tileLabel {
+  font-weight: 600;
+}
+
+.tailArt {
+  width: 44px;
+  height: 28px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.borderArt {
+  width: 44px;
+  height: 30px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+// ============================================================================
+// 2-Column Ink / Halftone Style Preview Cards
+// ============================================================================
+
+.tileGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 2px;
+}
+
+.inkStyleCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px 6px 7px;
+  border: 0;
+  border-radius: 10px;
+  background: #fafafa;
+  color: $textColor;
+  font-family: $uiFont;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.07);
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase,
+    transform $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.inkStyleCardSelected) {
+    background: $paper;
+    color: $ink;
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px rgba(24, 24, 27, 0.16),
+      0 2px 6px rgba(24, 24, 27, 0.06);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  &.inkStyleCardSelected {
+    background: $paper;
+    color: $ink;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+.inkStyleCard:hover:not(:disabled) .tileLabel,
+.inkStyleCardSelected .tileLabel {
+  color: $ink;
+}
+
+.inkStyleCardSelected .tileLabel {
+  font-weight: 600;
+}
+
+.inkStyleArt {
+  width: 100%;
+  max-width: 96px;
+  height: auto;
+  aspect-ratio: 84 / 44;
+  display: block;
+  pointer-events: none;
+}
+
+// ============================================================================
+// Fika Segmented Action Bars (PanelSplitActions & ArrangeBar)
+// ============================================================================
+
+.actionBarRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.segmentedGroup {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  display: flex;
+  align-items: stretch;
+  border-radius: $borderRadius;
+  background: $surface;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.07);
+  overflow: hidden;
+}
+
+.segmentedActionBtn {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $textColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+
+  & + & {
+    border-left: 1px solid rgba(24, 24, 27, 0.08);
+  }
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $ink;
+    outline-offset: -2px;
+    z-index: 1;
+    border-radius: 6px;
+  }
+
+  &:hover:not(:disabled) {
+    background: $surfaceHover;
+    color: $ink;
+  }
+
+  &:active:not(:disabled) {
+    background: $surfaceActive;
+    color: $ink;
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+}
+
+.dangerIconBtn {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(220, 38, 38, 0.18);
+  border-radius: $borderRadius;
+  background: $dangerSurface;
+  color: $danger;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background: #fee2e2;
+    border-color: rgba(220, 38, 38, 0.36);
+    color: #b91c1c;
+  }
+
+  &:active:not(:disabled) {
+    background: #fecaca;
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+}
+
+.actionIconSvg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.splitIconSvg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+// ============================================================================
+// Page Format Proportion Icon (16x16 for InkSelect)
+// ============================================================================
+
+.pageFormatIcon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+  pointer-events: none;
+}

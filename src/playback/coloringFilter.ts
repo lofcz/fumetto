@@ -504,6 +504,21 @@ function loadImageForColoring(imageUrl: string): Promise<HTMLImageElement> {
 }
 
 /**
+ * Synchronous LRU lookup for an already-computed coloring-page data URL so UI
+ * surfaces can render cached line art immediately with zero skeleton flash.
+ */
+export function getCachedColoringDataUrl(
+  imageUrl: string | null | undefined,
+  maxSide = DEFAULT_MAX_DIMENSION,
+  opts?: ColoringFilterOptions,
+): string | undefined {
+  if (!imageUrl) return undefined;
+  const resolvedMaxSide = Math.max(16, Math.round(opts?.maxDimension ?? maxSide));
+  const cacheKey = serializeFilterKey(imageUrl, opts, resolvedMaxSide);
+  return dataUrlLruCache.get(cacheKey);
+}
+
+/**
  * Loads an image URL and returns a PNG data URL of its B&W coloring-page line art,
  * backed by an in-memory LRU cache keyed by `imageUrl` so toggling Coloring Mode is instant.
  */

@@ -1,105 +1,38 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
-import { getStroke, type StrokeOptions } from "perfect-freehand";
 import type { StoreApi, UseBoundStore } from "zustand";
 import { hitTestPanel } from "@/geometry/frameTree";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import type { ComicCommandEnvelope } from "@/store/commands";
 import type {
+  InkBrushMode,
   InkStroke,
   Point2D,
   ResolvedPanelGeometry,
 } from "@/types/comic";
+import {
+  buildInkStrokeRenderSpec,
+  buildInkStrokeSvgPath,
+  DEFAULT_INK_BRUSH,
+  DEFAULT_INK_COLOR,
+  DEFAULT_INK_OPACITY,
+  DEFAULT_INK_SIZE,
+  getSvgPathFromStroke,
+  hitTestInkStroke,
+  normalizeInkBrush,
+} from "@/utils/inkBrushes";
 import styles from "./ComicStage.module.scss";
 
+export { buildInkStrokeSvgPath, getSvgPathFromStroke };
+
 export type InkAddStrokeCommandEnvelope = ComicCommandEnvelope<"ink.addStroke">;
+export type InkDeleteStrokeCommandEnvelope =
+  ComicCommandEnvelope<"ink.deleteStroke">;
+export type InkLayerCommandEnvelope =
+  | InkAddStrokeCommandEnvelope
+  | InkDeleteStrokeCommandEnvelope;
 
-const DEFAULT_INK_COLOR = "#18181b";
-const DEFAULT_INK_SIZE = 5;
-const DEFAULT_INK_OPACITY = 1;
 const MIN_POINT_DISTANCE = 1.25;
-
-/**
- * Converts a `perfect-freehand` outline polygon into a smooth closed quadratic SVG path.
- */
-export function getSvgPathFromStroke(stroke: number[][]): string {
-  const valid = stroke.filter(
-    (pt) =>
-      Array.isArray(pt) &&
-      pt.length >= 2 &&
-      Number.isFinite(pt[0]) &&
-      Number.isFinite(pt[1]),
-  );
-  if (valid.length === 0) return "";
-  if (valid.length === 1) {
-    const [x, y] = valid[0];
-    return `M ${x.toFixed(2)} ${y.toFixed(2)} Z`;
-  }
-
-  const parts: string[] = [];
-  const [firstX, firstY] = valid[0];
-  const [secondX, secondY] = valid[1];
-  parts.push(
-    `M ${firstX.toFixed(2)} ${firstY.toFixed(2)}`,
-    `Q ${firstX.toFixed(2)} ${firstY.toFixed(2)} ${((firstX + secondX) / 2).toFixed(2)} ${((firstY + secondY) / 2).toFixed(2)}`,
-  );
-
-  for (let i = 1; i < valid.length; i++) {
-    const [x0, y0] = valid[i];
-    const [x1, y1] = valid[(i + 1) % valid.length];
-    const mx = (x0 + x1) / 2;
-    const my = (y0 + y1) / 2;
-    parts.push(`Q ${x0.toFixed(2)} ${y0.toFixed(2)} ${mx.toFixed(2)} ${my.toFixed(2)}`);
-  }
-
-  parts.push("Z");
-  return parts.join(" ");
-}
-
-/**
- * Builds a variable-width organic ink polygon SVG path for an `InkStroke`.
- */
-export function buildInkStrokeSvgPath(
-  points: ReadonlyArray<[number, number, number?]>,
-  size: number,
-  options?: Partial<StrokeOptions>,
-): string {
-  if (points.length === 0) return "";
-
-  const safeSize =
-    Number.isFinite(size) && size > 0 ? size : DEFAULT_INK_SIZE;
-
-  const normalizedPoints: Array<[number, number, number]> = [];
-  for (let i = 0; i < points.length; i++) {
-    const [x, y, pressure] = points[i];
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const safePressure =
-      typeof pressure === "number" && Number.isFinite(pressure) && pressure > 0
-        ? pressure
-        : 0.5;
-    normalizedPoints.push([x, y, safePressure]);
-  }
-  if (normalizedPoints.length === 0) return "";
-
-  const hasVaryingPressure = normalizedPoints.some(
-    (p) => Math.abs(p[2] - 0.5) > 0.02,
-  );
-
-  const outline = getStroke(normalizedPoints, {
-    size: Math.max(1, safeSize),
-    thinning: 0.58,
-    smoothing: 0.52,
-    streamline: 0.46,
-    easing: (t) => t,
-    start: { taper: Math.min(safeSize * 1.4, 14), cap: true },
-    end: { taper: Math.min(safeSize * 1.6, 16), cap: true },
-    simulatePressure: !hasVaryingPressure,
-    last: true,
-    ...options,
-  });
-
-  return getSvgPathFromStroke(outline);
-}
 
 export interface InkLayerProps {
   active: boolean;
@@ -111,16 +44,23 @@ export interface InkLayerProps {
   strokeColor?: string;
   strokeSize?: number;
   strokeOpacity?: number;
+  brushMode?: InkBrushMode;
   readOnly?: boolean;
   comicStore?: UseBoundStore<StoreApi<ComicStore>>;
-  onExecuteCommand?: (command: InkAddStrokeCommandEnvelope) => unknown;
+  onExecuteCommand?: (command: InkLayerCommandEnvelope) => unknown;
   onAddStroke?: (stroke: InkStroke) => void;
+  onDeleteStroke?: (strokeId: string) => void;
 }
 
 interface DraftStrokeState {
   pointerId: number;
   panelId?: string;
   points: Array<[number, number, number?]>;
+}
+
+interface EraserDragState {
+  pointerId: number;
+  deletedIds: Set<string>;
 }
 
 export const InkLayer: React.FC<InkLayerProps> = ({
@@ -133,18 +73,29 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   strokeColor = DEFAULT_INK_COLOR,
   strokeSize = DEFAULT_INK_SIZE,
   strokeOpacity = DEFAULT_INK_OPACITY,
+  brushMode = DEFAULT_INK_BRUSH,
   readOnly = false,
   comicStore = useComicStore,
   onExecuteCommand,
   onAddStroke,
+  onDeleteStroke,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draftRef = useRef<DraftStrokeState | null>(null);
+  const eraserDragRef = useRef<EraserDragState | null>(null);
   const [draftPoints, setDraftPoints] = useState<
     Array<[number, number, number?]> | null
   >(null);
+  const [eraserCursor, setEraserCursor] = useState<Point2D | null>(null);
+  const [hoveredEraseStrokeId, setHoveredEraseStrokeId] = useState<
+    string | null
+  >(null);
 
   const isDrawingEnabled = active && !readOnly;
+  const isEraserMode = brushMode === "eraser";
+  const activeBrush = isEraserMode
+    ? DEFAULT_INK_BRUSH
+    : normalizeInkBrush(brushMode);
   const safeStrokeSize =
     Number.isFinite(strokeSize) && strokeSize > 0
       ? strokeSize
@@ -152,8 +103,9 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   const safeStrokeOpacity = Number.isFinite(strokeOpacity)
     ? Math.max(0, Math.min(1, strokeOpacity))
     : DEFAULT_INK_OPACITY;
+  const eraserRadius = Math.max(10, Math.min(28, safeStrokeSize * 1.1 + 6));
 
-  // Release capture and discard in-progress draft stroke if tool deactivates or switches to readOnly mid-stroke
+  // Release capture and discard in-progress draft / eraser state if tool or mode changes
   useEffect(() => {
     if (!isDrawingEnabled) return;
     const svg = svgRef.current;
@@ -171,25 +123,76 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         }
         draftRef.current = null;
       }
+      const eraserDrag = eraserDragRef.current;
+      if (eraserDrag) {
+        if (svg) {
+          try {
+            if (svg.hasPointerCapture(eraserDrag.pointerId)) {
+              svg.releasePointerCapture(eraserDrag.pointerId);
+            }
+          } catch {
+            // Ignore detached / synthetic pointer release errors
+          }
+        }
+        eraserDragRef.current = null;
+      }
       setDraftPoints(null);
+      setEraserCursor(null);
+      setHoveredEraseStrokeId(null);
     };
-  }, [isDrawingEnabled]);
+  }, [isDrawingEnabled, isEraserMode]);
 
   const renderedStrokes = useMemo(
     () =>
-      strokes.map((stroke) => ({
-        id: stroke.id,
-        color: stroke.color || DEFAULT_INK_COLOR,
-        opacity: stroke.opacity ?? DEFAULT_INK_OPACITY,
-        d: buildInkStrokeSvgPath(stroke.points, stroke.size || DEFAULT_INK_SIZE),
-      })),
+      strokes
+        .map((stroke) => {
+          const spec = buildInkStrokeRenderSpec(stroke);
+          if (!spec) return null;
+          return {
+            id: stroke.id,
+            spec,
+          };
+        })
+        .filter(
+          (
+            entry,
+          ): entry is {
+            id: string;
+            spec: NonNullable<ReturnType<typeof buildInkStrokeRenderSpec>>;
+          } => entry !== null,
+        ),
     [strokes],
   );
 
-  const draftPath = useMemo(() => {
-    if (!isDrawingEnabled || !draftPoints || draftPoints.length === 0) return "";
-    return buildInkStrokeSvgPath(draftPoints, safeStrokeSize, { last: false });
-  }, [isDrawingEnabled, draftPoints, safeStrokeSize]);
+  const draftSpec = useMemo(() => {
+    if (
+      !isDrawingEnabled ||
+      isEraserMode ||
+      !draftPoints ||
+      draftPoints.length === 0
+    ) {
+      return null;
+    }
+    return buildInkStrokeRenderSpec(
+      {
+        id: "draft",
+        points: draftPoints,
+        color: strokeColor,
+        size: safeStrokeSize,
+        opacity: safeStrokeOpacity,
+        brush: activeBrush,
+      },
+      { last: false },
+    );
+  }, [
+    isDrawingEnabled,
+    isEraserMode,
+    draftPoints,
+    strokeColor,
+    safeStrokeSize,
+    safeStrokeOpacity,
+    activeBrush,
+  ]);
 
   const clientToPage = useCallback(
     (clientX: number, clientY: number): Point2D | null => {
@@ -203,6 +206,60 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       };
     },
     [pageWidth, pageHeight],
+  );
+
+  const findTopStrokeAtPoint = useCallback(
+    (pt: Point2D, skipIds?: ReadonlySet<string>): InkStroke | null => {
+      for (let i = strokes.length - 1; i >= 0; i--) {
+        const stroke = strokes[i];
+        if (skipIds?.has(stroke.id)) continue;
+        if (hitTestInkStroke(pt, stroke, eraserRadius)) {
+          return stroke;
+        }
+      }
+      return null;
+    },
+    [strokes, eraserRadius],
+  );
+
+  const dispatchDeleteStroke = useCallback(
+    (strokeId: string) => {
+      const command: InkDeleteStrokeCommandEnvelope = {
+        type: "ink.deleteStroke",
+        payload: {
+          pageId,
+          strokeId,
+        },
+        meta: {
+          source: "ui",
+          label: "Erase ink stroke",
+          commit: true,
+        },
+      };
+
+      if (onExecuteCommand) {
+        onExecuteCommand(command);
+      } else if (onDeleteStroke) {
+        onDeleteStroke(strokeId);
+      } else {
+        comicStore.getState().execute(command);
+      }
+    },
+    [pageId, onExecuteCommand, onDeleteStroke, comicStore],
+  );
+
+  const eraseStrokesAtPoint = useCallback(
+    (pt: Point2D, drag: EraserDragState) => {
+      for (let i = strokes.length - 1; i >= 0; i--) {
+        const stroke = strokes[i];
+        if (drag.deletedIds.has(stroke.id)) continue;
+        if (hitTestInkStroke(pt, stroke, eraserRadius)) {
+          drag.deletedIds.add(stroke.id);
+          dispatchDeleteStroke(stroke.id);
+        }
+      }
+    },
+    [strokes, eraserRadius, dispatchDeleteStroke],
   );
 
   const appendPointerSamples = useCallback(
@@ -259,6 +316,19 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       } catch {
         // Ignore synthetic/detached pointer capture errors
       }
+
+      if (isEraserMode) {
+        const drag: EraserDragState = {
+          pointerId: e.pointerId,
+          deletedIds: new Set<string>(),
+        };
+        eraserDragRef.current = drag;
+        setEraserCursor(pt);
+        eraseStrokesAtPoint(pt, drag);
+        setHoveredEraseStrokeId(null);
+        return;
+      }
+
       const panel = hitTestPanel(pt, panels);
       const pressure =
         e.pointerType === "pen" && e.pressure > 0
@@ -275,22 +345,73 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       };
       setDraftPoints([...initialPoints]);
     },
-    [isDrawingEnabled, clientToPage, panels],
+    [
+      isDrawingEnabled,
+      isEraserMode,
+      clientToPage,
+      panels,
+      eraseStrokesAtPoint,
+    ],
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
+      if (isEraserMode) {
+        const pt = clientToPage(e.clientX, e.clientY);
+        setEraserCursor(pt);
+        if (!pt) {
+          setHoveredEraseStrokeId(null);
+          return;
+        }
+        const drag = eraserDragRef.current;
+        if (drag && drag.pointerId === e.pointerId) {
+          e.stopPropagation();
+          eraseStrokesAtPoint(pt, drag);
+          setHoveredEraseStrokeId(null);
+        } else {
+          const hit = findTopStrokeAtPoint(pt);
+          setHoveredEraseStrokeId(hit?.id ?? null);
+        }
+        return;
+      }
+
       if (!draftRef.current || draftRef.current.pointerId !== e.pointerId) {
         return;
       }
       e.stopPropagation();
       appendPointerSamples(e);
     },
-    [appendPointerSamples],
+    [
+      isEraserMode,
+      clientToPage,
+      eraseStrokesAtPoint,
+      findTopStrokeAtPoint,
+      appendPointerSamples,
+    ],
   );
+
+  const handlePointerLeave = useCallback(() => {
+    if (isEraserMode && !eraserDragRef.current) {
+      setEraserCursor(null);
+      setHoveredEraseStrokeId(null);
+    }
+  }, [isEraserMode]);
 
   const commitDraftStroke = useCallback(
     (e: React.PointerEvent<SVGSVGElement>, cancelled: boolean) => {
+      if (eraserDragRef.current && eraserDragRef.current.pointerId === e.pointerId) {
+        e.stopPropagation();
+        eraserDragRef.current = null;
+        try {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore detached / synthetic pointer release errors
+        }
+        return;
+      }
+
       const draft = draftRef.current;
       if (!draft || draft.pointerId !== e.pointerId) return;
 
@@ -322,6 +443,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         color: strokeColor,
         size: safeStrokeSize,
         opacity: safeStrokeOpacity,
+        brush: activeBrush,
       };
 
       const command: InkAddStrokeCommandEnvelope = {
@@ -350,6 +472,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       strokeColor,
       safeStrokeSize,
       safeStrokeOpacity,
+      activeBrush,
       onExecuteCommand,
       onAddStroke,
       comicStore,
@@ -376,12 +499,15 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       ref={svgRef}
       className={styles.inkLayer}
       data-active={isDrawingEnabled ? "true" : undefined}
+      data-eraser={isDrawingEnabled && isEraserMode ? "true" : undefined}
+      data-brush-mode={brushMode}
       data-fumetto-overlay="ink"
       viewBox={`0 0 ${pageWidth} ${pageHeight}`}
       width={pageWidth}
       height={pageHeight}
       onPointerDown={isDrawingEnabled ? handlePointerDown : undefined}
       onPointerMove={isDrawingEnabled ? handlePointerMove : undefined}
+      onPointerLeave={isDrawingEnabled ? handlePointerLeave : undefined}
       onPointerUp={isDrawingEnabled ? handlePointerUp : undefined}
       onPointerCancel={isDrawingEnabled ? handlePointerCancel : undefined}
       onLostPointerCapture={isDrawingEnabled ? handlePointerCancel : undefined}
@@ -397,25 +523,91 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         />
       ) : null}
 
-      {renderedStrokes.map((stroke) =>
-        stroke.d ? (
+      {renderedStrokes.map(({ id, spec }) => {
+        const isEraseHover = isEraserMode && hoveredEraseStrokeId === id;
+        return (
           <path
-            key={stroke.id}
-            d={stroke.d}
-            fill={stroke.color}
-            fillOpacity={stroke.opacity}
-            className={styles.inkStrokePath}
+            key={id}
+            d={spec.d}
+            data-ink-id={id}
+            data-ink-brush={spec.brush}
+            fill={isEraseHover ? "#dc2626" : spec.fill}
+            fillOpacity={isEraseHover ? Math.min(0.55, spec.fillOpacity) : spec.fillOpacity}
+            stroke={
+              isEraseHover
+                ? "#dc2626"
+                : spec.crayonEdge?.stroke
+            }
+            strokeWidth={
+              isEraseHover
+                ? 2.2
+                : spec.crayonEdge?.strokeWidth
+            }
+            strokeOpacity={
+              isEraseHover
+                ? 0.9
+                : spec.crayonEdge?.strokeOpacity
+            }
+            strokeDasharray={
+              isEraseHover
+                ? "4 3"
+                : spec.crayonEdge
+                  ? `${spec.crayonEdge.dashArray[0]} ${spec.crayonEdge.dashArray[1]}`
+                  : undefined
+            }
+            strokeLinecap={spec.crayonEdge || isEraseHover ? "round" : undefined}
+            strokeLinejoin={spec.crayonEdge || isEraseHover ? "round" : undefined}
+            style={
+              spec.mixBlendMode === "multiply" && !isEraseHover
+                ? { mixBlendMode: "multiply" }
+                : undefined
+            }
+            className={
+              isEraseHover
+                ? `${styles.inkStrokePath} ${styles.inkStrokeEraseHover}`
+                : styles.inkStrokePath
+            }
           />
-        ) : null,
-      )}
+        );
+      })}
 
-      {isDrawingEnabled && draftPath ? (
+      {isDrawingEnabled && draftSpec ? (
         <path
-          d={draftPath}
-          fill={strokeColor}
-          fillOpacity={safeStrokeOpacity}
+          d={draftSpec.d}
+          data-ink-brush={draftSpec.brush}
+          fill={draftSpec.fill}
+          fillOpacity={draftSpec.fillOpacity}
+          stroke={draftSpec.crayonEdge?.stroke}
+          strokeWidth={draftSpec.crayonEdge?.strokeWidth}
+          strokeOpacity={draftSpec.crayonEdge?.strokeOpacity}
+          strokeDasharray={
+            draftSpec.crayonEdge
+              ? `${draftSpec.crayonEdge.dashArray[0]} ${draftSpec.crayonEdge.dashArray[1]}`
+              : undefined
+          }
+          strokeLinecap={draftSpec.crayonEdge ? "round" : undefined}
+          strokeLinejoin={draftSpec.crayonEdge ? "round" : undefined}
+          style={
+            draftSpec.mixBlendMode === "multiply"
+              ? { mixBlendMode: "multiply" }
+              : undefined
+          }
           className={styles.inkStrokePath}
         />
+      ) : null}
+
+      {isDrawingEnabled && isEraserMode && eraserCursor ? (
+        <g className={styles.inkEraserCursor} data-fumetto-ui-chrome="true">
+          <circle
+            cx={eraserCursor.x}
+            cy={eraserCursor.y}
+            r={eraserRadius}
+            fill="rgba(220, 38, 38, 0.08)"
+            stroke="#dc2626"
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+          />
+        </g>
       ) : null}
     </svg>
   );

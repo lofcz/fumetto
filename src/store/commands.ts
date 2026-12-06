@@ -43,10 +43,13 @@ import type {
   ComicThemeId,
   FrameNode,
   ImageTransform,
+  InkBrushKind,
   InkStroke,
   PageFormatId,
   PanelBleed,
+  PanelEffectKind,
   PanelFilterKind,
+  PanelToneKind,
 } from "../types/comic";
 import {
   produceWithHistory,
@@ -578,6 +581,30 @@ const VALID_FILTERS: ReadonlySet<PanelFilterKind> = new Set([
   "grayscale",
 ]);
 
+const VALID_PANEL_TONES: ReadonlySet<PanelToneKind> = new Set([
+  "none",
+  "dots-light",
+  "dots-dense",
+  "hatch-diag",
+  "hatch-cross",
+  "gradient-dots",
+]);
+
+const VALID_PANEL_EFFECTS: ReadonlySet<PanelEffectKind> = new Set([
+  "none",
+  "speed-lines",
+  "motion-h",
+  "sparkle",
+  "vignette",
+]);
+
+const VALID_INK_BRUSHES: ReadonlySet<InkBrushKind> = new Set([
+  "g-pen",
+  "marker",
+  "highlighter",
+  "crayon",
+]);
+
 const VALID_BUBBLE_VARIANTS: ReadonlySet<BubbleVariant> = new Set([
   "speech",
   "thought",
@@ -587,6 +614,14 @@ const VALID_BUBBLE_VARIANTS: ReadonlySet<BubbleVariant> = new Set([
   "narration",
   "sfx",
   "blank-fill",
+  "round-rect",
+  "radio",
+  "wavy",
+  "burst",
+  "double-border",
+  "ribbon",
+  "sticky-note",
+  "focus-lines",
 ]);
 
 const VALID_TAIL_STYLES: ReadonlySet<string> = new Set([
@@ -1572,6 +1607,50 @@ function applyCommandToDraft(
         if (patch.altText === undefined) delete panel.altText;
         else panel.altText = patch.altText;
       }
+      if ("tone" in patch) {
+        if (patch.tone === undefined) {
+          delete panel.tone;
+        } else {
+          if (!VALID_PANEL_TONES.has(patch.tone)) {
+            throw new CommandError(`Invalid panel tone "${String(patch.tone)}"`);
+          }
+          panel.tone = patch.tone;
+        }
+      }
+      if ("toneOpacity" in patch) {
+        if (patch.toneOpacity === undefined) {
+          delete panel.toneOpacity;
+        } else {
+          panel.toneOpacity = clamp(
+            assertFiniteNumber(patch.toneOpacity, "patch.toneOpacity"),
+            0.05,
+            0.8,
+          );
+        }
+      }
+      if ("effect" in patch) {
+        if (patch.effect === undefined) {
+          delete panel.effect;
+        } else {
+          if (!VALID_PANEL_EFFECTS.has(patch.effect)) {
+            throw new CommandError(
+              `Invalid panel effect "${String(patch.effect)}"`,
+            );
+          }
+          panel.effect = patch.effect;
+        }
+      }
+      if ("effectOpacity" in patch) {
+        if (patch.effectOpacity === undefined) {
+          delete panel.effectOpacity;
+        } else {
+          panel.effectOpacity = clamp(
+            assertFiniteNumber(patch.effectOpacity, "patch.effectOpacity"),
+            0.1,
+            0.9,
+          );
+        }
+      }
       if ("bleed" in patch) {
         page.frameTree = updateLeafBleed(
           page.frameTree as FrameNode,
@@ -2543,6 +2622,15 @@ function applyCommandToDraft(
               1,
             )
           : undefined;
+      let brush: InkBrushKind | undefined;
+      if (payload.stroke.brush !== undefined) {
+        if (!VALID_INK_BRUSHES.has(payload.stroke.brush)) {
+          throw new CommandError(
+            `Invalid ink brush "${String(payload.stroke.brush)}"`,
+          );
+        }
+        brush = payload.stroke.brush;
+      }
       const stroke: InkStroke = {
         id,
         points: validatedPoints,
@@ -2552,6 +2640,7 @@ function applyCommandToDraft(
           ? { panelId: payload.stroke.panelId }
           : {}),
         ...(opacity !== undefined ? { opacity } : {}),
+        ...(brush !== undefined ? { brush } : {}),
       };
       page.inkStrokes.push(stroke);
       return {

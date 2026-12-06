@@ -356,9 +356,11 @@ export function buildSpeechTailPolygon(
 
   // Inset the tail root inside the bubble body so boolean union produces a single seamless outline.
   const insetFactor =
-    bubble.variant === "shout"
+    bubble.variant === "shout" ||
+    bubble.variant === "burst" ||
+    bubble.variant === "radio"
       ? 0.36
-      : bubble.variant === "thought"
+      : bubble.variant === "thought" || bubble.variant === "wavy"
         ? 0.28
         : 0.22;
   const rootCenter = lerpPoint(anchor.baseCenter, anchor.center, insetFactor);
@@ -556,21 +558,30 @@ export function getDefaultTailForBubble(bubble: BubbleTailTarget): BubbleTail {
     bubble.variant === "speech" ||
     bubble.variant === "thought" ||
     bubble.variant === "shout" ||
-    bubble.variant === "whisper";
+    bubble.variant === "whisper" ||
+    bubble.variant === "round-rect" ||
+    bubble.variant === "radio" ||
+    bubble.variant === "wavy" ||
+    bubble.variant === "burst" ||
+    bubble.variant === "double-border";
 
   const tailDrop = clamp(height * 0.42, 24, 52);
   const baseWidth = roundCoord(clamp(Math.min(width, height) * 0.24, 14, 28));
+  const isSharpTail =
+    bubble.variant === "shout" ||
+    bubble.variant === "radio" ||
+    bubble.variant === "burst";
 
   return {
     enabled: supportsTail,
     tipX: roundCoord(bubble.x + width * 0.34),
     tipY: roundCoord(bubble.y + height + tailDrop),
-    bend: bubble.variant === "shout" ? 0 : 18,
+    bend: isSharpTail ? 0 : 18,
     baseWidth,
     style:
       bubble.variant === "thought"
         ? "thought"
-        : bubble.variant === "shout"
+        : isSharpTail
           ? "straight"
           : "curved",
   };

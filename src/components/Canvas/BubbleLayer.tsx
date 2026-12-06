@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   createBubbleDefaults,
   getDefaultBubbleStyle,
+  isBubbleHiddenByWordlessMode,
 } from "@/geometry/bubbles";
 import { pointInPolygon } from "@/geometry/polygon";
 import { getDefaultTailForBubble } from "@/geometry/tails";
@@ -19,6 +20,11 @@ import type {
   Point2D,
   ResolvedPanelGeometry,
 } from "@/types/comic";
+import {
+  rectToSnapBox,
+  type AlignmentGuide,
+  type SnapBox,
+} from "@/utils/fikaSnap";
 import { BubbleItem, type BubbleMutationMeta } from "./BubbleItem";
 import styles from "./BubbleLayer.module.scss";
 
@@ -50,7 +56,13 @@ export function isBubblePlacementTool(
   );
 }
 
-export function toolToBubbleVariant(tool: BubblePlacementTool): BubbleVariant {
+export function toolToBubbleVariant(
+  tool: BubblePlacementTool,
+  pendingBubbleVariant: BubbleVariant = "speech",
+): BubbleVariant {
+  if (tool === "bubble") {
+    return pendingBubbleVariant || "speech";
+  }
   return BUBBLE_PLACEMENT_TOOL_TO_VARIANT[tool];
 }
 
@@ -62,11 +74,13 @@ export interface BubbleLayerProps {
   themeId?: ComicThemeId;
   panels?: readonly ResolvedPanelGeometry[];
   activeTool?: EditorTool;
+  pendingBubbleVariant?: BubbleVariant;
   selectedBubbleIds?: readonly string[];
   editingBubbleId?: string | null;
   zoom?: number;
   readOnly?: boolean;
   snapToGuides?: boolean;
+  onAlignmentGuidesChange?: (guides: AlignmentGuide[]) => void;
   asSvgGroup?: boolean;
   className?: string;
   onSelectBubble?: (bubbleId: string | null, additive?: boolean) => void;
@@ -151,14 +165,16 @@ export function BubbleLayer({
   pageWidth,
   pageHeight,
   styleOptions,
-  themeId = "classroom-clean",
+  themeId = "dyslexia-contrast",
   panels,
   activeTool: activeToolProp,
+  pendingBubbleVariant: pendingBubbleVariantProp,
   selectedBubbleIds: selectedBubbleIdsProp,
   editingBubbleId: editingBubbleIdProp,
   zoom: zoomProp,
   readOnly: readOnlyProp,
   snapToGuides: snapToGuidesProp,
+  onAlignmentGuidesChange,
   asSvgGroup = false,
   className,
   onSelectBubble,
@@ -173,6 +189,7 @@ export function BubbleLayer({
   const LL = i18nCtx?.LL?.bubbles ? i18nCtx.LL : getLL();
 
   const storeActiveTool = useUiStore((s) => s.activeTool);
+  const storePendingBubbleVariant = useUiStore((s) => s.pendingBubbleVariant);
   const storeSelectedBubbleIds = useUiStore((s) => s.selectedBubbleIds);
   const storeEditingBubbleId = useUiStore((s) => s.editingBubbleId);
   const storeZoom = useUiStore((s) => s.zoom);
@@ -180,6 +197,8 @@ export function BubbleLayer({
   const storeSnapToGuides = useUiStore((s) => s.snapToGuides);
 
   const activeTool = activeToolProp ?? storeActiveTool;
+  const pendingBubbleVariant =
+    pendingBubbleVariantProp ?? storePendingBubbleVariant ?? "speech";
   const selectedBubbleIds = selectedBubbleIdsProp ?? storeSelectedBubbleIds;
   const editingBubbleId =
     editingBubbleIdProp !== undefined ? editingBubbleIdProp : storeEditingBubbleId;
@@ -233,6 +252,30 @@ export function BubbleLayer({
   const selectedSet = useMemo(
     () => new Set(selectedBubbleIds),
     [selectedBubbleIds],
+  );
+
+  // Precompute static SnapBoxes for panels + stickers once per page change
+  const sharedSnapBoxes = useMemo<SnapBox[]>(() => {
+    const boxes: SnapBox[] = [];
+    if (panels) {
+      for (const panel of panels) {
+        boxes.push(rectToSnapBox(panel.bounds));
+      }
+    }
+    for (const sticker of page.stickers) {
+      boxes.push(rectToSnapBox(sticker));
+    }
+    return boxes;
+  }, [panels, page.stickers]);
+
+  const visibleBubbleBoxes = useMemo(
+    () =>
+      sortedBubbles
+        .filter(
+          (b) => !isBubbleHiddenByWordlessMode(b.variant, styleOptions.wordlessMode),
+        )
+        .map((b) => ({ id: b.id, box: rectToSnapBox(b) })),
+    [sortedBubbles, styleOptions.wordlessMode],
   );
 
   // Allow pressing Enter while a single bubble is selected to start inline editing
@@ -295,7 +338,7 @@ export function BubbleLayer({
         pageHeight,
       );
 
-      const variant = toolToBubbleVariant(activeTool);
+      const variant = toolToBubbleVariant(activeTool, pendingBubbleVariant);
       const defaults = getDefaultBubbleStyle(variant, themeId);
       const width = Math.min(defaults.defaultWidth, Math.max(80, pageWidth - 16));
       const height = Math.min(defaults.defaultHeight, Math.max(48, pageHeight - 16));
@@ -342,7 +385,8 @@ export function BubbleLayer({
         };
       }
 
-      const useDocFont = variant !== "sfx" && variant !== "shout";
+      const useDocFont =
+        variant !== "sfx" && variant !== "shout" && variant !== "burst";
       const newBubble = createBubbleDefaults(variant, {
         themeId,
         panelId: panel?.panelId,
@@ -379,6 +423,7 @@ export function BubbleLayer({
       pageHeight,
       pageWidth,
       panels,
+      pendingBubbleVariant,
       readOnly,
       selectBubble,
       setActiveTool,
@@ -396,27 +441,37 @@ export function BubbleLayer({
 
   const content = (
     <g data-fumetto-layer="bubbles">
-      {sortedBubbles.map((bubble) => (
-        <BubbleItem
-          key={bubble.id}
-          bubble={bubble}
-          pageWidth={pageWidth}
-          pageHeight={pageHeight}
-          styleOptions={styleOptions}
-          themeId={themeId}
-          zoom={zoom}
-          isSelected={selectedSet.has(bubble.id)}
-          isEditing={editingBubbleId === bubble.id}
-          readOnly={readOnly}
-          snapToGuides={snapToGuides}
-          onSelect={selectBubble}
-          onStartEditing={setEditingBubbleId}
-          onStopEditing={handleStopEditing}
-          onUpdateBubble={onUpdateBubble}
-          onCommitBubble={onCommitBubble}
-          onDeleteBubble={onDeleteBubble}
-        />
-      ))}
+      {sortedBubbles.map((bubble) => {
+        const snapBoxes: SnapBox[] = [
+          ...sharedSnapBoxes,
+          ...visibleBubbleBoxes
+            .filter((entry) => entry.id !== bubble.id)
+            .map((entry) => entry.box),
+        ];
+        return (
+          <BubbleItem
+            key={bubble.id}
+            bubble={bubble}
+            pageWidth={pageWidth}
+            pageHeight={pageHeight}
+            styleOptions={styleOptions}
+            themeId={themeId}
+            zoom={zoom}
+            isSelected={selectedSet.has(bubble.id)}
+            isEditing={editingBubbleId === bubble.id}
+            readOnly={readOnly}
+            snapToGuides={snapToGuides}
+            snapBoxes={snapBoxes}
+            onAlignmentGuidesChange={onAlignmentGuidesChange}
+            onSelect={selectBubble}
+            onStartEditing={setEditingBubbleId}
+            onStopEditing={handleStopEditing}
+            onUpdateBubble={onUpdateBubble}
+            onCommitBubble={onCommitBubble}
+            onDeleteBubble={onDeleteBubble}
+          />
+        );
+      })}
 
       {isPlacing && (
         <rect

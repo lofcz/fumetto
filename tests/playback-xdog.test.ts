@@ -7,13 +7,22 @@ import {
   renderColoringLineArt,
 } from "@/playback/coloringFilter";
 import {
+  createProceduralPainterlyRevealStrokes,
+  extractColorWashStrokes,
+} from "@/playback/colorRegions";
+import {
   buildCubicArcLengthLUT,
+  chainInkStrokesFromEdgeField,
+  computeStage1EdgeField,
   extractCenterlineStrokes,
+  extractInkStrokes,
   sampleCubicAtLength,
+  tracePanelStrokes,
 } from "@/playback/skeleton";
 import { tracePanelRgba } from "@/playback/traceWorker";
 import {
   buildInlineTraceWorkerSource,
+  createCorsFallbackPlaybackPlan,
   disposeSharedTraceWorkerClient,
   TraceWorkerClient,
   tracePanelInWorker,
@@ -1005,5 +1014,185 @@ describe("playback-xdog: XDoG edge isolation, 2D EDT width map, centerline strok
     expect(outHalftone.length).toBe(w * h * 4);
     expect(coloringElapsedMs).toBeLessThan(400);
     expect(halftoneElapsedMs).toBeLessThan(400);
+  });
+
+  it("Stage 1 SOTA ETF ridge tracer handles isoluminant chroma boundaries, alpha silhouettes, normal-axis widths [1.0, 4.5]px, and low jump-to-draw routing", () => {
+    const w = 240;
+    const h = 180;
+    const bounds = { x: 0, y: 0, width: 384, height: 288 };
+
+    // 1. Isoluminant red vs green split (same BT.601 luminance ~0.587) + crisp ink circle
+    // Red (255, 118, 0) -> lum ~ 0.569; Green (0, 247, 0) -> lum ~ 0.569
+    const isoRed: RgbaTuple = [255, 118, 0, 255];
+    const isoGreen: RgbaTuple = [0, 247, 0, 255];
+    const isoRgba = createRgbaCanvas(w, h, isoRed);
+    fillRect(isoRgba, w, h, w / 2, 0, w / 2, h, isoGreen);
+    strokeCircle(isoRgba, w, h, 64, 90, 34, 3, BLACK_INK);
+
+    const defaultField = computeStage1EdgeField(isoRgba, w, h);
+    const lowSensField = computeStage1EdgeField(isoRgba, w, h, { sensitivity: 0.2 });
+    const highSensField = computeStage1EdgeField(isoRgba, w, h, { sensitivity: 0.85 });
+    expect(highSensField.tHigh).toBeLessThan(lowSensField.tHigh);
+    expect(highSensField.tLow).toBeCloseTo(highSensField.tHigh * 0.42, 4);
+
+    // Opponent-chroma Scharr must register a strong ridge along x = w/2
+    let midRidgeMax = 0;
+    for (let x = w / 2 - 2; x <= w / 2 + 2; x++) {
+      midRidgeMax = Math.max(midRidgeMax, defaultField.edgeStrength[90 * w + x]);
+    }
+    expect(midRidgeMax).toBeGreaterThan(0.18);
+
+    const strokes = chainInkStrokesFromEdgeField(defaultField, {
+      panelId: "iso-panel",
+      bounds,
+    });
+    expect(extractInkStrokes).toBe(extractCenterlineStrokes);
+    expect(tracePanelStrokes).toBe(extractInkStrokes);
+    expect(strokes.length).toBeGreaterThanOrEqual(2);
+
+    // All normal-axis ink widths must be strictly clamped to [1.0, 4.5]px
+    let totalDraw = 0;
+    let totalJump = 0;
+    for (let i = 0; i < strokes.length; i++) {
+      const s = strokes[i];
+      totalDraw += s.totalLength;
+      for (const widthVal of s.widths) {
+        expect(widthVal).toBeGreaterThanOrEqual(1.0);
+        expect(widthVal).toBeLessThanOrEqual(4.5);
+      }
+      if (i > 0) {
+        const prev = strokes[i - 1];
+        const pe = prev.segments[prev.segments.length - 1].p3;
+        const cs = s.segments[0].p0;
+        totalJump += Math.hypot(cs.x - pe.x, cs.y - pe.y);
+      }
+    }
+    expect(totalJump / Math.max(1, totalDraw)).toBeLessThan(0.8);
+
+    // 2. White shape on transparent PNG yields clean alpha-silhouette strokes
+    const transRgba = createRgbaCanvas(160, 160, [0, 0, 0, 0]);
+    fillCircle(transRgba, 160, 160, 80, 80, 44, WHITE);
+    const alphaStrokes = extractInkStrokes(transRgba, 160, 160, "alpha-panel", {
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 200,
+    });
+    expect(alphaStrokes.length).toBeGreaterThanOrEqual(1);
+    expect(alphaStrokes[0].totalLength).toBeGreaterThan(40);
+  });
+
+  it("Stage 2 SOTA 3-pass painterly reveal skips pure B&W line art, orders bg-to-fg across 3 passes, handles solid panels, and provides 12-stroke CORS fallback", async () => {
+    const bounds = { x: 10, y: 20, width: 320, height: 240 };
+
+    // 1. Pure B&W line drawing (black outlines on white paper) -> returns []
+    const bwW = 200;
+    const bwH = 160;
+    const bwRgba = createRgbaCanvas(bwW, bwH, WHITE);
+    strokeRect(bwRgba, bwW, bwH, 20, 20, 70, 60, 2, BLACK_INK);
+    strokeCircle(bwRgba, bwW, bwH, 140, 80, 32, 2, BLACK_INK);
+    const bwPlan = tracePanelRgba({
+      requestId: "req-bw",
+      panelId: "panel-bw",
+      readingOrder: 0,
+      bounds,
+      polygon: [
+        { x: bounds.x, y: bounds.y },
+        { x: bounds.x + bounds.width, y: bounds.y },
+        { x: bounds.x + bounds.width, y: bounds.y + bounds.height },
+        { x: bounds.x, y: bounds.y + bounds.height },
+      ],
+      width: bwW,
+      height: bwH,
+      rgba: bwRgba.buffer.slice(0) as ArrayBuffer,
+      bubbleIds: [],
+    });
+    expect(bwPlan.inkStrokes.length).toBeGreaterThanOrEqual(2);
+    expect(bwPlan.colorStrokes).toEqual([]);
+    expect(bwPlan.colorDurationMs).toBe(0);
+
+    // 2. Multi-color illustrated scene -> 3 passes (0, 1, 2), bg-to-fg ordering, valid opacities
+    const colW = 240;
+    const colH = 180;
+    const colRgba = createRgbaCanvas(colW, colH, SKY_BLUE);
+    fillRect(colRgba, colW, colH, 0, 108, colW, 72, MEADOW_GREEN);
+    fillCircle(colRgba, colW, colH, 120, 76, 30, CRIMSON_RED);
+    strokeCircle(colRgba, colW, colH, 120, 76, 30, 3, BLACK_INK);
+    fillRect(colRgba, colW, colH, 24, 124, 96, 36, DARK_NAVY);
+
+    const colField = computeStage1EdgeField(colRgba, colW, colH);
+    const washes = extractColorWashStrokes(colRgba, new Uint8Array(0), colW, colH, {
+      panelId: "panel-color",
+      bounds,
+      stage1Field: {
+        width: colField.width,
+        height: colField.height,
+        tx: colField.tx,
+        ty: colField.ty,
+        coherence: colField.coherence,
+        gradientMag: colField.gradientMag,
+        edgeStrength: colField.edgeStrength,
+      },
+    });
+    expect(washes.length).toBeGreaterThanOrEqual(30);
+    expect(washes.length).toBeLessThanOrEqual(125);
+
+    // Passes must be non-decreasing (Pass 0 broad -> Pass 1 medium -> Pass 2 fine)
+    let prevPass = 0;
+    const seenPasses = new Set<number>();
+    for (const stroke of washes) {
+      const p = stroke.pass ?? 0;
+      expect(p).toBeGreaterThanOrEqual(prevPass);
+      prevPass = p;
+      seenPasses.add(p);
+      expect(stroke.points.length).toBeGreaterThanOrEqual(2);
+      expect(stroke.opacity).toBeGreaterThan(0);
+      expect(stroke.opacity).toBeLessThanOrEqual(1);
+    }
+    expect(seenPasses.has(0)).toBe(true);
+    expect(seenPasses.has(1)).toBe(true);
+    // Broad Pass 1 strokes must be wider than Pass 2 strokes
+    const pass0Stroke = washes.find((s) => s.pass === 0)!;
+    const pass1Stroke = washes.find((s) => s.pass === 1)!;
+    expect(pass0Stroke.brushWidth).toBeGreaterThan(pass1Stroke.brushWidth);
+
+    // 3. Solid uniform color panel -> 4-6 clean broad diagonal Pass 1 washes
+    const solidRgba = createRgbaCanvas(120, 90, SKY_BLUE);
+    const solidWashes = extractColorWashStrokes(solidRgba, new Uint8Array(0), 120, 90, {
+      panelId: "panel-solid",
+      bounds,
+    });
+    expect(solidWashes.length).toBeGreaterThanOrEqual(4);
+    expect(solidWashes.length).toBeLessThanOrEqual(6);
+    expect(solidWashes.every((s) => s.pass === 0)).toBe(true);
+
+    // 4. CORS-tainted / empty RGBA fallback emits 12 procedural diagonal painterly sweeps
+    const corsStrokes = createProceduralPainterlyRevealStrokes("panel-cors", bounds, 12);
+    expect(corsStrokes.length).toBe(12);
+    const corsPlanDirect = createCorsFallbackPlaybackPlan({
+      panelId: "panel-cors",
+      readingOrder: 0,
+      bounds,
+      polygon: [],
+      bubbleIds: [],
+    });
+    expect(corsPlanDirect.inkStrokes).toEqual([]);
+    expect(corsPlanDirect.colorStrokes.length).toBe(12);
+
+    const inlineClient = new TraceWorkerClient({ forceInline: true });
+    const corsPlanClient = await inlineClient.tracePanel({
+      requestId: "req-cors",
+      panelId: "panel-cors",
+      readingOrder: 0,
+      bounds,
+      polygon: [],
+      width: 0,
+      height: 0,
+      rgba: new ArrayBuffer(0),
+      bubbleIds: [],
+    });
+    expect(corsPlanClient.colorStrokes.length).toBe(12);
+    expect(corsPlanClient.colorDurationMs).toBeGreaterThan(0);
+    inlineClient.dispose();
   });
 });

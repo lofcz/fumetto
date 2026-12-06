@@ -840,6 +840,21 @@ function drawBubbleCanvas(
     }
   }
 
+  // Secondary accent paths (double-border inset, sticky-note fold, ribbon ticks, focus rays)
+  if (svg.accentPaths && svg.accentPaths.length > 0 && hasStroke) {
+    ctx.save();
+    ctx.strokeStyle = svg.stroke;
+    ctx.lineWidth = Math.max(1, svg.strokeWidth * 0.78);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    if (dash.length > 0) ctx.setLineDash(dash);
+    for (const accentD of svg.accentPaths) {
+      ctx.stroke(new Path2D(accentD));
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   // Thought tail dots
   if (svg.thoughtDots.length > 0) {
     for (const dot of svg.thoughtDots) {

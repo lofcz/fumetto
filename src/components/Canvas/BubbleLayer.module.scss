@@ -314,3 +314,9 @@ $tailAmberGlow: rgba(245, 158, 11, 0.24);
   font-family: $comicDialogueFont;
   font-weight: 700;
 }
+
+.imageTextSvg {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}

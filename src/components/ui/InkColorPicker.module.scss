@@ -1,0 +1,270 @@
+$checkerboard: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23ffffff'/%3E%3Crect width='4' height='4' fill='%23e4e4e7'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%23e4e4e7'/%3E%3C/svg%3E");
+
+.picker {
+  position: relative;
+  width: 224px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: $paper;
+  color: $textColor;
+  font-family: $uiFont;
+  user-select: none;
+
+  &.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+}
+
+.saturationWrap {
+  position: relative;
+  width: 100%;
+  height: 132px;
+  border-radius: $borderRadius;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.1);
+  @include ink-focus-ring;
+}
+
+.saturationWhite,
+.saturationBlack {
+  @include absolute-0;
+  pointer-events: none;
+}
+
+.saturationWhite {
+  background: linear-gradient(to right, #ffffff, rgba(255, 255, 255, 0));
+}
+
+.saturationBlack {
+  background: linear-gradient(to top, #000000, rgba(0, 0, 0, 0));
+}
+
+.saturationPointer {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(24, 24, 27, 0.35),
+    0 1px 3px rgba(24, 24, 27, 0.35),
+    inset 0 0 0 1px rgba(24, 24, 27, 0.2);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  will-change: left, top;
+}
+
+.controlsRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.previewWrap {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 999px;
+  overflow: hidden;
+  background-image: $checkerboard;
+  background-size: 8px 8px;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.14);
+}
+
+.previewFill {
+  @include absolute-0;
+}
+
+.transparentSlash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -15%;
+    width: 130%;
+    height: 1.75px;
+    background-color: $danger;
+    transform: translateY(-50%) rotate(-45deg);
+  }
+}
+
+.hueWrap {
+  position: relative;
+  flex: 1;
+  height: 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(
+    to right,
+    #ff0000 0%,
+    #ffff00 17%,
+    #00ff00 33%,
+    #00ffff 50%,
+    #0000ff 67%,
+    #ff00ff 83%,
+    #ff0000 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.12);
+  @include ink-focus-ring;
+}
+
+.hueThumb {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(24, 24, 27, 0.28),
+    0 1px 3px rgba(24, 24, 27, 0.25);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  will-change: left;
+}
+
+.fieldRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hexWrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  border-radius: $borderRadius;
+  background: $surface;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+
+  &:hover {
+    background: $surfaceHover;
+  }
+
+  &:focus-within {
+    background: $paper;
+    box-shadow: inset 0 0 0 1.5px $ink;
+  }
+
+  &.hexInvalid {
+    box-shadow: inset 0 0 0 1.5px $danger;
+  }
+}
+
+.hexPrefix {
+  position: absolute;
+  left: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: $inkMuted;
+  pointer-events: none;
+  line-height: 1;
+}
+
+.hexInput {
+  @include native-input-reset;
+  width: 100%;
+  height: 100%;
+  padding: 0 9px 0 21px;
+  color: $ink;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+
+  &::placeholder {
+    color: #a1a1aa;
+    text-transform: none;
+    letter-spacing: 0;
+    font-family: $uiFont;
+  }
+}
+
+.transparentBtn {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  padding: 0;
+  border: 0;
+  border-radius: $borderRadius;
+  overflow: hidden;
+  cursor: pointer;
+  background-image: $checkerboard;
+  background-size: 8px 8px;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.14);
+  transition:
+    transform $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.3);
+  }
+
+  &.active {
+    box-shadow:
+      0 0 0 1.5px $paper,
+      0 0 0 3px $ink;
+  }
+}
+
+.presetsGrid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+
+.presetSwatch {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.1);
+  transition:
+    transform $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    transform: scale(1.1);
+    z-index: 1;
+  }
+
+  &.light {
+    box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.2);
+  }
+
+  &.transparent {
+    background-image: $checkerboard;
+    background-size: 8px 8px;
+  }
+
+  &.selected {
+    box-shadow:
+      0 0 0 1.5px $paper,
+      0 0 0 3px $ink;
+    z-index: 1;
+  }
+}

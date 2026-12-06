@@ -63,7 +63,7 @@ export function getResponsiveSidebarDefaults(viewportWidth: number): {
 }
 
 export const STICKER_I18N_KEY: Readonly<
-  Record<EducationalStickerKind, keyof TranslationFunctions["stickers"]>
+  Partial<Record<EducationalStickerKind, keyof TranslationFunctions["stickers"]>>
 > = {
   "arrow-right": "arrowRight",
   "arrow-left": "arrowLeft",
@@ -79,12 +79,86 @@ export const STICKER_I18N_KEY: Readonly<
   burst: "burst",
 };
 
+const EXTENDED_STICKER_LABELS: Readonly<
+  Record<FumettoLocale, Readonly<Record<string, string>>>
+> = {
+  en: {
+    "shape-rect": "Rectangle",
+    "shape-circle": "Circle",
+    "shape-arrow": "Arrow",
+    "shape-curved-arrow": "Curved arrow",
+    "shape-highlight": "Highlight band",
+    "shape-ring": "Focus ring",
+    "shape-line": "Line",
+    "image-text-impact": "Impact title",
+    "image-text-hand": "Floating caption",
+    "image-text-stamp": "Comic stamp",
+  },
+  cs: {
+    "shape-rect": "Obdélník",
+    "shape-circle": "Kruh",
+    "shape-arrow": "Šipka",
+    "shape-curved-arrow": "Zahnutá šipka",
+    "shape-highlight": "Zvýrazňovač",
+    "shape-ring": "Kroužek",
+    "shape-line": "Čára",
+    "image-text-impact": "Komiksový titulek",
+    "image-text-hand": "Ruční popisek",
+    "image-text-stamp": "Razítko",
+  },
+  sk: {
+    "shape-rect": "Obdĺžnik",
+    "shape-circle": "Kruh",
+    "shape-arrow": "Šípka",
+    "shape-curved-arrow": "Zahnutá šípka",
+    "shape-highlight": "Zvýrazňovač",
+    "shape-ring": "Krúžok",
+    "shape-line": "Čiara",
+    "image-text-impact": "Komiksový titulok",
+    "image-text-hand": "Ručný popisok",
+    "image-text-stamp": "Pečiatka",
+  },
+  pl: {
+    "shape-rect": "Prostokąt",
+    "shape-circle": "Koło",
+    "shape-arrow": "Strzałka",
+    "shape-curved-arrow": "Zakrzywiona strzałka",
+    "shape-highlight": "Zakreślenie",
+    "shape-ring": "Pierścień",
+    "shape-line": "Linia",
+    "image-text-impact": "Tytuł komiksowy",
+    "image-text-hand": "Odręczny podpis",
+    "image-text-stamp": "Pieczątka",
+  },
+};
+
+function inferLocaleFromLL(LL: TranslationFunctions): FumettoLocale {
+  try {
+    const wordless = LL.topBar.wordlessMode();
+    if (/Němý/i.test(wordless)) return "cs";
+    if (/Nemý/i.test(wordless)) return "sk";
+    if (/bez słów/i.test(wordless)) return "pl";
+  } catch {
+    // Fallback to English
+  }
+  return "en";
+}
+
 export function getStickerLabel(
   kind: EducationalStickerKind,
   LL: TranslationFunctions,
+  locale?: FumettoLocale,
 ): string {
   const key = STICKER_I18N_KEY[kind];
-  return LL.stickers[key]();
+  if (key) {
+    return LL.stickers[key]();
+  }
+  const effectiveLocale = locale ?? inferLocaleFromLL(LL);
+  return (
+    EXTENDED_STICKER_LABELS[effectiveLocale]?.[kind] ??
+    EXTENDED_STICKER_LABELS.en[kind] ??
+    kind
+  );
 }
 
 export interface ApplyTopBarLocaleChangeParams {

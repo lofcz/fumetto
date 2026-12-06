@@ -1,0 +1,98 @@
+.root {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: $borderRadius;
+  background-color: $surface;
+  color: $ink;
+  font-family: $uiFont;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: text;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+
+  &[data-size="sm"] {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
+
+  &:hover:not([data-disabled="true"]):not(:focus-within) {
+    background-color: $surfaceHover;
+  }
+
+  &:focus-within:not([data-disabled="true"]) {
+    background-color: $paper;
+    box-shadow: inset 0 0 0 1.5px $ink;
+  }
+
+  &[data-invalid="true"]:not([data-disabled="true"]) {
+    background-color: $paper;
+    box-shadow: inset 0 0 0 1.5px $danger;
+  }
+
+  &[data-disabled="true"] {
+    background-color: $surface;
+    color: #a1a1aa;
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+}
+
+.root input.input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+
+  &::placeholder {
+    color: #a1a1aa;
+  }
+
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    box-shadow: none;
+    border: 0;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.leadingIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: $inkMuted;
+  pointer-events: none;
+}
+
+.trailing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: $inkMuted;
+}

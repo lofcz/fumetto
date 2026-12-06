@@ -12,12 +12,12 @@ import {
 } from "react";
 import { useStore, type StoreApi, type UseBoundStore } from "zustand";
 import { ComicStage } from "@/components/Canvas/ComicStage";
-import { PlaybackModal } from "@/components/Playback/PlaybackModal";
+import { createRetryableLazy, LazyModalBoundary } from "@/components/ui";
 import {
   createDemoStarterDocument,
   type DemoStarterId,
 } from "@/demo/DemoGallery";
-import { ExportModal, type ExportCompletedEvent } from "@/export/ExportModal";
+import type { ExportCompletedEvent } from "@/export/ExportModal";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
 import { getPageFormat } from "@/model/pageFormats";
@@ -28,8 +28,13 @@ import type {
   ComicCommandType,
 } from "@/store/commands";
 import { useUiStore, type UiStore } from "@/store/uiStore";
-import type { FumettoDocument, FumettoLocale, ComicPage } from "@/types/comic";
-import { CharacterBibleModal } from "./CharacterBibleModal";
+import type {
+  ComicPage,
+  FumettoDocument,
+  FumettoLocale,
+  InkBrushMode,
+} from "@/types/comic";
+import { preloadPageImages } from "@/utils/imageCache";
 import {
   computeFitZoom,
   getResponsiveSidebarDefaults,
@@ -37,7 +42,6 @@ import {
   RIGHT_OVERLAY_BREAKPOINT_PX,
   STAGE_FIT_PADDING_PX,
 } from "./editorHelpers";
-import { ImportDialog } from "./ImportDialog";
 import { InspectorPanel } from "./InspectorPanel";
 import { PageSidebar } from "./PageSidebar";
 import {
@@ -71,6 +75,23 @@ export {
 
 const NARROW_RIGHT_PANEL_PX = 1100;
 const NARROW_LEFT_PANEL_PX = 720;
+
+const LazyExportModal = createRetryableLazy(() =>
+  import("@/export/ExportModal").then((m) => ({ default: m.ExportModal })),
+);
+const LazyPlaybackModal = createRetryableLazy(() =>
+  import("@/components/Playback/PlaybackModal").then((m) => ({
+    default: m.PlaybackModal,
+  })),
+);
+const LazyCharacterBibleModal = createRetryableLazy(() =>
+  import("./CharacterBibleModal").then((m) => ({
+    default: m.CharacterBibleModal,
+  })),
+);
+const LazyImportDialog = createRetryableLazy(() =>
+  import("./ImportDialog").then((m) => ({ default: m.ImportDialog })),
+);
 
 const PANEL_TOGGLE_COPY: Readonly<
   Record<
@@ -212,6 +233,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
   const toggleCopy = PANEL_TOGGLE_COPY[effectiveLocale] ?? PANEL_TOGGLE_COPY.en;
 
   const [activeStickerKind, setActiveStickerKind] = useState<string>("star");
+  const [inkBrushMode, setInkBrushMode] = useState<InkBrushMode>("g-pen");
+  const [inkColor, setInkColor] = useState<string>("#18181b");
+  const [inkSize, setInkSize] = useState<number>(5);
+  const [inkOpacity, setInkOpacity] = useState<number>(1);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [sheetElement, setSheetElement] = useState<HTMLDivElement | null>(null);
   const editorRootRef = useRef<HTMLDivElement | null>(null);
@@ -566,6 +591,41 @@ export const EditorShell: React.FC<EditorShellProps> = ({
     }
   }, [activePage, activePageId, resolvedPageIndex, setActivePageId, setActivePageIndex]);
 
+  // Warm decoded image & thumbnail pyramid for active and adjacent pages
+  useEffect(() => {
+    const pagesToWarm = [
+      doc.pages[resolvedPageIndex],
+      doc.pages[resolvedPageIndex - 1],
+      doc.pages[resolvedPageIndex + 1],
+    ];
+    const urls: string[] = [];
+    for (const page of pagesToWarm) {
+      if (!page) continue;
+      for (const panel of Object.values(page.panels)) {
+        if (panel.imageUrl) {
+          urls.push(panel.imageUrl);
+        }
+      }
+    }
+    if (urls.length > 0) {
+      void preloadPageImages(urls);
+    }
+  }, [doc.pages, resolvedPageIndex]);
+
+  const handleClearPageInk = useCallback(() => {
+    if (!activePage) return;
+    const cmd: ComicCommandEnvelope<"ink.clearPageStrokes"> = {
+      type: "ink.clearPageStrokes",
+      payload: { pageId: activePage.id },
+      meta: { source: "ui", label: "Clear page ink", commit: true },
+    };
+    if (onExecuteCommand) {
+      onExecuteCommand(cmd);
+    } else {
+      comicStore.getState().execute(cmd);
+    }
+  }, [activePage, onExecuteCommand, comicStore]);
+
   const rightToggleLabel = rightDockOpen
     ? toggleCopy.collapseRight
     : toggleCopy.expandRight;
@@ -594,6 +654,15 @@ export const EditorShell: React.FC<EditorShellProps> = ({
           activeStarterId={activeStarterId}
           activeStickerKind={activeStickerKind}
           onSelectStickerKind={setActiveStickerKind}
+          inkBrushMode={inkBrushMode}
+          inkColor={inkColor}
+          inkSize={inkSize}
+          inkOpacity={inkOpacity}
+          onChangeInkBrushMode={setInkBrushMode}
+          onChangeInkColor={setInkColor}
+          onChangeInkSize={setInkSize}
+          onChangeInkOpacity={setInkOpacity}
+          onClearPageInk={handleClearPageInk}
           onSelectStarter={handleSelectStarter}
           onOpenImport={() => setImportModalOpen(true)}
           onExecuteCommand={onExecuteCommand}
@@ -642,6 +711,10 @@ export const EditorShell: React.FC<EditorShellProps> = ({
             sheetRef={handleSheetRef}
             onDropPanelImageFile={onDropPanelImageFile}
             activeStickerKind={activeStickerKind}
+            inkBrush={inkBrushMode}
+            inkColor={inkColor}
+            inkSize={inkSize}
+            inkOpacity={inkOpacity}
           />
 
           {/* Subtle Ink floating zoom controls */}
@@ -754,41 +827,77 @@ export const EditorShell: React.FC<EditorShellProps> = ({
         )}
       </div>
 
-      {/* Modals */}
-      <ImportDialog
-        open={importModalOpen}
-        onClose={() => setImportModalOpen(false)}
-        comicStore={comicStore}
-        uiStore={uiStore}
-        onImported={onImportDocument}
-      />
+      {/* Lazy-loaded Modals (1:1 Fika on-demand mount with retryable Suspense boundary) */}
+      {importModalOpen && (
+        <LazyModalBoundary
+          resetKey={importModalOpen}
+          loadingLabel={LL.common.loading()}
+          closeLabel={LL.common.close()}
+          onClose={() => setImportModalOpen(false)}
+        >
+          <LazyImportDialog
+            open={importModalOpen}
+            onClose={() => setImportModalOpen(false)}
+            comicStore={comicStore}
+            uiStore={uiStore}
+            onImported={onImportDocument}
+          />
+        </LazyModalBoundary>
+      )}
 
-      <CharacterBibleModal
-        open={characterBibleOpen}
-        onClose={() => setCharacterBibleOpen(false)}
-        comicStore={comicStore}
-        uiStore={uiStore}
-        onExecuteCommand={onExecuteCommand}
-        onUploadCharacterImage={onUploadCharacterImage}
-      />
+      {characterBibleOpen && (
+        <LazyModalBoundary
+          resetKey={characterBibleOpen}
+          loadingLabel={LL.common.loading()}
+          closeLabel={LL.common.close()}
+          onClose={() => setCharacterBibleOpen(false)}
+        >
+          <LazyCharacterBibleModal
+            open={characterBibleOpen}
+            onClose={() => setCharacterBibleOpen(false)}
+            comicStore={comicStore}
+            uiStore={uiStore}
+            onExecuteCommand={onExecuteCommand}
+            onUploadCharacterImage={onUploadCharacterImage}
+          />
+        </LazyModalBoundary>
+      )}
 
-      <ExportModal
-        open={exportModalOpen}
-        onClose={() => setExportModalOpen(false)}
-        document={doc}
-        activePageIndex={resolvedPageIndex}
-        stageElement={sheetElement}
-        onExportComplete={onExportComplete}
-      />
+      {exportModalOpen && (
+        <LazyModalBoundary
+          resetKey={exportModalOpen}
+          loadingLabel={LL.common.loading()}
+          closeLabel={LL.common.close()}
+          onClose={() => setExportModalOpen(false)}
+        >
+          <LazyExportModal
+            open={exportModalOpen}
+            onClose={() => setExportModalOpen(false)}
+            document={doc}
+            activePageIndex={resolvedPageIndex}
+            stageElement={sheetElement}
+            onExportComplete={onExportComplete}
+          />
+        </LazyModalBoundary>
+      )}
 
-      <PlaybackModal
-        open={playbackOpen}
-        onClose={() => setPlaybackOpen(false)}
-        document={doc}
-        page={activePage}
-        comicStore={comicStore}
-        uiStore={uiStore}
-      />
+      {playbackOpen && (
+        <LazyModalBoundary
+          resetKey={playbackOpen}
+          loadingLabel={LL.common.loading()}
+          closeLabel={LL.common.close()}
+          onClose={() => setPlaybackOpen(false)}
+        >
+          <LazyPlaybackModal
+            open={playbackOpen}
+            onClose={() => setPlaybackOpen(false)}
+            document={doc}
+            page={activePage}
+            comicStore={comicStore}
+            uiStore={uiStore}
+          />
+        </LazyModalBoundary>
+      )}
     </div>
   );
 };

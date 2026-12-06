@@ -310,7 +310,7 @@ describe("bubbleMathFim — geometry, exporter & Pythagoras starter integration"
       const doc = createPythagorasMathStarter(locale);
       const viaDemo = createDemoStarterDocument("pythagoras-math", locale);
       expect(doc.format).toBe("classroom-16x9");
-      expect(doc.themeId).toBe("franco-belgian");
+      expect(doc.themeId).toBe("dyslexia-contrast");
       expect(viaDemo.pages[0].bubbles).toHaveLength(4);
       const panels = Object.values(doc.pages[0].panels);
       expect(panels).toHaveLength(4);

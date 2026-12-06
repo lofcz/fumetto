@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@rstest/core";
 import { SpotlightCamera } from "@/components/Playback/SpotlightCamera";
 import {
+  computeCalligraphicTaper,
+  computeInkOverlayAlpha,
   computeSpotlightTransform,
   PlaybackRenderer,
 } from "@/playback/renderer";
@@ -915,6 +917,236 @@ describe("playback-timeline: LTR ordering, discussion mode, bubble-last invarian
       // Flush microtask so any in-flight createImageBitmap started before dispose() closes cleanly
       await Promise.resolve();
       expect(bitmapsClosed).toBe(bitmapsCreated);
+    } finally {
+      (globalThis as Record<string, unknown>).OffscreenCanvas = origOffscreenCanvas;
+      (globalThis as Record<string, unknown>).createImageBitmap = origCreateImageBitmap;
+    }
+  });
+
+  it("Stage 3 renderer applies calligraphic nib taper, incremental source-in feathered-mask composite, backward scrub replay, [0.88, 1.0] seal, and clean ink-overlay handoff", () => {
+    // 1. Calligraphic nib taper curve
+    expect(computeCalligraphicTaper(0)).toBeCloseTo(0.35, 4);
+    expect(computeCalligraphicTaper(0.06)).toBeCloseTo(0.675, 3);
+    expect(computeCalligraphicTaper(0.5)).toBeCloseTo(1.0, 4);
+    expect(computeCalligraphicTaper(0.94)).toBeCloseTo(0.675, 3);
+    expect(computeCalligraphicTaper(1)).toBeCloseTo(0.35, 4);
+
+    // 2. Clean ink-overlay handoff curve (eliminates double-ink halo on finished panels)
+    expect(computeInkOverlayAlpha(0)).toBeCloseTo(1.0, 4);
+    expect(computeInkOverlayAlpha(0.3)).toBeCloseTo(1.0, 4);
+    expect(computeInkOverlayAlpha(0.61)).toBeCloseTo(0.5, 2);
+    expect(computeInkOverlayAlpha(0.92)).toBeCloseTo(0.0, 4);
+    expect(computeInkOverlayAlpha(1.0)).toBeCloseTo(0.0, 4);
+
+    // 3. Incremental O(delta) mask update + source-in real image composite + backward scrub reset
+    const { doc, page, scrambledPlans } = makeEducationalFixture();
+    const singlePlan = {
+      ...scrambledPlans[3],
+      colorStrokes: [
+        {
+          id: "panel-tl:wash:0",
+          panelId: "panel-tl",
+          color: "#60a5fa",
+          points: [
+            { x: 60, y: 80 },
+            { x: 300, y: 120 },
+            { x: 540, y: 160 },
+          ],
+          brushWidth: 36,
+          opacity: 0.65,
+          regionArea: 20000,
+          pass: 0 as const,
+        },
+        {
+          id: "panel-tl:wash:1",
+          panelId: "panel-tl",
+          color: "#34d399",
+          points: [
+            { x: 80, y: 200 },
+            { x: 320, y: 220 },
+            { x: 520, y: 260 },
+          ],
+          brushWidth: 24,
+          opacity: 0.9,
+          regionArea: 14000,
+          pass: 1 as const,
+        },
+      ],
+    };
+    const timeline = buildPlaybackTimeline(page, doc, [singlePlan]);
+
+    const origOffscreenCanvas = (globalThis as Record<string, unknown>).OffscreenCanvas;
+    const origCreateImageBitmap = (globalThis as Record<string, unknown>).createImageBitmap;
+
+    interface TrackedSurface {
+      width: number;
+      height: number;
+      initialWidth: number;
+      initialHeight: number;
+      clearCount: number;
+      drawImageCount: number;
+      sourceInCount: number;
+      fillRectAlphas: number[];
+    }
+    const surfaces: TrackedSurface[] = [];
+
+    function makeMock2D(track?: TrackedSurface) {
+      let compOp = "source-over";
+      const ctx = {
+        canvas: { width: 1280, height: 720 },
+        fillStyle: "#ffffff",
+        strokeStyle: "#000000",
+        lineWidth: 1,
+        lineCap: "round",
+        lineJoin: "round",
+        globalAlpha: 1,
+        font: "16px sans-serif",
+        textAlign: "left",
+        textBaseline: "middle",
+        filter: "none",
+        get globalCompositeOperation() {
+          return compOp;
+        },
+        set globalCompositeOperation(v: string) {
+          compOp = v;
+          if (v === "source-in" && track) {
+            track.sourceInCount++;
+          }
+        },
+        save: () => {},
+        restore: () => {},
+        translate: () => {},
+        scale: () => {},
+        rotate: () => {},
+        beginPath: () => {},
+        closePath: () => {},
+        moveTo: () => {},
+        lineTo: () => {},
+        bezierCurveTo: () => {},
+        quadraticCurveTo: () => {},
+        arc: () => {},
+        rect: () => {},
+        clip: () => {},
+        fill: () => {},
+        stroke: () => {},
+        setLineDash: () => {},
+        clearRect: () => {
+          if (track) track.clearCount++;
+        },
+        fillRect: () => {
+          if (track) track.fillRectAlphas.push(ctx.globalAlpha);
+        },
+        strokeRect: () => {},
+        fillText: () => {},
+        strokeText: () => {},
+        drawImage: () => {
+          if (track) track.drawImageCount++;
+        },
+        createLinearGradient: () => ({ addColorStop: () => {} }),
+        createRadialGradient: () => ({ addColorStop: () => {} }),
+        measureText: (t: string) => ({ width: t.length * 8 }),
+      };
+      return ctx;
+    }
+
+    class TrackingOffscreenCanvas {
+      private _w: number;
+      private _h: number;
+      readonly rec: TrackedSurface;
+      readonly ctx: ReturnType<typeof makeMock2D>;
+      constructor(w: number, h: number) {
+        this._w = w;
+        this._h = h;
+        this.rec = {
+          width: w,
+          height: h,
+          initialWidth: w,
+          initialHeight: h,
+          clearCount: 0,
+          drawImageCount: 0,
+          sourceInCount: 0,
+          fillRectAlphas: [],
+        };
+        this.ctx = makeMock2D(this.rec);
+        surfaces.push(this.rec);
+      }
+      get width() {
+        return this._w;
+      }
+      set width(v: number) {
+        this._w = v;
+        this.rec.width = v;
+      }
+      get height() {
+        return this._h;
+      }
+      set height(v: number) {
+        this._h = v;
+        this.rec.height = v;
+      }
+      getContext() {
+        return this.ctx;
+      }
+    }
+
+    try {
+      (globalThis as Record<string, unknown>).OffscreenCanvas = TrackingOffscreenCanvas;
+      (globalThis as Record<string, unknown>).createImageBitmap = undefined;
+
+      const fakeImg = {
+        width: 400,
+        height: 300,
+        naturalWidth: 400,
+        naturalHeight: 300,
+      } as unknown as HTMLImageElement;
+
+      const renderer = new PlaybackRenderer({
+        doc,
+        page,
+        timeline,
+        panelImages: new Map([["panel-tl", fakeImg]]),
+      });
+
+      const colorBeat = timeline.beats.find((b) => b.kind === "panel_color")!;
+      const colorSpan = colorBeat.endMs - colorBeat.startMs;
+      const mainCtx = makeMock2D() as unknown as CanvasRenderingContext2D;
+
+      // Frame 1: colorProgress = 0.25 (early color reveal; ink overlay alpha = 1.0)
+      renderer.renderAt(mainCtx, colorBeat.startMs + colorSpan * 0.25);
+
+      const panelSurfaces = surfaces.filter(
+        (s) => s.initialWidth === 580 && s.initialHeight === 300,
+      );
+      // maskSurface, paintSurface, and panelInkCache surface
+      expect(panelSurfaces.length).toBeGreaterThanOrEqual(2);
+      const paintSurface = panelSurfaces.find((s) => s.sourceInCount > 0)!;
+      expect(paintSurface).toBeDefined();
+      const maskSurface = panelSurfaces.find(
+        (s) => s !== paintSurface && s.drawImageCount > 0,
+      )!;
+      expect(maskSurface).toBeDefined();
+
+      const clearsAfterFrame1 = maskSurface.clearCount;
+      const stampsAfterFrame1 = maskSurface.drawImageCount;
+
+      // Frame 2: forward step to colorProgress = 0.55 -> O(delta) stamps WITHOUT clearing maskSurface!
+      renderer.renderAt(mainCtx, colorBeat.startMs + colorSpan * 0.55);
+      expect(maskSurface.clearCount).toBe(clearsAfterFrame1);
+      expect(maskSurface.drawImageCount).toBeGreaterThan(stampsAfterFrame1);
+
+      // Frame 3: forward step to colorProgress = 0.96 -> triggers [0.88, 1.0] smoothstep seal on paintSurface
+      const sealsBefore = paintSurface.fillRectAlphas.length;
+      renderer.renderAt(mainCtx, colorBeat.startMs + colorSpan * 0.96);
+      expect(paintSurface.fillRectAlphas.length).toBeGreaterThan(sealsBefore);
+
+      // Frame 4: backward scrub to colorProgress = 0.20 -> cleanly clears maskSurface and replays!
+      renderer.renderAt(mainCtx, colorBeat.startMs + colorSpan * 0.2);
+      expect(maskSurface.clearCount).toBe(clearsAfterFrame1 + 1);
+
+      // Dispose releases both maskSurface and paintSurface
+      renderer.dispose();
+      expect(maskSurface.width).toBe(0);
+      expect(paintSurface.width).toBe(0);
     } finally {
       (globalThis as Record<string, unknown>).OffscreenCanvas = origOffscreenCanvas;
       (globalThis as Record<string, unknown>).createImageBitmap = origCreateImageBitmap;

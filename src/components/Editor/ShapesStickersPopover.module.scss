@@ -1,0 +1,207 @@
+// Fumetto Shapes, Image Text & Stamps Popover — Fika ShapePool Ink Gallery
+// variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+@keyframes shapesPoolEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes shapesPoolEnterTop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.popover {
+  @include ink-popover;
+  position: fixed;
+  z-index: 5100;
+  width: 348px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px 12px;
+  outline: none;
+  user-select: none;
+  font-family: $uiFont;
+  transform-origin: top center;
+  animation: shapesPoolEnter 0.15s $inkEase;
+
+  &[data-placement="top"] {
+    transform-origin: bottom center;
+    animation: shapesPoolEnterTop 0.15s $inkEase;
+  }
+}
+
+.tabsHeader {
+  margin-bottom: 10px;
+}
+
+.gridShapes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gridStamps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.gridImageText {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 6px 7px;
+  border: 0;
+  border-radius: 10px;
+  background: $surface;
+  color: $textColor;
+  font-family: $uiFont;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.07);
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase,
+    transform $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.tileActive) {
+    background: $paper;
+    color: $ink;
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px rgba(24, 24, 27, 0.18),
+      0 2px 6px rgba(24, 24, 27, 0.06);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  &.tileActive {
+    background: $paper;
+    color: $ink;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+.imageTextTile {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  text-align: left;
+}
+
+.imageTextPreview {
+  width: 112px;
+  height: 40px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.imageTextMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.imageTextTitle {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: $ink;
+}
+
+.imageTextHint {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: $inkMuted;
+}
+
+.activeDot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: $ink;
+  pointer-events: none;
+}
+
+.artIcon {
+  width: 34px;
+  height: 34px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.stampIcon {
+  width: 30px;
+  height: 30px;
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tileLabel {
+  @include ellipsis-oneline;
+  display: block;
+  max-width: 100%;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: $inkMuted;
+  text-align: center;
+  transition: color $transitionDelayFast $inkEase;
+}
+
+.tile:hover:not(:disabled) .tileLabel,
+.tileActive .tileLabel {
+  color: $ink;
+}
+
+.tileActive .tileLabel {
+  font-weight: 600;
+}

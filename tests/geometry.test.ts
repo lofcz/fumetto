@@ -8,8 +8,16 @@ rs.mock("@/components/Canvas/ComicStage.module.scss", () => ({
 rs.mock("@/components/Canvas/BubbleLayer.module.scss", () => ({
   default: new Proxy({}, { get: (_target, prop) => String(prop) }),
 }));
+rs.mock("@/components/Editor/EditorShell.module.scss", () => ({
+  default: new Proxy({}, { get: (_target, prop) => String(prop) }),
+}));
 
-import { isEditableEventTarget } from "@/components/Canvas/ComicStage";
+import {
+  clampPan,
+  isEditableEventTarget,
+  MIN_VISIBLE_SHEET_PX,
+} from "@/components/Canvas/ComicStage";
+import { TOOL_SPECS, TopBar } from "@/components/Editor/TopBar";
 import { buildInkStrokeSvgPath } from "@/components/Canvas/InkLayer";
 import { computeKnifeCutPreview } from "@/components/Canvas/KnifeOverlay";
 import { PanelView } from "@/components/Canvas/PanelView";
@@ -50,6 +58,7 @@ import {
 } from "@/geometry";
 import { buildLayoutTree, LAYOUT_PRESET_IDS } from "@/model/presets";
 import { createComicStore } from "@/store/comicStore";
+import { createUiStore } from "@/store/uiStore";
 import type {
   ComicPanel,
   ComicStyleOptions,
@@ -1071,5 +1080,153 @@ describe("geometry & canvas regressions (P1/P2/P3 bug-hunt fixes)", () => {
     expect(nanPtPath).not.toContain("NaN");
 
     expect(buildInkStrokeSvgPath([[Number.NaN, Number.NaN]], 5)).toBe("");
+  });
+});
+
+describe("canvas navigation, gutter resize & toolbar regressions", () => {
+  it("clamps pan bounds to keep the sheet reachable at high zoom (2.5x) and centered/bounded at low zoom", () => {
+    const viewport = { width: 956, height: 784 };
+    const pageW = 794;
+    const pageH = 1123;
+
+    // At high zoom (2.5x), extreme pan offsets are clamped so every corner is reachable
+    // while keeping at least MIN_VISIBLE_SHEET_PX of the sheet inside the viewport.
+    const highZoom = 2.5;
+    const scaledW = pageW * highZoom;
+    const scaledH = pageH * highZoom;
+    const posExtreme = clampPan(50_000, 50_000, highZoom, viewport, pageW, pageH);
+    const negExtreme = clampPan(-50_000, -50_000, highZoom, viewport, pageW, pageH);
+
+    expect(posExtreme.panX).toBeGreaterThan((scaledW - viewport.width) / 2);
+    expect(posExtreme.panY).toBeGreaterThan((scaledH - viewport.height) / 2);
+    expect(negExtreme.panX).toBe(-posExtreme.panX);
+    expect(negExtreme.panY).toBe(-posExtreme.panY);
+
+    // Sheet left/top edges stay within [0, viewport - MIN_VISIBLE_SHEET_PX] so >= 120px stays visible
+    const leftEdgeAtMax = viewport.width / 2 - scaledW / 2 + posExtreme.panX;
+    const topEdgeAtMax = viewport.height / 2 - scaledH / 2 + posExtreme.panY;
+    expect(viewport.width - leftEdgeAtMax).toBeGreaterThanOrEqual(
+      MIN_VISIBLE_SHEET_PX - 0.1,
+    );
+    expect(viewport.height - topEdgeAtMax).toBeGreaterThanOrEqual(
+      MIN_VISIBLE_SHEET_PX - 0.1,
+    );
+
+    // Even on a narrow viewport (200x200) at 2.5x zoom, at least 120px of sheet stays visible
+    const narrowViewport = { width: 200, height: 200 };
+    const narrowClamped = clampPan(
+      50_000,
+      50_000,
+      highZoom,
+      narrowViewport,
+      pageW,
+      pageH,
+    );
+    const narrowLeftEdge =
+      narrowViewport.width / 2 - scaledW / 2 + narrowClamped.panX;
+    expect(narrowViewport.width - narrowLeftEdge).toBeGreaterThanOrEqual(
+      MIN_VISIBLE_SHEET_PX - 0.1,
+    );
+
+    // At low zoom where the sheet fits inside the viewport, pan stays tightly bounded / centered
+    const lowZoom = 0.4;
+    expect(clampPan(500, -500, lowZoom, viewport, pageW, pageH)).toEqual({
+      panX: 0,
+      panY: 0,
+    });
+
+    const halfZoom = clampPan(500, -500, 0.5, viewport, pageW, pageH);
+    expect(halfZoom.panX).toBe(0);
+    expect(Math.abs(halfZoom.panY)).toBeLessThanOrEqual(15);
+  });
+
+  it("removes the redundant pan hand tool button from TopBar while preserving select and drawing tools", () => {
+    const toolIds = TOOL_SPECS.map((spec) => spec.id);
+    expect(toolIds).not.toContain("pan");
+    expect(toolIds).toContain("select");
+    expect(toolIds).toContain("bubble");
+    expect(toolIds).toContain("knife");
+
+    const comicStore = createComicStore();
+    const uiStore = createUiStore({ locale: "en" });
+    const html = renderToStaticMarkup(
+      React.createElement(TopBar, {
+        comicStore,
+        uiStore,
+        activePage: comicStore.getState().document.pages[0],
+      }),
+    );
+
+    expect(html).toContain('aria-label="Select"');
+    expect(html).not.toContain('aria-label="Pan Canvas"');
+  });
+
+  it("updates a BSP split node ratio cleanly via panels.updateSplit and supports coalesced undo", () => {
+    const store = createComicStore();
+    const initialPage = store.getState().document.pages[0];
+    const handles = extractGutterHandles(initialPage.frameTree, {
+      pageRect: { x: 0, y: 0, width: 794, height: 1123 },
+      margin: initialPage.margin,
+      gutter: initialPage.gutter,
+    });
+    expect(handles.length).toBeGreaterThan(0);
+
+    const targetHandle = handles[0];
+    const startRatio = targetHandle.ratio;
+    const midRatio = clampSplitRatio(startRatio + 0.1);
+    const finalRatio = clampSplitRatio(startRatio + 0.18);
+    const coalesceKey = `gutter-drag:${initialPage.id}:${targetHandle.splitId}`;
+
+    // Simulate live drag updates coalescing into a single undoable step
+    const r1 = store.getState().execute({
+      type: "panels.updateSplit",
+      payload: {
+        pageId: initialPage.id,
+        splitId: targetHandle.splitId,
+        ratio: midRatio,
+      },
+      meta: {
+        source: "ui",
+        label: "Resize panel gutter",
+        commit: true,
+        coalesceKey,
+      },
+    });
+    expect(r1.ok).toBe(true);
+
+    const r2 = store.getState().execute({
+      type: "panels.updateSplit",
+      payload: {
+        pageId: initialPage.id,
+        splitId: targetHandle.splitId,
+        ratio: finalRatio,
+      },
+      meta: {
+        source: "ui",
+        label: "Resize panel gutter",
+        commit: true,
+        coalesceKey,
+      },
+    });
+    expect(r2.ok).toBe(true);
+
+    const updatedPage = store.getState().document.pages[0];
+    const updatedNode = findFrameNode(updatedPage.frameTree, targetHandle.splitId);
+    expect(updatedNode?.kind).toBe("split");
+    if (updatedNode?.kind === "split") {
+      expect(updatedNode.ratio).toBeCloseTo(finalRatio, 6);
+    }
+
+    // Single undo restores the original split ratio
+    expect(store.getState().undoCount).toBe(1);
+    store.getState().undo();
+    const undoneNode = findFrameNode(
+      store.getState().document.pages[0].frameTree,
+      targetHandle.splitId,
+    );
+    expect(undoneNode?.kind).toBe("split");
+    if (undoneNode?.kind === "split") {
+      expect(undoneNode.ratio).toBeCloseTo(startRatio, 6);
+    }
   });
 });

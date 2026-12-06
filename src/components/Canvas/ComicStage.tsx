@@ -28,17 +28,21 @@ import {
   type UiStore,
 } from "@/store/uiStore";
 import type {
-  FumettoDocument,
   ComicBubble,
   ComicPage,
   ComicSticker,
   EditorTool,
+  FumettoDocument,
+  FumettoLocale,
   ImageTransform,
   Point2D,
   ResolvedPanelGeometry,
 } from "@/types/comic";
+import { sameSnapGuides, type AlignmentGuide } from "@/utils/fikaSnap";
+import { AlignmentLine } from "./AlignmentLine";
 import type { BubbleMutationMeta } from "./BubbleItem";
-import { BubbleLayer } from "./BubbleLayer";
+import { BubbleLayer, isBubblePlacementTool } from "./BubbleLayer";
+import { CanvasScrollbars } from "./CanvasScrollbars";
 import { InkLayer } from "./InkLayer";
 import { KnifeOverlay } from "./KnifeOverlay";
 import { PanelView } from "./PanelView";
@@ -82,6 +86,7 @@ export interface ComicStageProps {
   inkColor?: string;
   inkSize?: number;
   inkOpacity?: number;
+  inkBrush?: import("@/types/comic").InkBrushMode;
   /** Optional toggle for image-pan mode on selected panels. */
   imagePanMode?: boolean;
   /** Optional custom overrides for BubbleLayer / StickerLayer. */
@@ -101,6 +106,23 @@ const MODAL_SELECTOR = 'dialog, [role="dialog"], [aria-modal="true"]';
 
 const EDITABLE_SELECTOR =
   '[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"]';
+
+const SMART_PAN_EXCLUDED_SELECTOR =
+  '[data-bubble-id], [data-sticker-id], [data-fumetto-layer="bubbles"], [data-fumetto-layer="stickers"], [data-fumetto-inline-editor], [data-resize-handle], [data-fumetto-gutter-handle], [data-fumetto-ui-chrome="true"], [data-image-pan-ready="true"]';
+
+export const MIN_VISIBLE_SHEET_PX = 120;
+
+const BACKDROP_PAN_THRESHOLD_PX = 3;
+const PANEL_PAN_THRESHOLD_PX = 5;
+
+const PLACEMENT_HUD_COPY: Readonly<
+  Record<FumettoLocale, { hint: string; cancel: string }>
+> = {
+  en: { hint: "Click on the page to place", cancel: "to cancel" },
+  cs: { hint: "Kliknutím na stránku vložíte", cancel: "zrušit" },
+  sk: { hint: "Kliknutím na stranu vložíte", cancel: "zrušiť" },
+  pl: { hint: "Kliknij na stronę, aby wstawić", cancel: "anuluj" },
+};
 
 const mountedStages = new Map<string, () => HTMLDivElement | null>();
 let activeStageId: string | null = null;
@@ -243,6 +265,72 @@ function clampZoomValue(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
 }
 
+/**
+ * Clamps canvas pan offsets so the user can smoothly pan all the way to every
+ * corner when zoomed in while keeping at least `MIN_VISIBLE_SHEET_PX` of the
+ * comic sheet reachable inside the viewport, and smoothly bounding/centering
+ * the sheet at low zoom.
+ */
+export function clampPan(
+  panX: number,
+  panY: number,
+  zoom: number,
+  viewportRect: { width: number; height: number },
+  pageWidth: number,
+  pageHeight: number,
+): { panX: number; panY: number } {
+  const safePanX = Number.isFinite(panX) ? panX : 0;
+  const safePanY = Number.isFinite(panY) ? panY : 0;
+  if (
+    !Number.isFinite(zoom) ||
+    zoom <= 0 ||
+    !Number.isFinite(viewportRect.width) ||
+    !Number.isFinite(viewportRect.height) ||
+    viewportRect.width <= 0 ||
+    viewportRect.height <= 0 ||
+    !Number.isFinite(pageWidth) ||
+    !Number.isFinite(pageHeight) ||
+    pageWidth <= 0 ||
+    pageHeight <= 0
+  ) {
+    return {
+      panX: Math.round(safePanX * 10) / 10,
+      panY: Math.round(safePanY * 10) / 10,
+    };
+  }
+
+  const scaledWidth = pageWidth * zoom;
+  const scaledHeight = pageHeight * zoom;
+
+  const computeAxisMaxPan = (vpSize: number, scaledSize: number): number => {
+    const minVisible = Math.min(MIN_VISIBLE_SHEET_PX, scaledSize, vpSize);
+    const keepReachableMax = Math.max(0, (vpSize + scaledSize) / 2 - minVisible);
+    const desiredMax = Math.max(
+      0,
+      (scaledSize - vpSize) / 2 + MIN_VISIBLE_SHEET_PX,
+    );
+    return Math.min(desiredMax, keepReachableMax);
+  };
+
+  const maxPanX =
+    Math.floor(computeAxisMaxPan(viewportRect.width, scaledWidth) * 10) / 10;
+  const maxPanY =
+    Math.floor(computeAxisMaxPan(viewportRect.height, scaledHeight) * 10) / 10;
+
+  const clampedX = Math.min(maxPanX, Math.max(-maxPanX, safePanX));
+  const clampedY = Math.min(maxPanY, Math.max(-maxPanY, safePanY));
+
+  const roundTenth = (v: number): number => {
+    const rounded = Math.round(v * 10) / 10;
+    return rounded === 0 ? 0 : rounded;
+  };
+
+  return {
+    panX: roundTenth(clampedX),
+    panY: roundTenth(clampedY),
+  };
+}
+
 function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null): void {
   if (!ref) return;
   if (typeof ref === "function") {
@@ -266,6 +354,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   inkColor = "#18181b",
   inkSize = 5,
   inkOpacity = 1,
+  inkBrush = "g-pen",
   imagePanMode = false,
   renderBubbleLayer,
   bubbleLayer,
@@ -281,9 +370,15 @@ export const ComicStage: React.FC<ComicStageProps> = ({
 
   const [spacePanActive, setSpacePanActive] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
+  const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
+  const [viewportSize, setViewportSize] = useState<{
+    width: number;
+    height: number;
+  }>({ width: 0, height: 0 });
   const [activeGutterId, setActiveGutterId] = useState<string | null>(null);
   const [draggingGutter, setDraggingGutter] = useState<{
     pointerId: number;
+    pageId: string;
     handle: GutterHandle;
     startRatio: number;
     ratio: number;
@@ -291,6 +386,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   } | null>(null);
   const draggingGutterRef = useRef<{
     pointerId: number;
+    pageId: string;
     handle: GutterHandle;
     startRatio: number;
     ratio: number;
@@ -298,11 +394,14 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   } | null>(null);
 
   const panDragRef = useRef<{
+    mode: "pending" | "active";
+    kind: "forced" | "backdrop" | "panel";
     pointerId: number;
     startClientX: number;
     startClientY: number;
     startPanX: number;
     startPanY: number;
+    threshold: number;
   } | null>(null);
 
   const storeDocument = useStore(comicStore, (s) => s.document);
@@ -311,6 +410,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   const activePageId = useStore(uiStore, (s) => s.activePageId);
   const activePageIndex = useStore(uiStore, (s) => s.activePageIndex);
   const activeTool = useStore(uiStore, (s) => s.activeTool);
+  const pendingBubbleVariant = useStore(uiStore, (s) => s.pendingBubbleVariant);
   const selectedPanelId = useStore(uiStore, (s) => s.selectedPanelId);
   const selectedBubbleIds = useStore(uiStore, (s) => s.selectedBubbleIds);
   const selectedStickerId = useStore(uiStore, (s) => s.selectedStickerId);
@@ -341,7 +441,19 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   const resetViewport = useStore(uiStore, (s) => s.resetViewport);
 
   const i18nCtx = useI18nContext();
-  const LL = i18nCtx?.LL?.stage ? i18nCtx.LL : getLL(locale ?? document.locale);
+  const effectiveLocale: FumettoLocale = locale ?? document.locale ?? "en";
+  const LL = i18nCtx?.LL?.stage ? i18nCtx.LL : getLL(effectiveLocale);
+  const placementHudCopy =
+    PLACEMENT_HUD_COPY[effectiveLocale] ?? PLACEMENT_HUD_COPY.en;
+
+  const handleAlignmentGuidesChange = useCallback(
+    (nextGuides: AlignmentGuide[]) => {
+      setAlignmentGuides((prev) =>
+        sameSnapGuides(prev, nextGuides) ? prev : nextGuides,
+      );
+    },
+    [],
+  );
 
   const dispatchCommand = useCallback(
     <T extends ComicCommandType>(command: ComicCommandEnvelope<T>) => {
@@ -362,12 +474,72 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     return document.pages[activePageIndex] ?? document.pages[0];
   }, [explicitPage, activePageId, activePageIndex, document.pages]);
 
+  const activePageRef = useRef<ComicPage | undefined>(activePage);
+  const dispatchCommandRef = useRef(dispatchCommand);
+  useEffect(() => {
+    activePageRef.current = activePage;
+    dispatchCommandRef.current = dispatchCommand;
+  }, [activePage, dispatchCommand]);
+
+  // Clear any active snap guides when page or tool changes
+  useEffect(() => {
+    setAlignmentGuides((prev) => (prev.length === 0 ? prev : []));
+  }, [activePage?.id, activeTool]);
+
   const formatSpec = useMemo(
     () => getPageFormat(document.format),
     [document.format],
   );
   const pageWidth = formatSpec.width;
   const pageHeight = formatSpec.height;
+
+  const isSheetOverflowing =
+    viewportSize.width > 0 &&
+    viewportSize.height > 0 &&
+    (pageWidth * zoom > viewportSize.width + 1 ||
+      pageHeight * zoom > viewportSize.height + 1);
+
+  // Track viewport size for smart pan bounds clamping and backdrop grab affordance
+  useEffect(() => {
+    const node = viewportRef.current;
+    if (!node) return;
+    const updateSize = () => {
+      const rect = node.getBoundingClientRect();
+      setViewportSize((prev) =>
+        Math.abs(prev.width - rect.width) < 0.5 &&
+        Math.abs(prev.height - rect.height) < 0.5
+          ? prev
+          : { width: rect.width, height: rect.height },
+      );
+    };
+    updateSize();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateSize);
+      return () => window.removeEventListener("resize", updateSize);
+    }
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  // Keep pan smoothly bounded when zoom, viewport size, or page dimensions change
+  useEffect(() => {
+    if (viewportSize.width <= 0 || viewportSize.height <= 0) return;
+    const clamped = clampPan(
+      panX,
+      panY,
+      zoom,
+      viewportSize,
+      pageWidth,
+      pageHeight,
+    );
+    if (
+      Math.abs(clamped.panX - panX) > 0.05 ||
+      Math.abs(clamped.panY - panY) > 0.05
+    ) {
+      setViewport(clamped);
+    }
+  }, [panX, panY, zoom, viewportSize, pageWidth, pageHeight, setViewport]);
 
   const resolvedPanels = useMemo(() => {
     if (!activePage) return [];
@@ -407,20 +579,37 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     [sheetRef],
   );
 
-  // Wheel zoom (Ctrl/Meta + wheel), wheel pan, and pinch zoom via @use-gesture/react
+  const handleScrollbarPan = useCallback(
+    (dx: number, dy: number) => {
+      const current = uiStore.getState();
+      const rect = viewportRef.current?.getBoundingClientRect() ?? viewportSize;
+      const clamped = clampPan(
+        current.panX + dx,
+        current.panY + dy,
+        current.zoom,
+        rect,
+        pageWidth,
+        pageHeight,
+      );
+      setViewport(clamped);
+    },
+    [uiStore, viewportSize, pageWidth, pageHeight, setViewport],
+  );
+
+  // Wheel zoom (Ctrl/Meta + wheel), wheel pan (incl. Shift+wheel horizontal), and pinch zoom via @use-gesture/react
   useGesture(
     {
-      onWheel: ({ event, delta: [dx, dy], ctrlKey, metaKey }) => {
+      onWheel: ({ event, delta: [rawDx, rawDy], ctrlKey, metaKey }) => {
         if (!viewportRef.current) return;
         event.preventDefault();
 
         const current = uiStore.getState();
+        const rect = viewportRef.current.getBoundingClientRect();
         if (ctrlKey || metaKey) {
-          const rect = viewportRef.current.getBoundingClientRect();
           const cursorOffsetX = event.clientX - (rect.left + rect.width / 2);
           const cursorOffsetY = event.clientY - (rect.top + rect.height / 2);
 
-          const factor = Math.exp(-dy * 0.004);
+          const factor = Math.exp(-rawDy * 0.004);
           const nextZoom = clampZoomValue(current.zoom * factor);
           if (Math.abs(nextZoom - current.zoom) < 1e-4) return;
 
@@ -429,16 +618,38 @@ export const ComicStage: React.FC<ComicStageProps> = ({
             cursorOffsetX - (cursorOffsetX - current.panX) * scaleRatio;
           const nextPanY =
             cursorOffsetY - (cursorOffsetY - current.panY) * scaleRatio;
+          const clamped = clampPan(
+            nextPanX,
+            nextPanY,
+            nextZoom,
+            rect,
+            pageWidth,
+            pageHeight,
+          );
 
           setViewport({
             zoom: nextZoom,
-            panX: Math.round(nextPanX * 10) / 10,
-            panY: Math.round(nextPanY * 10) / 10,
+            panX: clamped.panX,
+            panY: clamped.panY,
           });
         } else {
+          let dx = rawDx;
+          let dy = rawDy;
+          if (event.shiftKey && dx === 0 && dy !== 0) {
+            dx = dy;
+            dy = 0;
+          }
+          const clamped = clampPan(
+            current.panX - dx,
+            current.panY - dy,
+            current.zoom,
+            rect,
+            pageWidth,
+            pageHeight,
+          );
           setViewport({
-            panX: Math.round((current.panX - dx) * 10) / 10,
-            panY: Math.round((current.panY - dy) * 10) / 10,
+            panX: clamped.panX,
+            panY: clamped.panY,
           });
         }
       },
@@ -460,11 +671,19 @@ export const ComicStage: React.FC<ComicStageProps> = ({
           cursorOffsetX - (cursorOffsetX - current.panX) * scaleRatio;
         const nextPanY =
           cursorOffsetY - (cursorOffsetY - current.panY) * scaleRatio;
+        const clamped = clampPan(
+          nextPanX,
+          nextPanY,
+          nextZoom,
+          rect,
+          pageWidth,
+          pageHeight,
+        );
 
         setViewport({
           zoom: nextZoom,
-          panX: Math.round(nextPanX * 10) / 10,
-          panY: Math.round(nextPanY * 10) / 10,
+          panX: clamped.panX,
+          panY: clamped.panY,
         });
       },
     },
@@ -502,11 +721,11 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     draggingGutterRef.current = null;
     setDraggingGutter(null);
     setActiveGutterId(null);
-    if (activePage && drag.ratio !== drag.startRatio) {
-      dispatchCommand({
+    if (drag.ratio !== drag.startRatio) {
+      dispatchCommandRef.current({
         type: "panels.updateSplit",
         payload: {
-          pageId: activePage.id,
+          pageId: drag.pageId,
           splitId: drag.handle.splitId,
           ratio: drag.startRatio,
         },
@@ -514,11 +733,11 @@ export const ComicStage: React.FC<ComicStageProps> = ({
           source: "ui",
           label: "Resize panel gutter",
           commit: true,
-          coalesceKey: `gutter-drag:${activePage.id}:${drag.handle.splitId}`,
+          coalesceKey: `gutter-drag:${drag.pageId}:${drag.handle.splitId}`,
         },
       });
     }
-  }, [activePage, dispatchCommand]);
+  }, []);
 
   // Clear stuck gutter drag if readOnly toggles, tool switches, or active page changes mid-drag
   const canDragGutters = !readOnly && activeTool === "select";
@@ -739,40 +958,126 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     rollbackActiveGutterDrag,
   ]);
 
-  // Capture-phase pan interception so Space-pan, Pan-tool, and middle-mouse drag work over all children
+  // Capture-phase pan interception:
+  // 1) Space-pan, programmatic Pan-tool, and middle-mouse drag pan immediately from anywhere.
+  // 2) In default "select" mode, dragging the stage backdrop (>=3px) pans, while a click (<3px) clears selection.
+  // 3) In default "select" mode when zoomed in, dragging a non-draggable panel surface (>=5px) pans seamlessly.
   const handleViewportPointerDownCapture = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       activeStageId = stageId;
-      const shouldPan =
+      const shouldForcePan =
         e.button === 1 ||
         (e.button === 0 && (spacePanActive || activeTool === "pan"));
 
-      if (!shouldPan) return;
-
-      e.preventDefault();
-      e.stopPropagation();
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore synthetic/detached pointer capture errors
+      if (shouldForcePan) {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic/detached pointer capture errors
+        }
+        const current = uiStore.getState();
+        panDragRef.current = {
+          mode: "active",
+          kind: "forced",
+          pointerId: e.pointerId,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startPanX: current.panX,
+          startPanY: current.panY,
+          threshold: 0,
+        };
+        setIsPanning(true);
+        return;
       }
+
+      if (e.button !== 0 || activeTool !== "select") {
+        return;
+      }
+
       const current = uiStore.getState();
+      const isBackdropTarget =
+        e.target === viewportRef.current || e.target === internalSheetRef.current;
+
+      if (isBackdropTarget) {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic/detached pointer capture errors
+        }
+        panDragRef.current = {
+          mode: "pending",
+          kind: "backdrop",
+          pointerId: e.pointerId,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startPanX: current.panX,
+          startPanY: current.panY,
+          threshold: BACKDROP_PAN_THRESHOLD_PX,
+        };
+        return;
+      }
+
+      // Smart panel-surface drag-to-pan when the sheet overflows the viewport
+      if (imagePanMode || !isSheetOverflowing) {
+        return;
+      }
+      const nativeEvent = e.nativeEvent;
+      if (
+        isEditableEventTarget(nativeEvent, current.editingBubbleId) ||
+        isInteractiveControlTarget(nativeEvent)
+      ) {
+        return;
+      }
+      const targetEl = resolveDeepElement(nativeEvent);
+      if (!targetEl || targetEl.closest(SMART_PAN_EXCLUDED_SELECTOR)) {
+        return;
+      }
+      const panelFrameEl = targetEl.closest("[data-panel-id]");
+      if (!panelFrameEl) {
+        return;
+      }
+      const panelId = panelFrameEl.getAttribute("data-panel-id");
+      const panel = panelId ? activePageRef.current?.panels[panelId] : undefined;
+      if (
+        e.shiftKey &&
+        !readOnly &&
+        panelId !== null &&
+        current.selectedPanelId === panelId &&
+        Boolean(panel?.imageUrl)
+      ) {
+        // Yield to PanelView's Shift+drag image panning
+        return;
+      }
+
       panDragRef.current = {
+        mode: "pending",
+        kind: "panel",
         pointerId: e.pointerId,
         startClientX: e.clientX,
         startClientY: e.clientY,
         startPanX: current.panX,
         startPanY: current.panY,
+        threshold: PANEL_PAN_THRESHOLD_PX,
       };
-      setIsPanning(true);
     },
-    [stageId, spacePanActive, activeTool, uiStore],
+    [
+      stageId,
+      spacePanActive,
+      activeTool,
+      uiStore,
+      imagePanMode,
+      isSheetOverflowing,
+      readOnly,
+    ],
   );
 
-  // Bubble-phase backdrop click clears selection when not handled by child elements
+  // Bubble-phase backdrop click clears selection in non-select tools (select mode clears on <3px pointerup)
   const handleViewportPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (
+        activeTool !== "select" &&
         e.button === 0 &&
         (e.target === viewportRef.current ||
           e.target === internalSheetRef.current)
@@ -780,7 +1085,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
         clearSelection();
       }
     },
-    [clearSelection],
+    [activeTool, clearSelection],
   );
 
   const handleViewportFocusCapture = useCallback(() => {
@@ -809,15 +1114,48 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     (e: React.PointerEvent<HTMLDivElement>) => {
       const drag = panDragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
+
+      // Clean up orphaned non-captured pending drags if mouse button was released outside viewport
+      if (drag.mode === "pending" && e.buttons === 0) {
+        panDragRef.current = null;
+        return;
+      }
+
+      const dx = e.clientX - drag.startClientX;
+      const dy = e.clientY - drag.startClientY;
+
+      if (drag.mode === "pending") {
+        if (Math.hypot(dx, dy) < drag.threshold) {
+          return;
+        }
+        drag.mode = "active";
+        try {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore synthetic/detached pointer capture errors
+        }
+        setIsPanning(true);
+      }
+
       e.preventDefault();
-      const nextPanX = drag.startPanX + (e.clientX - drag.startClientX);
-      const nextPanY = drag.startPanY + (e.clientY - drag.startClientY);
-      setViewport({
-        panX: Math.round(nextPanX * 10) / 10,
-        panY: Math.round(nextPanY * 10) / 10,
-      });
+      const current = uiStore.getState();
+      const rect = viewportRef.current?.getBoundingClientRect() ?? {
+        width: 0,
+        height: 0,
+      };
+      const clamped = clampPan(
+        drag.startPanX + dx,
+        drag.startPanY + dy,
+        current.zoom,
+        rect,
+        pageWidth,
+        pageHeight,
+      );
+      setViewport(clamped);
     },
-    [setViewport],
+    [uiStore, pageWidth, pageHeight, setViewport],
   );
 
   const finishViewportPan = useCallback(
@@ -832,7 +1170,30 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       } catch {
         // Ignore release errors on detached pointers
       }
-      setIsPanning(false);
+      if (drag.mode === "active") {
+        setIsPanning(false);
+      } else if (drag.kind === "backdrop") {
+        clearSelection();
+      }
+    },
+    [clearSelection],
+  );
+
+  const cancelViewportPan = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = panDragRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      panDragRef.current = null;
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors on detached pointers
+      }
+      if (drag.mode === "active") {
+        setIsPanning(false);
+      }
     },
     [],
   );
@@ -1071,7 +1432,8 @@ export const ComicStage: React.FC<ComicStageProps> = ({
 
   const handleGutterPointerDown = useCallback(
     (handle: GutterHandle, e: React.PointerEvent<SVGLineElement>) => {
-      if (readOnly || activeTool !== "select" || e.button !== 0) return;
+      const page = activePageRef.current;
+      if (readOnly || activeTool !== "select" || e.button !== 0 || !page) return;
       e.stopPropagation();
       e.preventDefault();
       try {
@@ -1085,6 +1447,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
         : 0;
       const nextDrag = {
         pointerId: e.pointerId,
+        pageId: page.id,
         handle,
         startRatio: handle.ratio,
         ratio: handle.ratio,
@@ -1100,7 +1463,13 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   const handleGutterPointerMove = useCallback(
     (e: React.PointerEvent<SVGLineElement>) => {
       const drag = draggingGutterRef.current;
-      if (!drag || drag.pointerId !== e.pointerId || !activePage) {
+      const page = activePageRef.current;
+      if (
+        !drag ||
+        drag.pointerId !== e.pointerId ||
+        !page ||
+        page.id !== drag.pageId
+      ) {
         return;
       }
       e.stopPropagation();
@@ -1117,10 +1486,10 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       const updated = { ...drag, ratio: nextRatio };
       draggingGutterRef.current = updated;
       setDraggingGutter(updated);
-      dispatchCommand({
+      dispatchCommandRef.current({
         type: "panels.updateSplit",
         payload: {
-          pageId: activePage.id,
+          pageId: drag.pageId,
           splitId: drag.handle.splitId,
           ratio: nextRatio,
         },
@@ -1128,17 +1497,23 @@ export const ComicStage: React.FC<ComicStageProps> = ({
           source: "ui",
           label: "Resize panel gutter",
           commit: true,
-          coalesceKey: `gutter-drag:${activePage.id}:${drag.handle.splitId}`,
+          coalesceKey: `gutter-drag:${drag.pageId}:${drag.handle.splitId}`,
         },
       });
     },
-    [activePage, clientToSheetPoint, dispatchCommand],
+    [clientToSheetPoint],
   );
 
   const finishGutterDrag = useCallback(
     (e: React.PointerEvent<SVGLineElement>) => {
       const drag = draggingGutterRef.current;
-      if (!drag || drag.pointerId !== e.pointerId || !activePage) {
+      const page = activePageRef.current;
+      if (
+        !drag ||
+        drag.pointerId !== e.pointerId ||
+        !page ||
+        page.id !== drag.pageId
+      ) {
         return;
       }
       e.stopPropagation();
@@ -1150,14 +1525,14 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       } catch {
         // Ignore release errors on detached pointers
       }
-      const { handle, ratio, startRatio } = drag;
+      const { handle, ratio, startRatio, pageId } = drag;
       setDraggingGutter(null);
       setActiveGutterId(null);
       if (ratio !== startRatio) {
-        dispatchCommand({
+        dispatchCommandRef.current({
           type: "panels.updateSplit",
           payload: {
-            pageId: activePage.id,
+            pageId,
             splitId: handle.splitId,
             ratio,
           },
@@ -1165,12 +1540,12 @@ export const ComicStage: React.FC<ComicStageProps> = ({
             source: "ui",
             label: "Resize panel gutter",
             commit: true,
-            coalesceKey: `gutter-drag:${activePage.id}:${handle.splitId}`,
+            coalesceKey: `gutter-drag:${pageId}:${handle.splitId}`,
           },
         });
       }
     },
-    [activePage, dispatchCommand],
+    [],
   );
 
   const cancelGutterDrag = useCallback(
@@ -1238,11 +1613,13 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       themeId={document.themeId}
       panels={resolvedPanels}
       activeTool={activeTool}
+      pendingBubbleVariant={pendingBubbleVariant}
       selectedBubbleIds={selectedBubbleIds}
       editingBubbleId={editingBubbleId}
       zoom={zoom}
       readOnly={readOnly}
       snapToGuides={snapToGuides}
+      onAlignmentGuidesChange={handleAlignmentGuidesChange}
       onSelectBubble={selectBubble}
       onSetEditingBubbleId={setEditingBubbleId}
       onSetActiveTool={setActiveTool}
@@ -1268,6 +1645,8 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       selectedStickerId={selectedStickerId}
       zoom={zoom}
       readOnly={readOnly}
+      snapToGuides={snapToGuides}
+      onAlignmentGuidesChange={handleAlignmentGuidesChange}
       onSelectSticker={selectSticker}
       onSetActiveTool={setActiveTool}
       onCreateSticker={handleCreateSticker}
@@ -1276,6 +1655,12 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       onDeleteSticker={handleDeleteSticker}
     />
   );
+
+  const sheetLeft = (viewportSize.width - pageWidth * zoom) / 2 + panX;
+  const sheetTop = (viewportSize.height - pageHeight * zoom) / 2 + panY;
+  const isPlacementToolActive =
+    !readOnly &&
+    (isBubblePlacementTool(activeTool) || activeTool === "sticker");
 
   return (
     <div
@@ -1289,13 +1674,16 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       data-tool={activeTool}
       data-show-grid={showGrid ? "true" : undefined}
       data-space-pan={spacePanActive ? "true" : undefined}
+      data-can-pan={
+        activeTool === "select" && isSheetOverflowing ? "true" : undefined
+      }
       data-panning={isPanning ? "true" : undefined}
       onPointerDownCapture={handleViewportPointerDownCapture}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
       onPointerUp={finishViewportPan}
-      onPointerCancel={finishViewportPan}
-      onLostPointerCapture={finishViewportPan}
+      onPointerCancel={cancelViewportPan}
+      onLostPointerCapture={cancelViewportPan}
       onFocusCapture={handleViewportFocusCapture}
       onDragOver={handleViewportDragOver}
       onDrop={handleViewportDrop}
@@ -1361,9 +1749,28 @@ export const ComicStage: React.FC<ComicStageProps> = ({
               aria-hidden="true"
             >
               {gutterHandles.map((handle) => {
-                const isActive =
-                  activeGutterId === handle.splitId ||
+                const isDraggingThis =
                   draggingGutter?.handle.splitId === handle.splitId;
+                const isActive =
+                  activeGutterId === handle.splitId || isDraggingThis;
+                const dx = handle.end.x - handle.start.x;
+                const dy = handle.end.y - handle.start.y;
+                const length = Math.hypot(dx, dy);
+                const angleDeg =
+                  length > 1e-6
+                    ? (Math.atan2(dy, dx) * 180) / Math.PI
+                    : handle.direction === "horizontal"
+                      ? 0
+                      : 90;
+                const safeZoom = Math.max(
+                  0.35,
+                  Number.isFinite(zoom) ? zoom : 1,
+                );
+                const pillLength = Math.min(
+                  34 / safeZoom,
+                  Math.max(10 / safeZoom, length * 0.28),
+                );
+                const pillThickness = 7 / safeZoom;
                 return (
                   <g key={handle.splitId}>
                     <line
@@ -1373,6 +1780,19 @@ export const ComicStage: React.FC<ComicStageProps> = ({
                       y2={handle.end.y}
                       className={styles.gutterVisualLine}
                       data-active={isActive ? "true" : undefined}
+                      data-dragging={isDraggingThis ? "true" : undefined}
+                    />
+                    <rect
+                      x={-pillLength / 2}
+                      y={-pillThickness / 2}
+                      width={pillLength}
+                      height={pillThickness}
+                      rx={pillThickness / 2}
+                      ry={pillThickness / 2}
+                      transform={`translate(${handle.midpoint.x} ${handle.midpoint.y}) rotate(${angleDeg})`}
+                      className={styles.gutterGripPill}
+                      data-active={isActive ? "true" : undefined}
+                      data-dragging={isDraggingThis ? "true" : undefined}
                     />
                     <line
                       x1={handle.start.x}
@@ -1380,10 +1800,11 @@ export const ComicStage: React.FC<ComicStageProps> = ({
                       x2={handle.end.x}
                       y2={handle.end.y}
                       className={styles.gutterHitLine}
+                      data-fumetto-gutter-handle={handle.splitId}
                       data-direction={handle.direction}
                       onPointerEnter={() => setActiveGutterId(handle.splitId)}
                       onPointerLeave={() => {
-                        if (!draggingGutter) setActiveGutterId(null);
+                        if (!draggingGutterRef.current) setActiveGutterId(null);
                       }}
                       onPointerDown={(e) => handleGutterPointerDown(handle, e)}
                       onPointerMove={handleGutterPointerMove}
@@ -1424,6 +1845,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
             strokeColor={inkColor}
             strokeSize={inkSize}
             strokeOpacity={inkOpacity}
+            brushMode={inkBrush}
             readOnly={readOnly}
             comicStore={comicStore}
             onExecuteCommand={dispatchCommand}
@@ -1446,7 +1868,56 @@ export const ComicStage: React.FC<ComicStageProps> = ({
         </div>
       </div>
 
-      {/* Contextual Ink HUD hint bar for Knife and Ink tools */}
+      {/* Unscaled screen-space Fika AlignmentLine snap guides aligned to the comic sheet */}
+      {alignmentGuides.length > 0 ? (
+        <div
+          className={styles.alignmentGuidesOverlay}
+          data-fumetto-ui-chrome="true"
+          style={{
+            left: `${sheetLeft}px`,
+            top: `${sheetTop}px`,
+            width: `${pageWidth * zoom}px`,
+            height: `${pageHeight * zoom}px`,
+          }}
+        >
+          {alignmentGuides.map((guide, index) => (
+            <AlignmentLine
+              key={`${guide.type}-${guide.kind}-${index}`}
+              type={guide.type}
+              axis={guide.axis}
+              length={guide.length}
+              canvasScale={zoom}
+              kind={guide.kind}
+              marks={guide.marks}
+              label={guide.label}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {/* Minimal Fika CanvasScrollbars when zoomed sheet overflows viewport */}
+      <CanvasScrollbars
+        canvasRef={viewportRef}
+        viewportStyles={{
+          left: sheetLeft,
+          top: sheetTop,
+          width: pageWidth,
+          height: pageHeight,
+        }}
+        canvasScale={zoom}
+        pan={handleScrollbarPan}
+      />
+
+      {/* Contextual Ink HUD hint bar for placement, Knife, and Ink tools */}
+      {isPlacementToolActive ? (
+        <div className={styles.stageHudPill} data-fumetto-ui-chrome="true">
+          <span>{placementHudCopy.hint}</span>
+          <span className={styles.stageHudDivider} aria-hidden="true" />
+          <kbd className={styles.stageHudKbd}>Esc</kbd>
+          <span>{placementHudCopy.cancel}</span>
+        </div>
+      ) : null}
+
       {!readOnly && activeTool === "knife" ? (
         <div className={styles.stageHudPill} data-fumetto-ui-chrome="true">
           <span>{LL.stage.knifeHint()}</span>

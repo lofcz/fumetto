@@ -1,7 +1,33 @@
-import { Plus, Trash2, Upload, User, Users, X } from "lucide-react";
+import {
+  ChevronDown,
+  Link2,
+  Plus,
+  Trash2,
+  Upload,
+  User,
+  Users,
+  X,
+} from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { useStore, type StoreApi, type UseBoundStore } from "zustand";
+import {
+  InkInput,
+  InkModal,
+  InkScrollArea,
+  InkTextarea,
+} from "@/components/ui";
+import { InkColorPicker } from "@/components/ui/InkColorPicker";
+import { useEmbedPortalContainer } from "@/embed/EmbedRoot";
 import { getLL } from "@/i18n/getLL";
 import { useI18nContext } from "@/i18n/useI18n";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
@@ -12,7 +38,7 @@ import type {
 } from "@/store/commands";
 import { useUiStore, type UiStore } from "@/store/uiStore";
 import type { CharacterSheet } from "@/types/comic";
-import styles from "./EditorShell.module.scss";
+import styles from "./CharacterBibleModal.module.scss";
 
 export interface CharacterBibleModalProps {
   open: boolean;
@@ -46,7 +72,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
         reject(new Error("Could not read image file"));
       }
     };
-    reader.onerror = () => reject(reader.error ?? new Error("File read failed"));
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("File read failed"));
     reader.readAsDataURL(file);
   });
 }
@@ -58,12 +85,168 @@ function getInitials(name: string): string {
   return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
 }
 
-export const CharacterBibleModal: React.FC<CharacterBibleModalProps> = (props) => {
-  if (!props.open) return null;
-  return <CharacterBibleDialog {...props} />;
+function resolvePopoverPortalTarget(
+  embedPortal: HTMLElement | null,
+  anchorEl: HTMLElement | null,
+): HTMLElement | null {
+  if (embedPortal?.isConnected) return embedPortal;
+  if (typeof document === "undefined") return null;
+
+  const embedRoot = anchorEl?.closest(".fumetto-embed-root");
+  if (embedRoot instanceof HTMLElement) {
+    const scoped = embedRoot.querySelector<HTMLElement>(
+      ":scope > .fumetto-embed-portal",
+    );
+    if (scoped?.isConnected) return scoped;
+    return embedRoot;
+  }
+
+  const shell = document.getElementById("fumetto-shell");
+  if (shell instanceof HTMLElement) return shell;
+  return document.body;
+}
+
+interface PaletteColorTriggerProps {
+  value: string;
+  onChange: (hex: string) => void;
+  open: boolean;
+  onOpenChange: (next: boolean) => void;
+  disabled?: boolean;
+  ariaLabel: string;
+}
+
+const PaletteColorTrigger: React.FC<PaletteColorTriggerProps> = ({
+  value,
+  onChange,
+  open,
+  onOpenChange,
+  disabled = false,
+  ariaLabel,
+}) => {
+  const embedPortal = useEmbedPortalContainer();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
+
+  const updatePosition = useCallback(() => {
+    const anchor = triggerRef.current;
+    if (!anchor || typeof window === "undefined") return;
+    const rect = anchor.getBoundingClientRect();
+    const popW = 248;
+    const popH = 296;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const left = Math.max(12, Math.min(rect.left, vw - popW - 12));
+    const spaceBelow = vh - rect.bottom - 12;
+    const top =
+      spaceBelow >= popH || rect.top < popH + 12
+        ? Math.min(vh - popH - 12, Math.max(12, rect.bottom + 6))
+        : Math.max(12, rect.top - popH - 6);
+    setPos({ top, left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    setPortalTarget(resolvePopoverPortalTarget(embedPortal, triggerRef.current));
+    updatePosition();
+  }, [open, embedPortal, updatePosition]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        popoverRef.current?.contains(target) ||
+        triggerRef.current?.contains(target)
+      ) {
+        return;
+      }
+      onOpenChange(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        const swallowEscapeKeyUp = (upEvent: KeyboardEvent) => {
+          if (upEvent.key === "Escape") {
+            upEvent.stopPropagation();
+          }
+        };
+        window.addEventListener("keyup", swallowEscapeKeyUp, {
+          capture: true,
+          once: true,
+        });
+        onOpenChange(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    window.addEventListener("pointerdown", handlePointerDown, true);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown, true);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, onOpenChange, updatePosition]);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        className={styles.colorTriggerBtn}
+        aria-label={ariaLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-tooltip={ariaLabel}
+        data-tooltip-placement="top"
+        onClick={() => onOpenChange(!open)}
+      >
+        <span
+          className={styles.colorTriggerSwatch}
+          style={{ backgroundColor: value }}
+          aria-hidden="true"
+        />
+        <span>{value.toUpperCase()}</span>
+        <ChevronDown
+          size={12}
+          className={styles.colorTriggerChevron}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && portalTarget
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              className={styles.colorPopover}
+              role="dialog"
+              aria-label={ariaLabel}
+              style={{ top: pos.top, left: pos.left }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <InkColorPicker value={value} onChange={onChange} />
+            </div>,
+            portalTarget,
+          )
+        : null}
+    </>
+  );
 };
 
-const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
+export const CharacterBibleModal: React.FC<CharacterBibleModalProps> = ({
+  open,
   onClose,
   comicStore = useComicStore,
   uiStore = useUiStore,
@@ -91,6 +274,16 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
     value: string;
   } | null>(null);
   const [newColor, setNewColor] = useState("#2563eb");
+  const [colorPopoverOpen, setColorPopoverOpen] = useState(false);
+
+  const handleClose = useCallback(() => {
+    setAliasesEdit(null);
+    setRefUrlEdit(null);
+    setColorPopoverOpen(false);
+    onClose();
+  }, [onClose]);
+
+  const effectiveColorPopoverOpen = open && colorPopoverOpen;
 
   // Keep selectedId pointing at an existing character
   const activeCharacter: CharacterSheet | null = useMemo(() => {
@@ -110,18 +303,6 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
     activeCharacter && refUrlEdit?.charId === activeCharacter.id
       ? refUrlEdit.value
       : (activeCharacter?.referenceImageUrl ?? "");
-
-  // Close on Escape
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
 
   // Count how many panels across all pages reference each character
   const panelCountByCharId = useMemo(() => {
@@ -236,6 +417,17 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
     });
   }, [activeCharacter, readOnly, aliasesDraft, handleUpdateCharacter]);
 
+  const handleCommitRefUrl = useCallback(() => {
+    if (!activeCharacter || readOnly) return;
+    const trimmed = refUrlDraft.trim();
+    setRefUrlEdit(null);
+    if (trimmed !== (activeCharacter.referenceImageUrl ?? "")) {
+      handleUpdateCharacter(activeCharacter.id, {
+        referenceImageUrl: trimmed || undefined,
+      });
+    }
+  }, [activeCharacter, readOnly, refUrlDraft, handleUpdateCharacter]);
+
   const handleAddPaletteColor = useCallback(
     (colorHex: string) => {
       if (!activeCharacter || readOnly) return;
@@ -253,7 +445,9 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
   const handleRemovePaletteColor = useCallback(
     (colorHex: string) => {
       if (!activeCharacter || readOnly) return;
-      const next = (activeCharacter.palette ?? []).filter((c) => c !== colorHex);
+      const next = (activeCharacter.palette ?? []).filter(
+        (c) => c !== colorHex,
+      );
       handleUpdateCharacter(activeCharacter.id, {
         palette: next.length > 0 ? next : undefined,
       });
@@ -262,86 +456,96 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
   );
 
   return (
-    <div
-      className={styles.modalBackdrop}
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
+    <InkModal
+      visible={open}
+      width={780}
+      closeButton={false}
+      closeOnClickMask={!effectiveColorPopoverOpen}
+      closeOnEsc={!effectiveColorPopoverOpen}
+      ariaLabelledBy={titleId}
+      className={styles.modalWrap}
+      contentStyle={{ padding: 0 }}
+      onClose={handleClose}
     >
-      <div
-        className={styles.modalDialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
-        <div className={styles.modalHeader}>
-          <div className={styles.modalTitleWrap}>
-            <Users size={18} strokeWidth={2} />
-            <h2 id={titleId} className={styles.modalTitle}>
+      <div className={styles.dialogShell}>
+        <div className={styles.header}>
+          <div className={styles.titleWrap}>
+            <span className={styles.titleIcon} aria-hidden="true">
+              <Users size={15} strokeWidth={2} />
+            </span>
+            <h2 id={titleId} className={styles.title}>
               {LL.characters.title()}
             </h2>
           </div>
           <button
             type="button"
-            className={styles.iconBtn}
-            onClick={onClose}
+            className={styles.closeBtn}
+            onClick={handleClose}
             data-tooltip={LL.common.close()}
             data-tooltip-placement="bottom"
             aria-label={LL.common.close()}
           >
-            <X size={17} />
+            <X size={16} strokeWidth={2} />
           </button>
         </div>
 
-        <div className={styles.modalBodySplit}>
+        <div className={styles.bodySplit}>
           {/* Left column: character roster */}
-          <div className={styles.charListCol}>
-            <div className={styles.charList} role="listbox" aria-label={LL.characters.title()}>
-              {doc.characters.map((char) => {
-                const isActive = activeCharacter?.id === char.id;
-                const assignedCount = panelCountByCharId.get(char.id) ?? 0;
-                return (
-                  <button
-                    key={char.id}
-                    type="button"
-                    role="option"
-                    aria-selected={isActive}
-                    className={`${styles.charListItem} ${
-                      isActive ? styles.charListItemActive : ""
-                    }`}
-                    onClick={() => setSelectedId(char.id)}
-                  >
-                    <span
-                      className={styles.charAvatar}
-                      style={{
-                        backgroundColor: char.palette?.[0] ?? "#18181b",
-                      }}
+          <div className={styles.listCol}>
+            <InkScrollArea
+              className={styles.listScroll}
+              viewportClassName={styles.listInner}
+            >
+              <div
+                className={styles.list}
+                role="listbox"
+                aria-label={LL.characters.title()}
+              >
+                {doc.characters.map((char) => {
+                  const isActive = activeCharacter?.id === char.id;
+                  const assignedCount = panelCountByCharId.get(char.id) ?? 0;
+                  return (
+                    <button
+                      key={char.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      className={`${styles.listItem} ${
+                        isActive ? styles.listItemActive : ""
+                      }`}
+                      onClick={() => setSelectedId(char.id)}
                     >
-                      {char.referenceImageUrl ? (
-                        <img src={char.referenceImageUrl} alt="" />
-                      ) : (
-                        getInitials(char.name)
-                      )}
-                    </span>
-                    <span className={styles.charListMeta}>
-                      <span className={styles.charListName}>{char.name}</span>
-                      <span className={styles.charListSub}>
-                        {LL.characters.assignedPanels({ count: assignedCount })}
+                      <span
+                        className={styles.avatar}
+                        style={{
+                          backgroundColor: char.palette?.[0] ?? "#18181b",
+                        }}
+                      >
+                        {char.referenceImageUrl ? (
+                          <img src={char.referenceImageUrl} alt="" />
+                        ) : (
+                          getInitials(char.name)
+                        )}
                       </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      <span className={styles.listMeta}>
+                        <span className={styles.listName}>{char.name}</span>
+                        <span className={styles.listSub}>
+                          {LL.characters.assignedPanels({
+                            count: assignedCount,
+                          })}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </InkScrollArea>
 
             {!readOnly && (
-              <div className={styles.charListFooter}>
+              <div className={styles.listFooter}>
                 <button
                   type="button"
-                  className={styles.addPageBtn}
+                  className={styles.addCharBtn}
                   onClick={handleAddCharacter}
                 >
                   <Plus size={14} strokeWidth={2.2} />
@@ -352,122 +556,138 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
           </div>
 
           {/* Right column: character detail editor */}
-          <div className={styles.charFormCol}>
-            {!activeCharacter ? (
-              <div className={styles.charEmptyState}>
-                <Users size={30} strokeWidth={1.6} />
-                <p>{LL.characters.emptyState()}</p>
-                {!readOnly && (
-                  <button
-                    type="button"
-                    className={styles.primaryBtn}
-                    onClick={handleAddCharacter}
-                  >
-                    <Plus size={14} strokeWidth={2.2} />
-                    <span>{LL.characters.addCharacter()}</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <>
-                <div className={styles.fieldRow}>
+          <div className={styles.formCol}>
+            <InkScrollArea
+              className={styles.formScroll}
+              viewportClassName={styles.formInner}
+            >
+              {!activeCharacter ? (
+                <div className={styles.emptyState}>
+                  <Users size={30} strokeWidth={1.6} />
+                  <p>{LL.characters.emptyState()}</p>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className={styles.primaryBtn}
+                      onClick={handleAddCharacter}
+                    >
+                      <Plus size={14} strokeWidth={2.2} />
+                      <span>{LL.characters.addCharacter()}</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className={styles.fieldRow}>
+                    <div className={styles.field}>
+                      <label
+                        className={styles.fieldLabel}
+                        htmlFor="fumetto-char-name"
+                      >
+                        {LL.characters.name()}
+                      </label>
+                      <InkInput
+                        id="fumetto-char-name"
+                        type="text"
+                        disabled={readOnly}
+                        value={activeCharacter.name}
+                        onChange={(e) =>
+                          handleUpdateCharacter(
+                            activeCharacter.id,
+                            { name: e.target.value },
+                            `char-name:${activeCharacter.id}`,
+                          )
+                        }
+                      />
+                    </div>
+
+                    <div className={styles.field}>
+                      <label
+                        className={styles.fieldLabel}
+                        htmlFor="fumetto-char-aliases"
+                      >
+                        {LL.characters.aliases()}
+                      </label>
+                      <InkInput
+                        id="fumetto-char-aliases"
+                        type="text"
+                        disabled={readOnly}
+                        placeholder={LL.characters.aliasesPlaceholder()}
+                        value={aliasesDraft}
+                        onChange={(e) =>
+                          setAliasesEdit({
+                            charId: activeCharacter.id,
+                            value: e.target.value,
+                          })
+                        }
+                        onBlur={handleCommitAliases}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCommitAliases();
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+
                   <div className={styles.field}>
-                    <label className={styles.fieldLabel} htmlFor="fumetto-char-name">
-                      {LL.characters.name()}
+                    <label
+                      className={styles.fieldLabel}
+                      htmlFor="fumetto-char-desc"
+                    >
+                      {LL.characters.description()}
                     </label>
-                    <input
-                      id="fumetto-char-name"
-                      type="text"
-                      className={styles.textInput}
+                    <InkTextarea
+                      id="fumetto-char-desc"
                       disabled={readOnly}
-                      value={activeCharacter.name}
+                      minRows={3}
+                      maxRows={7}
+                      value={activeCharacter.description}
                       onChange={(e) =>
                         handleUpdateCharacter(
                           activeCharacter.id,
-                          { name: e.target.value },
-                          `char-name:${activeCharacter.id}`,
+                          { description: e.target.value },
+                          `char-desc:${activeCharacter.id}`,
                         )
                       }
                     />
                   </div>
 
+                  {/* Reference Image */}
                   <div className={styles.field}>
-                    <label className={styles.fieldLabel} htmlFor="fumetto-char-aliases">
-                      {LL.characters.aliases()}
-                    </label>
+                    <span className={styles.fieldLabel}>
+                      {LL.characters.referenceImage()}
+                    </span>
                     <input
-                      id="fumetto-char-aliases"
-                      type="text"
-                      className={styles.textInput}
-                      disabled={readOnly}
-                      placeholder={LL.characters.aliasesPlaceholder()}
-                      value={aliasesDraft}
-                      onChange={(e) =>
-                        setAliasesEdit({
-                          charId: activeCharacter.id,
-                          value: e.target.value,
-                        })
-                      }
-                      onBlur={handleCommitAliases}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleCommitAliases();
-                        }
-                      }}
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className={styles.hiddenFileInput}
+                      onChange={handleReferenceFileChange}
                     />
-                  </div>
-                </div>
-
-                <div className={styles.field}>
-                  <label className={styles.fieldLabel} htmlFor="fumetto-char-desc">
-                    {LL.characters.description()}
-                  </label>
-                  <textarea
-                    id="fumetto-char-desc"
-                    className={styles.textArea}
-                    disabled={readOnly}
-                    rows={3}
-                    value={activeCharacter.description}
-                    onChange={(e) =>
-                      handleUpdateCharacter(
-                        activeCharacter.id,
-                        { description: e.target.value },
-                        `char-desc:${activeCharacter.id}`,
-                      )
-                    }
-                  />
-                </div>
-
-                {/* Reference Image */}
-                <div className={styles.field}>
-                  <span className={styles.fieldLabel}>
-                    {LL.characters.referenceImage()}
-                  </span>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className={styles.hiddenFileInput}
-                    onChange={handleReferenceFileChange}
-                  />
-                  <div className={styles.refImageRow}>
-                    <div className={styles.refImageBox}>
-                      {activeCharacter.referenceImageUrl ? (
-                        <img
-                          src={activeCharacter.referenceImageUrl}
-                          alt={activeCharacter.name}
-                        />
-                      ) : (
-                        <User size={28} strokeWidth={1.6} />
-                      )}
-                    </div>
-                    <div className={styles.refImageControls}>
-                      <div className={styles.urlApplyRow}>
-                        <input
+                    <div className={styles.refImageRow}>
+                      <div
+                        className={`${styles.refImageBox} ${
+                          activeCharacter.referenceImageUrl
+                            ? styles.refImageBoxFilled
+                            : ""
+                        }`}
+                      >
+                        {activeCharacter.referenceImageUrl ? (
+                          <img
+                            src={activeCharacter.referenceImageUrl}
+                            alt={activeCharacter.name}
+                          />
+                        ) : (
+                          <User size={26} strokeWidth={1.6} />
+                        )}
+                      </div>
+                      <div className={styles.refImageControls}>
+                        <InkInput
                           type="url"
-                          className={styles.textInput}
                           disabled={readOnly}
+                          leadingIcon={<Link2 size={13} />}
                           placeholder="https://…"
                           aria-label={LL.characters.referenceImage()}
                           value={refUrlDraft}
@@ -477,132 +697,124 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
                               value: e.target.value,
                             })
                           }
-                          onBlur={() => {
-                            const trimmed = refUrlDraft.trim();
-                            setRefUrlEdit(null);
-                            if (trimmed !== (activeCharacter.referenceImageUrl ?? "")) {
-                              handleUpdateCharacter(activeCharacter.id, {
-                                referenceImageUrl: trimmed || undefined,
-                              });
-                            }
-                          }}
+                          onBlur={handleCommitRefUrl}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
-                              const trimmed = refUrlDraft.trim();
-                              setRefUrlEdit(null);
-                              handleUpdateCharacter(activeCharacter.id, {
-                                referenceImageUrl: trimmed || undefined,
-                              });
+                              handleCommitRefUrl();
                             }
                           }}
                         />
-                      </div>
-                      <div className={styles.buttonRow}>
-                        <button
-                          type="button"
-                          disabled={readOnly}
-                          className={styles.btnSecondary}
-                          onClick={() => fileInputRef.current?.click()}
-                        >
-                          <Upload size={13} />
-                          <span>{LL.characters.uploadReference()}</span>
-                        </button>
-                        {activeCharacter.referenceImageUrl && !readOnly && (
+                        <div className={styles.buttonRow}>
                           <button
                             type="button"
-                            className={styles.btnDanger}
-                            onClick={() =>
-                              handleUpdateCharacter(activeCharacter.id, {
-                                referenceImageUrl: undefined,
-                              })
-                            }
+                            disabled={readOnly}
+                            className={styles.btnSecondary}
+                            onClick={() => fileInputRef.current?.click()}
                           >
-                            <Trash2 size={13} />
-                            <span>{LL.common.remove()}</span>
+                            <Upload size={13} />
+                            <span>{LL.characters.uploadReference()}</span>
                           </button>
-                        )}
+                          {activeCharacter.referenceImageUrl && !readOnly && (
+                            <button
+                              type="button"
+                              className={styles.btnDanger}
+                              onClick={() =>
+                                handleUpdateCharacter(activeCharacter.id, {
+                                  referenceImageUrl: undefined,
+                                })
+                              }
+                            >
+                              <Trash2 size={13} />
+                              <span>{LL.common.remove()}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Color Palette Swatches */}
-                <div className={styles.field}>
-                  <span className={styles.fieldLabel}>{LL.characters.palette()}</span>
-                  <div className={styles.paletteList}>
-                    {(activeCharacter.palette ?? []).map((hex) => (
-                      <span key={hex} className={styles.paletteChip}>
-                        <span
-                          className={styles.paletteSwatch}
-                          style={{ backgroundColor: hex }}
-                        />
-                        <span>{hex.toUpperCase()}</span>
-                        {!readOnly && (
+                  {/* Color Palette Swatches */}
+                  <div className={styles.field}>
+                    <span className={styles.fieldLabel}>
+                      {LL.characters.palette()}
+                    </span>
+                    <div className={styles.paletteList}>
+                      {(activeCharacter.palette ?? []).map((hex) => (
+                        <span key={hex} className={styles.paletteChip}>
+                          <span
+                            className={styles.paletteSwatch}
+                            style={{ backgroundColor: hex }}
+                          />
+                          <span>{hex.toUpperCase()}</span>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              className={styles.paletteRemoveBtn}
+                              data-tooltip={`${LL.common.remove()} ${hex}`}
+                              data-tooltip-placement="top"
+                              aria-label={`${LL.common.remove()} ${hex}`}
+                              onClick={() => handleRemovePaletteColor(hex)}
+                            >
+                              <X size={11} />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+
+                      {!readOnly && (
+                        <span className={styles.colorAddGroup}>
+                          <PaletteColorTrigger
+                            value={newColor}
+                            onChange={setNewColor}
+                            open={effectiveColorPopoverOpen}
+                            onOpenChange={setColorPopoverOpen}
+                            disabled={readOnly}
+                            ariaLabel={LL.characters.palette()}
+                          />
                           <button
                             type="button"
-                            className={styles.paletteRemoveBtn}
-                            data-tooltip={`${LL.common.remove()} ${hex}`}
-                            data-tooltip-placement="top"
-                            aria-label={`${LL.common.remove()} ${hex}`}
-                            onClick={() => handleRemovePaletteColor(hex)}
+                            className={styles.addColorBtn}
+                            onClick={() => handleAddPaletteColor(newColor)}
                           >
-                            <X size={11} />
+                            <Plus size={12} />
+                            <span>{LL.common.add()}</span>
                           </button>
-                        )}
-                      </span>
-                    ))}
-
-                    {!readOnly && (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                        <input
-                          type="color"
-                          className={styles.colorPickerInput}
-                          style={{ width: 26, height: 26 }}
-                          aria-label={LL.characters.palette()}
-                          value={newColor}
-                          onChange={(e) => setNewColor(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className={styles.btnSecondary}
-                          style={{ minHeight: 26, height: 26, padding: "0 8px", fontSize: 11 }}
-                          onClick={() => handleAddPaletteColor(newColor)}
-                        >
-                          <Plus size={12} />
-                          <span>{LL.common.add()}</span>
-                        </button>
-                      </span>
-                    )}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {/* Teaching Notes */}
-                <div className={styles.field}>
-                  <label className={styles.fieldLabel} htmlFor="fumetto-char-notes">
-                    {LL.characters.notes()}
-                  </label>
-                  <textarea
-                    id="fumetto-char-notes"
-                    className={styles.textArea}
-                    disabled={readOnly}
-                    rows={2}
-                    value={activeCharacter.notes ?? ""}
-                    onChange={(e) =>
-                      handleUpdateCharacter(
-                        activeCharacter.id,
-                        { notes: e.target.value || undefined },
-                        `char-notes:${activeCharacter.id}`,
-                      )
-                    }
-                  />
-                </div>
-              </>
-            )}
+                  {/* Teaching Notes */}
+                  <div className={styles.field}>
+                    <label
+                      className={styles.fieldLabel}
+                      htmlFor="fumetto-char-notes"
+                    >
+                      {LL.characters.notes()}
+                    </label>
+                    <InkTextarea
+                      id="fumetto-char-notes"
+                      disabled={readOnly}
+                      minRows={2}
+                      maxRows={6}
+                      value={activeCharacter.notes ?? ""}
+                      onChange={(e) =>
+                        handleUpdateCharacter(
+                          activeCharacter.id,
+                          { notes: e.target.value || undefined },
+                          `char-notes:${activeCharacter.id}`,
+                        )
+                      }
+                    />
+                  </div>
+                </>
+              )}
+            </InkScrollArea>
           </div>
         </div>
 
-        <div className={styles.modalFooter}>
+        <div className={styles.footer}>
           <div>
             {activeCharacter && !readOnly && (
               <button
@@ -616,11 +828,15 @@ const CharacterBibleDialog: React.FC<CharacterBibleModalProps> = ({
             )}
           </div>
 
-          <button type="button" className={styles.primaryBtn} onClick={onClose}>
+          <button
+            type="button"
+            className={styles.primaryBtn}
+            onClick={handleClose}
+          >
             {LL.common.done()}
           </button>
         </div>
       </div>
-    </div>
+    </InkModal>
   );
 };

@@ -89,9 +89,9 @@ const TRANSPORT_MICRO_COPY: Readonly<Record<FumettoLocale, TransportMicroCopy>> 
     scrubLabel: "Playback timeline",
     teacherShort: "Discussion",
     spotlightShort: "Spotlight",
-    webmShort: "WebM",
+    webmShort: "Video",
     slidesPdfShort: "Slides PDF",
-    webmUnsupported: "WebM recording is not supported in this browser",
+    webmUnsupported: "Video recording is not supported in this browser",
   },
   cs: {
     replay: "Přehrát znovu",
@@ -102,9 +102,9 @@ const TRANSPORT_MICRO_COPY: Readonly<Record<FumettoLocale, TransportMicroCopy>> 
     scrubLabel: "Časová osa přehrávání",
     teacherShort: "Diskuse",
     spotlightShort: "Zvýraznit",
-    webmShort: "WebM",
+    webmShort: "Video",
     slidesPdfShort: "Slidy PDF",
-    webmUnsupported: "Tento prohlížeč nepodporuje záznam videa WebM",
+    webmUnsupported: "Tento prohlížeč nepodporuje záznam videa",
   },
   sk: {
     replay: "Prehrať znova",
@@ -115,9 +115,9 @@ const TRANSPORT_MICRO_COPY: Readonly<Record<FumettoLocale, TransportMicroCopy>> 
     scrubLabel: "Časová os prehrávania",
     teacherShort: "Diskusia",
     spotlightShort: "Zvýrazniť",
-    webmShort: "WebM",
+    webmShort: "Video",
     slidesPdfShort: "Slidy PDF",
-    webmUnsupported: "Tento prehliadač nepodporuje záznam videa WebM",
+    webmUnsupported: "Tento prehliadač nepodporuje záznam videa",
   },
   pl: {
     replay: "Odtwórz ponownie",
@@ -128,9 +128,9 @@ const TRANSPORT_MICRO_COPY: Readonly<Record<FumettoLocale, TransportMicroCopy>> 
     scrubLabel: "Oś czasu odtwarzania",
     teacherShort: "Dyskusja",
     spotlightShort: "Zbliżenie",
-    webmShort: "WebM",
+    webmShort: "Wideo",
     slidesPdfShort: "Slajdy PDF",
-    webmUnsupported: "Ta przeglądarka nie obsługuje nagrywania wideo WebM",
+    webmUnsupported: "Ta przeglądarka nie obsługuje nagrywania wideo",
   },
 };
 
@@ -198,6 +198,7 @@ export const TransportBar: React.FC<TransportBarProps> = ({
 
   const scrubRef = useRef<HTMLDivElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [hoverPct, setHoverPct] = useState<number | null>(null);
 
   const totalDurationMs = Math.max(0, timeline?.totalDurationMs ?? 0);
   const clampedTimeMs = clamp(timeMs, 0, totalDurationMs);
@@ -270,12 +271,24 @@ export const TransportBar: React.FC<TransportBarProps> = ({
 
   const handleScrubPointerMove = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
+      const el = scrubRef.current;
+      if (el && totalDurationMs > 0) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0) {
+          const pct = clamp(((event.clientX - rect.left) / rect.width) * 100, 0, 100);
+          setHoverPct(pct);
+        }
+      }
       if (!isDragging) return;
       event.preventDefault();
       seekFromClientX(event.clientX);
     },
-    [isDragging, seekFromClientX],
+    [isDragging, totalDurationMs, seekFromClientX],
   );
+
+  const handleScrubPointerLeave = useCallback(() => {
+    setHoverPct(null);
+  }, []);
 
   const handleScrubPointerEnd = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -334,6 +347,10 @@ export const TransportBar: React.FC<TransportBarProps> = ({
 
   const controlsDisabled = !timeline || totalDurationMs <= 0;
   const exportBusy = isExportingWebm || isExportingSlidesPdf;
+  const hoverTimeMs =
+    hoverPct !== null && totalDurationMs > 0
+      ? (hoverPct / 100) * totalDurationMs
+      : null;
 
   return (
     <div
@@ -351,19 +368,31 @@ export const TransportBar: React.FC<TransportBarProps> = ({
           ref={scrubRef}
           className={styles.scrubContainer}
           role="slider"
-          tabIndex={0}
+          tabIndex={controlsDisabled ? -1 : 0}
           aria-label={micro.scrubLabel}
+          aria-disabled={controlsDisabled}
           aria-valuemin={0}
           aria-valuemax={Math.round(totalDurationMs)}
           aria-valuenow={Math.round(clampedTimeMs)}
           aria-valuetext={`${formatPlaybackTime(clampedTimeMs)} / ${formatPlaybackTime(totalDurationMs)}`}
           data-dragging={isDragging ? "true" : "false"}
+          data-disabled={controlsDisabled ? "true" : "false"}
           onPointerDown={handleScrubPointerDown}
           onPointerMove={handleScrubPointerMove}
           onPointerUp={handleScrubPointerEnd}
           onPointerCancel={handleScrubPointerEnd}
+          onPointerLeave={handleScrubPointerLeave}
           onKeyDown={handleScrubKeyDown}
         >
+          {hoverPct !== null && hoverTimeMs !== null && !controlsDisabled && (
+            <span
+              className={styles.scrubHoverTooltip}
+              style={{ left: `${hoverPct}%` }}
+              aria-hidden="true"
+            >
+              {formatPlaybackTime(hoverTimeMs)}
+            </span>
+          )}
           <div className={styles.scrubTrack}>
             <div
               className={styles.scrubBuffered}
@@ -373,6 +402,14 @@ export const TransportBar: React.FC<TransportBarProps> = ({
               className={styles.scrubProgress}
               style={{ width: `${progressPct}%` }}
             />
+
+            {hoverPct !== null && !controlsDisabled && (
+              <span
+                className={styles.scrubHoverLine}
+                style={{ left: `${hoverPct}%` }}
+                aria-hidden="true"
+              />
+            )}
 
             {markers.panelDividers.map((tick) => (
               <span

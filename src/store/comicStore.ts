@@ -19,6 +19,7 @@ import {
   applyRedo,
   applyUndo,
   beginBatch as beginHistoryBatch,
+  buildHistoryList,
   cloneHistoryEntry,
   clonePatch,
   commitBatch as commitHistoryBatch,
@@ -32,9 +33,11 @@ import {
   pushHistoryEntry as pushHistoryEntryPure,
   rollbackBatch as rollbackHistoryBatch,
   type BeginBatchOptions,
+  type BuildHistoryListOptions,
   type CommitBatchOptions,
   type HistoryBatch,
   type HistoryEntry,
+  type HistoryListEntry,
   type HistoryRecordOptions,
   type HistorySource,
   type HistoryState,
@@ -96,6 +99,7 @@ export interface ComicStoreState {
   documentVersion: number;
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
+  historyEntries: HistoryListEntry[];
   canUndo: boolean;
   canRedo: boolean;
   undoCount: number;
@@ -117,7 +121,8 @@ export interface ComicStoreActions {
   rollbackBatch: () => boolean;
   undo: () => HistoryEntry | null;
   redo: () => HistoryEntry | null;
-  jumpToHistory: (index: number) => number;
+  jumpToHistory: (targetIndex: number) => number;
+  getHistoryList: (options?: BuildHistoryListOptions) => HistoryListEntry[];
   /**
    * Atomically applies an externally computed document & Immer patch pair
    * (e.g. from `createAgenticApi` / `createFumettoController`) onto this store's
@@ -175,10 +180,12 @@ export type ComicStore = ComicStoreState & ComicStoreActions;
 function deriveHistoryFields(
   history: HistoryState<FumettoDocument>,
   hasPending: boolean,
+  historyEntries: HistoryListEntry[],
 ): Pick<
   ComicStoreState,
   | "undoStack"
   | "redoStack"
+  | "historyEntries"
   | "canUndo"
   | "canRedo"
   | "undoCount"
@@ -190,6 +197,7 @@ function deriveHistoryFields(
   return {
     undoStack: history.undoStack,
     redoStack: history.redoStack,
+    historyEntries,
     canUndo: !batchActive && (history.undoStack.length > 0 || hasPending),
     canRedo: !batchActive && history.redoStack.length > 0,
     undoCount: history.undoStack.length,
@@ -225,6 +233,11 @@ export function createComicStore(
 
   let historyState: HistoryState<FumettoDocument> =
     createHistoryState<FumettoDocument>({ maxEntries, maxBytes });
+  let initialHistoryTimestamp = Date.now();
+  let cachedUndoStackRef: HistoryEntry[] | null = null;
+  let cachedRedoStackRef: HistoryEntry[] | null = null;
+  let cachedInitialTimestamp = -1;
+  let cachedHistoryEntries: HistoryListEntry[] = [];
   let pendingPatches: Patch[] = [];
   let pendingInversePatches: Patch[] = [];
   let pendingLabel: string | undefined;
@@ -234,6 +247,28 @@ export function createComicStore(
 
   const hasPending = (): boolean =>
     pendingPatches.length > 0 || pendingInversePatches.length > 0;
+
+  const getCachedHistoryEntries = (): HistoryListEntry[] => {
+    if (
+      cachedUndoStackRef === historyState.undoStack &&
+      cachedRedoStackRef === historyState.redoStack &&
+      cachedInitialTimestamp === initialHistoryTimestamp
+    ) {
+      return cachedHistoryEntries;
+    }
+    cachedUndoStackRef = historyState.undoStack;
+    cachedRedoStackRef = historyState.redoStack;
+    cachedInitialTimestamp = initialHistoryTimestamp;
+    cachedHistoryEntries = buildHistoryList(
+      historyState.undoStack,
+      historyState.redoStack,
+      { initialTimestamp: initialHistoryTimestamp },
+    );
+    return cachedHistoryEntries;
+  };
+
+  const getDerivedHistory = (pending: boolean = hasPending()) =>
+    deriveHistoryFields(historyState, pending, getCachedHistoryEntries());
 
   const clearPending = (): void => {
     pendingPatches = [];
@@ -374,7 +409,7 @@ export function createComicStore(
   return create<ComicStore>((set, get) => ({
     document: initialDoc,
     documentVersion: 0,
-    ...deriveHistoryFields(historyState, false),
+    ...getDerivedHistory(false),
 
     execute: <T extends ComicCommandType>(
       envelope: ComicCommandEnvelope<T>,
@@ -422,7 +457,7 @@ export function createComicStore(
       set({
         document: finalResult.document,
         documentVersion: nextVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       emit({
@@ -494,7 +529,7 @@ export function createComicStore(
       set({
         document: finalBatchResult.document,
         documentVersion: nextVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       emit({
@@ -522,13 +557,13 @@ export function createComicStore(
         label,
         options,
       );
-      set(deriveHistoryFields(historyState, hasPending()));
+      set(getDerivedHistory());
     },
 
     commitBatch: (options?: CommitBatchOptions): HistoryEntry | null => {
       const committed = commitHistoryBatch(historyState, options);
       historyState = committed.history;
-      set(deriveHistoryFields(historyState, hasPending()));
+      set(getDerivedHistory());
 
       if (committed.entry) {
         emit({
@@ -547,12 +582,12 @@ export function createComicStore(
       const rolled = rollbackHistoryBatch(historyState);
       historyState = rolled.history;
       if (rolled.restoredState === null) {
-        set(deriveHistoryFields(historyState, hasPending()));
+        set(getDerivedHistory());
         return false;
       }
 
       if (rolled.restoredState === get().document) {
-        set(deriveHistoryFields(historyState, hasPending()));
+        set(getDerivedHistory());
         return true;
       }
 
@@ -560,7 +595,7 @@ export function createComicStore(
       set({
         document: rolled.restoredState,
         documentVersion: nextVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       emit({
@@ -608,7 +643,7 @@ export function createComicStore(
       set({
         document: res.state,
         documentVersion: nextVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       emit({
@@ -635,7 +670,7 @@ export function createComicStore(
       set({
         document: res.state,
         documentVersion: nextVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       emit({
@@ -650,7 +685,7 @@ export function createComicStore(
       return res.entry;
     },
 
-    jumpToHistory: (index: number): number => {
+    jumpToHistory: (targetIndex: number): number => {
       if (hasActiveBatch(historyState)) {
         return 0;
       }
@@ -669,7 +704,7 @@ export function createComicStore(
         );
       }
 
-      const res = jumpToHistoryIndex(get().document, candidateHistory, index);
+      const res = jumpToHistoryIndex(get().document, candidateHistory, targetIndex);
       if (res.steps === 0) {
         return 0;
       }
@@ -683,7 +718,7 @@ export function createComicStore(
       set({
         document: res.state,
         documentVersion: nextVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       emit({
@@ -695,6 +730,16 @@ export function createComicStore(
       });
 
       return res.steps;
+    },
+
+    getHistoryList: (options?: BuildHistoryListOptions): HistoryListEntry[] => {
+      if (!options) {
+        return getCachedHistoryEntries();
+      }
+      return buildHistoryList(historyState.undoStack, historyState.redoStack, {
+        initialTimestamp: initialHistoryTimestamp,
+        ...options,
+      });
     },
 
     applyExternalPatches: (
@@ -737,7 +782,7 @@ export function createComicStore(
       set({
         document: normalizedDoc,
         documentVersion: nextVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       emit({
@@ -769,7 +814,7 @@ export function createComicStore(
         return null;
       }
 
-      set(deriveHistoryFields(historyState, hasPending()));
+      set(getDerivedHistory());
       return recorded.entry;
     },
 
@@ -780,7 +825,7 @@ export function createComicStore(
       if (!entry) {
         return null;
       }
-      set(deriveHistoryFields(historyState, hasPending()));
+      set(getDerivedHistory());
       emit({
         kind: "batch",
         document: get().document,
@@ -860,7 +905,7 @@ export function createComicStore(
       set({
         document: restoredDoc,
         documentVersion: snapshot.documentVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       if (restoredDoc !== prevDoc) {
@@ -910,6 +955,7 @@ export function createComicStore(
         }
       } else {
         clearPending();
+        initialHistoryTimestamp = Date.now();
         historyState = createHistoryState<FumettoDocument>({
           maxEntries,
           maxBytes,
@@ -921,7 +967,7 @@ export function createComicStore(
       set({
         document: nextDoc,
         documentVersion: nextVersion,
-        ...deriveHistoryFields(historyState, hasPending()),
+        ...getDerivedHistory(),
       });
 
       emit({
@@ -947,16 +993,17 @@ export function createComicStore(
         maxEntries,
         maxBytes,
       });
-      set(deriveHistoryFields(historyState, false));
+      set(getDerivedHistory(false));
     },
 
     clearHistory: (): void => {
       clearPending();
+      initialHistoryTimestamp = Date.now();
       historyState = createHistoryState<FumettoDocument>({
         maxEntries,
         maxBytes,
       });
-      set(deriveHistoryFields(historyState, false));
+      set(getDerivedHistory(false));
     },
 
     subscribeCommand: (listener: ComicCommandListener): (() => void) => {

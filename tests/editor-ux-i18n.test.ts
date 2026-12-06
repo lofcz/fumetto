@@ -292,10 +292,10 @@ describe("P2 & P3: 4-locale i18n, plurals, terminology, and DemoGallery parity",
     const skLL = getLL("sk");
     expect(skLL.topBar.coloringMode()).toBe("Omaľovanka");
     expect(skLL.export.coloringOverride()).toBe("Exportovať ako omaľovanku");
-    expect(skLL.topBar.wordlessMode()).toBe("Nemý komiks");
+    expect(skLL.topBar.wordlessMode()).toBe("Bez bublín");
 
     const csLL = getLL("cs");
-    expect(csLL.topBar.wordlessMode()).toBe("Němý komiks");
+    expect(csLL.topBar.wordlessMode()).toBe("Bez bublin");
 
     const plMeta = getDemoStarterMeta("first-aid", "pl");
     expect(plMeta.workflowLabel).toBe("Komiks bez słów");

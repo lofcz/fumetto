@@ -170,7 +170,7 @@ const VELVET_COPY: Readonly<Record<FumettoLocale, VelvetCopy>> = {
 
 function buildVelvetRevolution(locale: FumettoLocale): FumettoDocument {
   const copy = VELVET_COPY[locale];
-  const theme = getComicTheme("franco-belgian");
+  const theme = getComicTheme("dyslexia-contrast");
   const { frameTree, panels: builtPanels } = buildLayoutFrameTree(
     "four-grid",
     (index) => `velvet_p${index + 1}`,
@@ -254,9 +254,9 @@ function buildVelvetRevolution(locale: FumettoLocale): FumettoDocument {
     gradeLevel: "6–9",
     locale,
     format: "classroom-16x9",
-    themeId: "franco-belgian",
+    themeId: "dyslexia-contrast",
     readingDirection: "ltr",
-    styleOptions: createDefaultStyleOptions("franco-belgian"),
+    styleOptions: createDefaultStyleOptions("dyslexia-contrast"),
     characters,
     pages: [
       {

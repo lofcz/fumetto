@@ -1,0 +1,114 @@
+// Fumetto Panel Tone & Effect Pickers — Fika Ink Design System
+// variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+.pickerRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.swatchGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 2px;
+}
+
+.swatchCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px 5px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: #fafafa;
+  color: $textColor;
+  font-family: $uiFont;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.08);
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase,
+    transform $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled):not(.swatchCardSelected) {
+    background: $paper;
+    color: $ink;
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 0 1px rgba(24, 24, 27, 0.18),
+      0 2px 6px rgba(24, 24, 27, 0.06);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  &.swatchCardSelected {
+    background: $paper;
+    color: $ink;
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 3.5px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+.swatchArt {
+  width: 100%;
+  max-width: 64px;
+  height: auto;
+  aspect-ratio: 64 / 40;
+  display: block;
+  border-radius: 6px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.swatchLabel {
+  @include ellipsis-oneline;
+  display: block;
+  max-width: 100%;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.005em;
+  color: $inkMuted;
+  text-align: center;
+  transition: color $transitionDelayFast $inkEase;
+}
+
+.swatchCard:hover:not(:disabled) .swatchLabel,
+.swatchCardSelected .swatchLabel {
+  color: $ink;
+}
+
+.swatchCardSelected .swatchLabel {
+  font-weight: 600;
+}
+
+.intensityRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.intensityLabel {
+  font-size: 11px;
+  font-weight: 500;
+  color: $inkMuted;
+  line-height: 1.2;
+}

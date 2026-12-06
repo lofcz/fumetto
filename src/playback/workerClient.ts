@@ -3,15 +3,17 @@ import type {
   TraceWorkerRequest,
   TraceWorkerResponse,
 } from "@/types/playback";
-import { extractColorWashStrokes } from "./colorRegions";
-import { traceInkStrokes } from "./skeleton";
-import { assemblePanelPlaybackPlan } from "./traceWorker";
 import {
-  computeInkWidthMap,
-  computeXDoG,
-  DEFAULT_MAX_TRACE_SIDE,
-  downscaleRgba,
-} from "./xdog";
+  createProceduralPainterlyRevealStrokes,
+  extractColorWashStrokes,
+} from "./colorRegions";
+import {
+  chainInkStrokesFromEdgeField,
+  computeStage1EdgeField,
+  DEFAULT_ETF_ANALYSIS_SIDE,
+  type Stage1EdgeField,
+} from "./skeleton";
+import { assemblePanelPlaybackPlan } from "./traceWorker";
 
 export interface TraceClientOptions {
   /** Maximum concurrent Web Workers in pool. Default: min(4, hardwareConcurrency || 2). */
@@ -26,7 +28,7 @@ export interface TraceClientOptions {
   workerUrl?: string | URL;
   /** Worker script type when `workerUrl` is provided. Default: "module". */
   workerType?: WorkerType;
-  /** Maximum analysis dimension in pixels before XDoG/EDT/skeletonization. Default: 512. */
+  /** Maximum analysis dimension in pixels before ETF/NMS edge tracing. Default: 384. */
   maxAnalysisSide?: number;
 }
 
@@ -54,8 +56,17 @@ interface BlobWorkerResponse {
   width?: number;
   height?: number;
   rgba?: ArrayBuffer;
-  inkMask?: ArrayBuffer;
-  widthMap?: ArrayBuffer;
+  smooth?: ArrayBuffer;
+  tx?: ArrayBuffer;
+  ty?: ArrayBuffer;
+  nx?: ArrayBuffer;
+  ny?: ArrayBuffer;
+  coherence?: ArrayBuffer;
+  gradientMag?: ArrayBuffer;
+  edgeStrength?: ArrayBuffer;
+  nms?: ArrayBuffer;
+  tHigh?: number;
+  tLow?: number;
   error?: string;
 }
 
@@ -86,6 +97,25 @@ let configuredDefaultWorkerUrl: string | URL | null = null;
  */
 export function setDefaultTraceWorkerUrl(url: string | URL | null): void {
   configuredDefaultWorkerUrl = url;
+}
+
+/**
+ * Builds a CORS-tainted fallback playback plan with 12 procedural broad diagonal
+ * painterly sweep strokes over `req.bounds` so even CORS-tainted panels reveal
+ * smoothly through the feathered gouache brush mask.
+ */
+export function createCorsFallbackPlaybackPlan(
+  req: Pick<
+    TraceWorkerRequest,
+    "panelId" | "readingOrder" | "bounds" | "polygon" | "bubbleIds"
+  >,
+): PanelPlaybackPlan {
+  const proceduralWashes = createProceduralPainterlyRevealStrokes(
+    req.panelId,
+    req.bounds,
+    12,
+  );
+  return assemblePanelPlaybackPlan(req, [], proceduralWashes);
 }
 
 function resolveConfiguredWorkerUrl(
@@ -155,19 +185,37 @@ function canUseBlobWorkers(): boolean {
 }
 
 /**
- * Self-contained classic Web Worker source executing downscale + XDoG (including
- * alpha silhouette edges) + 2D Felzenszwalb-Huttenlocher EDT entirely off-thread
+ * Self-contained classic Web Worker source executing Stage 1 front-end entirely
+ * off-thread (box downscale to 384px -> BT.601 grayscale -> Gaussian smooth/wide ->
+ * Structure Tensor ETF sigma=1.5 -> opponent-chroma Scharr + alpha-silhouette DoG ->
+ * combined salience ridge map -> Bilinear Normal-NMS -> adaptive p65 hysteresis)
  * with ZERO network requests, ZERO `importScripts`, and ZERO bundler chunk paths.
  */
 const INLINE_PREPROCESS_WORKER_SOURCE = `"use strict";
-const DEFAULT_SIGMA = 0.9;
-const DEFAULT_K = 1.6;
-const DEFAULT_PHI = 10;
 const DEFAULT_SENSITIVITY = 0.5;
-const EDT_INF = 1e12;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+function sampleBilinear(data, width, height, x, y) {
+  const cx = clamp(x, 0, width - 1);
+  const cy = clamp(y, 0, height - 1);
+  const x0 = Math.floor(cx);
+  const y0 = Math.floor(cy);
+  const x1 = x0 + 1 < width ? x0 + 1 : x0;
+  const y1 = y0 + 1 < height ? y0 + 1 : y0;
+  const fx = cx - x0;
+  const fy = cy - y0;
+  const row0 = y0 * width;
+  const row1 = y1 * width;
+  const v00 = data[row0 + x0];
+  const v10 = data[row0 + x1];
+  const v01 = data[row1 + x0];
+  const v11 = data[row1 + x1];
+  const top = v00 + (v10 - v00) * fx;
+  const bot = v01 + (v11 - v01) * fx;
+  return top + (bot - top) * fy;
 }
 
 function downscaleRgba(rgba, width, height, maxSide) {
@@ -293,110 +341,204 @@ function gaussianBlur(gray, width, height, sigma) {
   return out;
 }
 
-function computeXDoGMask(rgba, width, height, sensitivityOpt) {
-  const count = Math.max(0, width * height);
-  const inkMask = new Uint8Array(count);
-  if (count === 0 || width <= 0 || height <= 0) return inkMask;
-  const gray = rgbaToGrayscale(rgba, width, height);
-  const sensitivity = clamp(sensitivityOpt == null ? DEFAULT_SENSITIVITY : sensitivityOpt, 0, 1);
-  const sigma = DEFAULT_SIGMA;
-  const p = 10 + sensitivity * 16;
-  const epsilon = clamp(0.25 + sensitivity * 0.6, 0.02, 0.98);
-  const phi = DEFAULT_PHI;
-  const g1 = gaussianBlur(gray, width, height, sigma);
-  const g2 = gaussianBlur(gray, width, height, sigma * DEFAULT_K);
-  let alphaG1 = null, alphaG2 = null;
-  if (rgba.length >= count * 4) {
-    let hasT = false, hasO = false;
-    for (let i = 0; i < count; i++) {
-      const a = rgba[i * 4 + 3];
-      if (a < 245) hasT = true;
-      if (a >= 32) hasO = true;
-      if (hasT && hasO) break;
-    }
-    if (hasT && hasO) {
-      const invA = new Float32Array(count);
-      for (let i = 0; i < count; i++) invA[i] = 1 - rgba[i * 4 + 3] / 255;
-      alphaG1 = gaussianBlur(invA, width, height, sigma);
-      alphaG2 = gaussianBlur(invA, width, height, sigma * DEFAULT_K);
-    }
+function gaussianBlur3(a, b, c, width, height, sigma) {
+  const count = width * height;
+  const outA = new Float32Array(count);
+  const outB = new Float32Array(count);
+  const outC = new Float32Array(count);
+  if (count === 0 || sigma <= 0.05) {
+    outA.set(a.subarray(0, count));
+    outB.set(b.subarray(0, count));
+    outC.set(c.subarray(0, count));
+    return [outA, outB, outC];
   }
-  for (let i = 0; i < count; i++) {
-    let diff = g1[i] - g2[i];
-    if (alphaG1 && alphaG2 && rgba[i * 4 + 3] >= 32) {
-      const ad = alphaG1[i] - alphaG2[i];
-      if (ad < diff) diff = ad;
+  const kernel = buildGaussianKernel1D(sigma);
+  const radius = (kernel.length - 1) >> 1;
+  const kLen = kernel.length;
+  const tmpA = new Float32Array(count);
+  const tmpB = new Float32Array(count);
+  const tmpC = new Float32Array(count);
+  const maxX = width - 1;
+  const maxY = height - 1;
+  const leftEnd = Math.min(radius, width);
+  const rightStart = Math.max(leftEnd, width - radius);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < leftEnd; x++) {
+      let aa = 0, ab = 0, ac = 0;
+      for (let k = -radius; k <= radius; k++) {
+        let sx = x + k;
+        if (sx < 0) sx = 0; else if (sx > maxX) sx = maxX;
+        const kw = kernel[k + radius];
+        const idx = row + sx;
+        aa += a[idx] * kw; ab += b[idx] * kw; ac += c[idx] * kw;
+      }
+      tmpA[row + x] = aa; tmpB[row + x] = ab; tmpC[row + x] = ac;
     }
-    const sharpened = 1 + p * diff;
-    if (sharpened < epsilon) {
-      const r = clamp(1 + Math.tanh(phi * (sharpened - epsilon)), 0, 1);
-      inkMask[i] = r < 0.5 ? 1 : 0;
+    for (let x = leftEnd; x < rightStart; x++) {
+      let aa = 0, ab = 0, ac = 0;
+      const base = row + x - radius;
+      for (let ki = 0; ki < kLen; ki++) {
+        const kw = kernel[ki];
+        const idx = base + ki;
+        aa += a[idx] * kw; ab += b[idx] * kw; ac += c[idx] * kw;
+      }
+      tmpA[row + x] = aa; tmpB[row + x] = ab; tmpC[row + x] = ac;
     }
-  }
-  return inkMask;
-}
-
-function edt1D(f, n, out, v, z) {
-  let k = -1;
-  for (let q = 0; q < n; q++) {
-    const fq = f[q];
-    if (fq >= EDT_INF) continue;
-    if (k < 0) { k = 0; v[0] = q; z[0] = -Infinity; z[1] = Infinity; continue; }
-    let s = 0;
-    while (k >= 0) {
-      const vk = v[k];
-      s = (fq + q * q - (f[vk] + vk * vk)) / (2 * (q - vk));
-      if (s <= z[k]) k--; else break;
+    for (let x = rightStart; x < width; x++) {
+      let aa = 0, ab = 0, ac = 0;
+      for (let k = -radius; k <= radius; k++) {
+        let sx = x + k;
+        if (sx < 0) sx = 0; else if (sx > maxX) sx = maxX;
+        const kw = kernel[k + radius];
+        const idx = row + sx;
+        aa += a[idx] * kw; ab += b[idx] * kw; ac += c[idx] * kw;
+      }
+      tmpA[row + x] = aa; tmpB[row + x] = ab; tmpC[row + x] = ac;
     }
-    k++;
-    v[k] = q;
-    z[k] = k === 0 ? -Infinity : s;
-    z[k + 1] = Infinity;
-  }
-  if (k < 0) {
-    for (let q = 0; q < n; q++) out[q] = EDT_INF;
-    return;
-  }
-  let idx = 0;
-  for (let q = 0; q < n; q++) {
-    while (z[idx + 1] < q) idx++;
-    const d = q - v[idx];
-    out[q] = d * d + f[v[idx]];
-  }
-}
-
-function computeInkWidthMap(inkMask, width, height) {
-  const count = Math.max(0, width * height);
-  const radiusMap = new Float32Array(count);
-  if (count === 0 || width <= 0 || height <= 0 || inkMask.length < count) return radiusMap;
-  const maxDim = Math.max(width, height);
-  const fBuf = new Float32Array(maxDim);
-  const dBuf = new Float32Array(maxDim);
-  const vBuf = new Int32Array(maxDim);
-  const zBuf = new Float64Array(maxDim + 1);
-  const verticalSq = new Float32Array(count);
-  for (let x = 0; x < width; x++) {
-    for (let y = 0; y < height; y++) fBuf[y] = inkMask[y * width + x] !== 0 ? EDT_INF : 0;
-    edt1D(fBuf, height, dBuf, vBuf, zBuf);
-    for (let y = 0; y < height; y++) verticalSq[y * width + x] = dBuf[y];
   }
   for (let y = 0; y < height; y++) {
-    const rowOffset = y * width;
-    for (let x = 0; x < width; x++) fBuf[x] = verticalSq[rowOffset + x];
-    edt1D(fBuf, width, dBuf, vBuf, zBuf);
-    for (let x = 0; x < width; x++) {
-      const idx = rowOffset + x;
-      if (inkMask[idx] === 0) {
-        radiusMap[idx] = 0;
-      } else {
-        const sq = dBuf[x];
-        radiusMap[idx] = sq >= EDT_INF * 0.5
-          ? Math.min(x + 1, width - x, y + 1, height - y)
-          : Math.sqrt(sq);
+    const dstRow = y * width;
+    for (let k = -radius; k <= radius; k++) {
+      let sy = y + k;
+      if (sy < 0) sy = 0; else if (sy > maxY) sy = maxY;
+      const kw = kernel[k + radius];
+      const srcRow = sy * width;
+      for (let x = 0; x < width; x++) {
+        const sIdx = srcRow + x;
+        const dIdx = dstRow + x;
+        outA[dIdx] += tmpA[sIdx] * kw;
+        outB[dIdx] += tmpB[sIdx] * kw;
+        outC[dIdx] += tmpC[sIdx] * kw;
       }
     }
   }
-  return radiusMap;
+  return [outA, outB, outC];
+}
+
+function computeStructureTensor(gray, width, height, sigma) {
+  const count = width * height;
+  const tx = new Float32Array(count);
+  const ty = new Float32Array(count);
+  const nx = new Float32Array(count);
+  const ny = new Float32Array(count);
+  const coherence = new Float32Array(count);
+  const gradientMag = new Float32Array(count);
+  if (width < 2 || height < 2) {
+    tx.fill(1); ny.fill(1);
+    return { tx, ty, nx, ny, coherence, gradientMag };
+  }
+  const rawE = new Float32Array(count);
+  const rawF = new Float32Array(count);
+  const rawG = new Float32Array(count);
+  const maxX = width - 1;
+  const maxY = height - 1;
+  const inv16 = 1 / 16;
+  for (let y = 1; y < maxY; y++) {
+    const r0 = y * width, rM = r0 - width, rP = r0 + width;
+    for (let x = 1; x < maxX; x++) {
+      const tl = gray[rM + x - 1], tc = gray[rM + x], tr = gray[rM + x + 1];
+      const ml = gray[r0 + x - 1], mr = gray[r0 + x + 1];
+      const bl = gray[rP + x - 1], bc = gray[rP + x], br = gray[rP + x + 1];
+      const gx = (3 * (tr - tl + br - bl) + 10 * (mr - ml)) * inv16;
+      const gy = (3 * (bl - tl + br - tr) + 10 * (bc - tc)) * inv16;
+      const idx = r0 + x;
+      const e = gx * gx, g = gy * gy;
+      rawE[idx] = e; rawF[idx] = gx * gy; rawG[idx] = g;
+      gradientMag[idx] = Math.sqrt(e + g);
+    }
+  }
+  const setBorder = (x, y) => {
+    const xm = x > 0 ? x - 1 : 0, xp = x < maxX ? x + 1 : maxX;
+    const ym = (y > 0 ? y - 1 : 0) * width, y0 = y * width, yp = (y < maxY ? y + 1 : maxY) * width;
+    const tl = gray[ym + xm], tc = gray[ym + x], tr = gray[ym + xp];
+    const ml = gray[y0 + xm], mr = gray[y0 + xp];
+    const bl = gray[yp + xm], bc = gray[yp + x], br = gray[yp + xp];
+    const gx = (3 * (tr - tl + br - bl) + 10 * (mr - ml)) * inv16;
+    const gy = (3 * (bl - tl + br - tr) + 10 * (bc - tc)) * inv16;
+    const idx = y0 + x;
+    const e = gx * gx, g = gy * gy;
+    rawE[idx] = e; rawF[idx] = gx * gy; rawG[idx] = g;
+    gradientMag[idx] = Math.sqrt(e + g);
+  };
+  for (let x = 0; x < width; x++) { setBorder(x, 0); setBorder(x, maxY); }
+  for (let y = 1; y < maxY; y++) { setBorder(0, y); setBorder(maxX, y); }
+  const blurred = gaussianBlur3(rawE, rawF, rawG, width, height, Math.max(0.2, sigma));
+  const sE = blurred[0], sF = blurred[1], sG = blurred[2];
+  for (let i = 0; i < count; i++) {
+    const e = sE[i], f = sF[i], g = sG[i];
+    const trace = e + g;
+    const diff = e - g;
+    const disc = Math.sqrt(diff * diff + 4 * f * f);
+    if (disc < 1e-10) {
+      nx[i] = 0; ny[i] = 1; tx[i] = 1; ty[i] = 0; coherence[i] = 0;
+      continue;
+    }
+    coherence[i] = trace > 1e-8 ? clamp(disc / trace, 0, 1) : 0;
+    let vx, vy;
+    if (e >= g) { vx = diff + disc; vy = 2 * f; }
+    else { vx = 2 * f; vy = -diff + disc; }
+    const len = Math.sqrt(vx * vx + vy * vy);
+    if (len > 1e-10) {
+      const invLen = 1 / len;
+      const unx = vx * invLen, uny = vy * invLen;
+      nx[i] = unx; ny[i] = uny; tx[i] = -uny; ty[i] = unx;
+    } else {
+      nx[i] = 0; ny[i] = 1; tx[i] = 1; ty[i] = 0;
+    }
+  }
+  return { tx, ty, nx, ny, coherence, gradientMag };
+}
+
+function computeOpponentChromaScharr(rgba, width, height, tx, ty, nx, ny, coherence, gradientMag) {
+  const count = width * height;
+  const chromaGrad = new Float32Array(count);
+  if (width < 2 || height < 2 || rgba.length < count * 4) return chromaGrad;
+  const rg = new Float32Array(count);
+  const by = new Float32Array(count);
+  const inv255 = 1 / 255;
+  for (let i = 0; i < count; i++) {
+    const p = i * 4;
+    const a = rgba[p + 3] * inv255;
+    if (a <= 0) continue;
+    const invA = 1 - a;
+    const r = rgba[p] * inv255 * a + invA;
+    const g = rgba[p + 1] * inv255 * a + invA;
+    const b = rgba[p + 2] * inv255 * a + invA;
+    rg[i] = 0.5 * (r - g);
+    by[i] = 0.5 * (0.5 * (r + g) - b);
+  }
+  const maxX = width - 1, maxY = height - 1, inv16 = 1 / 16;
+  for (let y = 1; y < maxY; y++) {
+    const r0 = y * width, rM = r0 - width, rP = r0 + width;
+    for (let x = 1; x < maxX; x++) {
+      const rgGx = (3 * (rg[rM + x + 1] - rg[rM + x - 1] + rg[rP + x + 1] - rg[rP + x - 1]) + 10 * (rg[r0 + x + 1] - rg[r0 + x - 1])) * inv16;
+      const rgGy = (3 * (rg[rP + x - 1] - rg[rM + x - 1] + rg[rP + x + 1] - rg[rM + x + 1]) + 10 * (rg[rP + x] - rg[rM + x])) * inv16;
+      const byGx = (3 * (by[rM + x + 1] - by[rM + x - 1] + by[rP + x + 1] - by[rP + x - 1]) + 10 * (by[r0 + x + 1] - by[r0 + x - 1])) * inv16;
+      const byGy = (3 * (by[rP + x - 1] - by[rM + x - 1] + by[rP + x + 1] - by[rM + x + 1]) + 10 * (by[rP + x] - by[rM + x])) * inv16;
+      const ec = rgGx * rgGx + byGx * byGx;
+      const gc = rgGy * rgGy + byGy * byGy;
+      const mag = Math.sqrt(ec + gc);
+      const idx = r0 + x;
+      chromaGrad[idx] = mag;
+      if (mag * 0.65 > gradientMag[idx] && mag > 0.05) {
+        const fc = rgGx * rgGy + byGx * byGy;
+        const diff = ec - gc;
+        const disc = Math.sqrt(diff * diff + 4 * fc * fc);
+        const vx = ec >= gc ? diff + disc : 2 * fc;
+        const vy = ec >= gc ? 2 * fc : -diff + disc;
+        const vLen = Math.hypot(vx, vy);
+        if (vLen > 1e-8) {
+          const unx = vx / vLen, uny = vy / vLen;
+          nx[idx] = unx; ny[idx] = uny; tx[idx] = -uny; ty[idx] = unx;
+          const trace = ec + gc;
+          const cCoh = trace > 1e-8 ? clamp(disc / trace, 0, 1) : 0;
+          if (cCoh > coherence[idx]) coherence[idx] = cCoh;
+        }
+      }
+    }
+  }
+  return chromaGrad;
 }
 
 self.onmessage = function (event) {
@@ -404,9 +546,79 @@ self.onmessage = function (event) {
   if (!req || typeof req.requestId !== "string") return;
   try {
     const raw = new Uint8Array(req.rgba);
-    const scaled = downscaleRgba(raw, req.width, req.height, req.maxAnalysisSide || 512);
-    const inkMask = computeXDoGMask(scaled.rgba, scaled.width, scaled.height, req.xdogSensitivity);
-    const widthMap = computeInkWidthMap(inkMask, scaled.width, scaled.height);
+    const scaled = downscaleRgba(raw, req.width, req.height, req.maxAnalysisSide || 384);
+    const w = scaled.width, h = scaled.height, count = w * h;
+    const sensitivity = clamp(req.xdogSensitivity == null ? DEFAULT_SENSITIVITY : req.xdogSensitivity, 0, 1);
+    const gray = rgbaToGrayscale(scaled.rgba, w, h);
+    const smooth = gaussianBlur(gray, w, h, 0.85);
+    const gWide = gaussianBlur(gray, w, h, 1.6);
+    const st = computeStructureTensor(smooth, w, h, 1.5);
+    const tx = st.tx, ty = st.ty, nx = st.nx, ny = st.ny, coherence = st.coherence, gradientMag = st.gradientMag;
+    let hasT = false, hasO = false;
+    for (let i = 0; i < count; i++) {
+      const a = scaled.rgba[i * 4 + 3];
+      if (a < 245) hasT = true;
+      if (a >= 32) hasO = true;
+      if (hasT && hasO) break;
+    }
+    let aSmooth = null, aWide = null;
+    if (hasT && hasO) {
+      const alphaF = new Float32Array(count);
+      for (let i = 0; i < count; i++) alphaF[i] = scaled.rgba[i * 4 + 3] / 255;
+      aSmooth = gaussianBlur(alphaF, w, h, 0.85);
+      aWide = gaussianBlur(alphaF, w, h, 1.6);
+      const alphaSt = computeStructureTensor(aSmooth, w, h, 1.5);
+      for (let i = 0; i < count; i++) {
+        if (alphaSt.gradientMag[i] > gradientMag[i]) {
+          tx[i] = alphaSt.tx[i]; ty[i] = alphaSt.ty[i];
+          nx[i] = alphaSt.nx[i]; ny[i] = alphaSt.ny[i];
+          coherence[i] = alphaSt.coherence[i]; gradientMag[i] = alphaSt.gradientMag[i];
+        }
+      }
+    }
+    const chromaGrad = computeOpponentChromaScharr(scaled.rgba, w, h, tx, ty, nx, ny, coherence, gradientMag);
+    const edgeStrength = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const darkRidge = Math.max(0, gWide[i] - smooth[i]) * 2.2;
+      const grad = gradientMag[i] * (0.4 + 0.6 * coherence[i]);
+      const chroma = chromaGrad[i] * 0.65;
+      const alphaRidge = aSmooth && aWide && scaled.rgba[i * 4 + 3] >= 32 ? Math.max(0, aSmooth[i] - aWide[i]) * 2.2 : 0;
+      let s = darkRidge > grad ? darkRidge : grad;
+      if (chroma > s) s = chroma;
+      if (alphaRidge > s) s = alphaRidge;
+      edgeStrength[i] = s;
+    }
+    const nms = new Float32Array(count);
+    const hist = new Int32Array(256);
+    let nonZeroCount = 0;
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const idx = row + x;
+        const s = edgeStrength[idx];
+        if (s <= 1e-4) continue;
+        const sPlus = sampleBilinear(edgeStrength, w, h, x + nx[idx], y + ny[idx]);
+        const sMinus = sampleBilinear(edgeStrength, w, h, x - nx[idx], y - ny[idx]);
+        if (s >= sPlus && s > sMinus) {
+          nms[idx] = s;
+          if (s > 0.01) {
+            hist[Math.min(255, Math.floor(clamp(s, 0, 1) * 255))]++;
+            nonZeroCount++;
+          }
+        }
+      }
+    }
+    let p65 = 0.22;
+    if (nonZeroCount > 0) {
+      const targetRank = Math.ceil(nonZeroCount * 0.65);
+      let acc = 0;
+      for (let b = 0; b < 256; b++) {
+        acc += hist[b];
+        if (acc >= targetRank) { p65 = (b + 0.5) / 256; break; }
+      }
+    }
+    const tHigh = clamp(p65, 0.14, 0.32) * (1.35 - 0.7 * sensitivity);
+    const tLow = tHigh * 0.42;
     const rgbaCopy = scaled.rgba.byteOffset === 0 && scaled.rgba.byteLength === scaled.rgba.buffer.byteLength
       ? scaled.rgba.buffer
       : scaled.rgba.slice().buffer;
@@ -414,13 +626,33 @@ self.onmessage = function (event) {
       {
         requestId: req.requestId,
         panelId: req.panelId,
-        width: scaled.width,
-        height: scaled.height,
+        width: w,
+        height: h,
         rgba: rgbaCopy,
-        inkMask: inkMask.buffer,
-        widthMap: widthMap.buffer,
+        smooth: smooth.buffer,
+        tx: tx.buffer,
+        ty: ty.buffer,
+        nx: nx.buffer,
+        ny: ny.buffer,
+        coherence: coherence.buffer,
+        gradientMag: gradientMag.buffer,
+        edgeStrength: edgeStrength.buffer,
+        nms: nms.buffer,
+        tHigh,
+        tLow,
       },
-      [rgbaCopy, inkMask.buffer, widthMap.buffer]
+      [
+        rgbaCopy,
+        smooth.buffer,
+        tx.buffer,
+        ty.buffer,
+        nx.buffer,
+        ny.buffer,
+        coherence.buffer,
+        gradientMag.buffer,
+        edgeStrength.buffer,
+        nms.buffer,
+      ]
     );
   } catch (err) {
     self.postMessage({
@@ -452,7 +684,7 @@ export class TraceWorkerClient {
     this.maxWorkers = Math.max(1, opts?.maxWorkers ?? defaultMaxWorkers());
     this.maxAnalysisSide = Math.max(
       32,
-      Math.round(opts?.maxAnalysisSide ?? DEFAULT_MAX_TRACE_SIDE),
+      Math.round(opts?.maxAnalysisSide ?? DEFAULT_ETF_ANALYSIS_SIDE),
     );
     this.explicitWorkerUrl = resolveConfiguredWorkerUrl(opts?.workerUrl);
     this.explicitWorkerType = opts?.workerType ?? "module";
@@ -482,6 +714,15 @@ export class TraceWorkerClient {
     }
     if (signal?.aborted) {
       return Promise.reject(createAbortError());
+    }
+
+    // CORS-tainted / unreadable RGBA fallback: emit 12 procedural painterly reveal sweeps
+    if (
+      req.width <= 0 ||
+      req.height <= 0 ||
+      req.rgba.byteLength < req.width * req.height * 4
+    ) {
+      return Promise.resolve(createCorsFallbackPlaybackPlan(req));
     }
 
     if (this.mode === "inline") {
@@ -541,7 +782,7 @@ export class TraceWorkerClient {
         if (opts?.signal?.aborted) {
           throw createAbortError();
         }
-        const plan = await this.runInlineChunked(requests[i], opts?.signal);
+        const plan = await this.tracePanel(requests[i], opts?.signal);
         results[i] = plan;
         completed++;
         opts?.onProgress?.({
@@ -604,7 +845,11 @@ export class TraceWorkerClient {
   }
 
   private revokeBlobUrl(): void {
-    if (this.blobUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    if (
+      this.blobUrl &&
+      typeof URL !== "undefined" &&
+      typeof URL.revokeObjectURL === "function"
+    ) {
       try {
         URL.revokeObjectURL(this.blobUrl);
       } catch {
@@ -645,8 +890,8 @@ export class TraceWorkerClient {
   }
 
   /**
-   * Main-thread chunked fallback: yields between downscale+XDoG, EDT,
-   * skeleton tracing, and color wash extraction so playback remains responsive.
+   * Main-thread chunked fallback: yields between Stage 1 front-end ETF/NMS,
+   * Stage 1 bidirectional chaining, and Stage 2 3-pass painterly reveal.
    */
   private async runInlineChunked(
     req: TraceWorkerRequest,
@@ -656,65 +901,59 @@ export class TraceWorkerClient {
     this.assertActive(signal);
 
     const rawRgba = new Uint8Array(req.rgba);
-    const scaled = downscaleRgba(
-      rawRgba,
-      req.width,
-      req.height,
-      this.maxAnalysisSide,
-    );
-    const { inkMask } = computeXDoG(scaled.rgba, scaled.width, scaled.height, {
+    if (
+      req.width <= 0 ||
+      req.height <= 0 ||
+      rawRgba.byteLength < req.width * req.height * 4
+    ) {
+      return createCorsFallbackPlaybackPlan(req);
+    }
+
+    const field = computeStage1EdgeField(rawRgba, req.width, req.height, {
+      maxAnalysisSide: this.maxAnalysisSide,
       sensitivity: req.xdogSensitivity,
     });
 
     await yieldToEventLoop();
     this.assertActive(signal);
 
-    const widthMap = computeInkWidthMap(inkMask, scaled.width, scaled.height);
-
-    await yieldToEventLoop();
-    this.assertActive(signal);
-
-    return this.finishPlanFromPreprocessed(
-      req,
-      scaled.rgba,
-      inkMask,
-      widthMap,
-      scaled.width,
-      scaled.height,
-      signal,
-    );
+    return this.finishPlanFromEdgeField(req, field, signal);
   }
 
-  private async finishPlanFromPreprocessed(
+  private async finishPlanFromEdgeField(
     req: TraceWorkerRequest,
-    rgba: Uint8Array,
-    inkMask: Uint8Array,
-    widthMap: Float32Array,
-    width: number,
-    height: number,
+    field: Stage1EdgeField,
     signal?: AbortSignal,
   ): Promise<PanelPlaybackPlan> {
     this.assertActive(signal);
 
-    const inkStrokes = traceInkStrokes(
-      inkMask,
-      widthMap,
-      width,
-      height,
-      {
-        panelId: req.panelId,
-        bounds: req.bounds,
-      },
-      rgba,
-    );
+    const inkStrokes = chainInkStrokesFromEdgeField(field, {
+      panelId: req.panelId,
+      bounds: req.bounds,
+    });
 
     await yieldToEventLoop();
     this.assertActive(signal);
 
-    const colorStrokes = extractColorWashStrokes(rgba, inkMask, width, height, {
-      panelId: req.panelId,
-      bounds: req.bounds,
-    });
+    const colorStrokes = extractColorWashStrokes(
+      field.rgba,
+      new Uint8Array(0),
+      field.width,
+      field.height,
+      {
+        panelId: req.panelId,
+        bounds: req.bounds,
+        stage1Field: {
+          width: field.width,
+          height: field.height,
+          tx: field.tx,
+          ty: field.ty,
+          coherence: field.coherence,
+          gradientMag: field.gradientMag,
+          edgeStrength: field.edgeStrength,
+        },
+      },
+    );
 
     return assemblePanelPlaybackPlan(req, inkStrokes, colorStrokes);
   }
@@ -776,18 +1015,39 @@ export class TraceWorkerClient {
                 res &&
                 !res.error &&
                 res.rgba &&
-                res.inkMask &&
-                res.widthMap &&
+                res.smooth &&
+                res.tx &&
+                res.ty &&
+                res.nx &&
+                res.ny &&
+                res.coherence &&
+                res.gradientMag &&
+                res.edgeStrength &&
+                res.nms &&
                 typeof res.width === "number" &&
-                typeof res.height === "number"
+                typeof res.height === "number" &&
+                typeof res.tHigh === "number" &&
+                typeof res.tLow === "number"
               ) {
-                void this.finishPlanFromPreprocessed(
+                const field: Stage1EdgeField = {
+                  width: res.width,
+                  height: res.height,
+                  rgba: new Uint8Array(res.rgba),
+                  smooth: new Float32Array(res.smooth),
+                  tx: new Float32Array(res.tx),
+                  ty: new Float32Array(res.ty),
+                  nx: new Float32Array(res.nx),
+                  ny: new Float32Array(res.ny),
+                  coherence: new Float32Array(res.coherence),
+                  gradientMag: new Float32Array(res.gradientMag),
+                  edgeStrength: new Float32Array(res.edgeStrength),
+                  nms: new Float32Array(res.nms),
+                  tHigh: res.tHigh,
+                  tLow: res.tLow,
+                };
+                void this.finishPlanFromEdgeField(
                   job.req,
-                  new Uint8Array(res.rgba),
-                  new Uint8Array(res.inkMask),
-                  new Float32Array(res.widthMap),
-                  res.width,
-                  res.height,
+                  field,
                   job.signal,
                 ).then(job.resolve, job.reject);
               } else {
@@ -810,14 +1070,11 @@ export class TraceWorkerClient {
         slot.activeJob = null;
         slot.busy = false;
 
-        // If worker failed before proving healthy (e.g. strict CSP or invalid URL),
-        // cleanly downgrade to the next safer execution tier and recover in-flight jobs.
         if (!slot.verified) {
           this.downgradeMode(failedJob);
           return;
         }
 
-        // Remove crashed worker slot; remaining queue continues on healthy workers
         const idx = this.slots.indexOf(slot);
         if (idx >= 0) {
           this.slots.splice(idx, 1);
@@ -845,11 +1102,7 @@ export class TraceWorkerClient {
                 failedJob.reject,
               );
             } else {
-              failedJob.reject(
-                new Error(
-                  `Trace worker crashed on panel ${failedJob.req.panelId}`,
-                ),
-              );
+              failedJob.resolve(createCorsFallbackPlaybackPlan(failedJob.req));
             }
           }
         }
@@ -954,7 +1207,6 @@ export class TraceWorkerClient {
         freeSlot = this.spawnSlot() ?? undefined;
       }
       if (!freeSlot) {
-        // Either all worker slots are busy or we just downgraded
         return;
       }
 
@@ -968,7 +1220,6 @@ export class TraceWorkerClient {
       freeSlot.activeJob = job;
 
       try {
-        // Keep a fallback buffer only until this worker proves healthy & CSP-compatible
         if (!freeSlot.verified && job.req.rgba.byteLength > 0) {
           job.fallbackRgba = job.req.rgba.slice(0);
         }

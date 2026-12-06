@@ -101,7 +101,7 @@
 .fileMenuPopover {
   @include ink-popover;
   position: fixed;
-  z-index: 120;
+  z-index: 5100;
   min-width: 236px;
   padding: 5px;
   display: flex;
@@ -245,7 +245,7 @@
 .undoRedoGroup {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
 }
 
 .iconBtn {
@@ -253,22 +253,38 @@
   position: relative;
 }
 
-.stepBadge {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 999px;
-  background-color: $surfaceHover;
-  border: 1px solid $borderColor;
-  color: $ink;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  text-align: center;
-  pointer-events: none;
+.historyBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: $inkMuted;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: $surfaceHover;
+    color: $ink;
+  }
+
+  &[data-overlay-open] {
+    background-color: $surfaceHover;
+    color: $ink;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
 }
 
 .toolRail {
@@ -285,6 +301,13 @@
   @include ink-icon-button(30px);
   border-radius: 7px;
 
+  &.toolBtnDropdown {
+    width: auto;
+    min-width: 38px;
+    padding: 0 6px 0 8px;
+    gap: 3px;
+  }
+
   &.toolBtnActive {
     background-color: $ink;
     border-color: $ink;
@@ -295,6 +318,11 @@
       color: $paper;
     }
   }
+}
+
+.toolChevron {
+  opacity: 0.72;
+  flex-shrink: 0;
 }
 
 .toolGroupDivider {
@@ -364,97 +392,12 @@
   font-weight: 600;
 }
 
-.compactSelect {
-  height: 30px;
-  padding: 0 24px 0 9px;
-  border: 1px solid $borderColor;
-  border-radius: $borderRadius;
-  background-color: $paper;
-  color: $ink;
-  font-family: $uiFont;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 7px center;
-  transition:
-    border-color $transitionDelayFast $inkEase,
-    background-color $transitionDelayFast $inkEase;
-  @include ink-focus-ring;
-
-  &:hover:not(:disabled) {
-    background-color: $surface;
-    border-color: $ring;
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+.formatSelect {
+  max-width: 154px;
 }
 
 .localeSelect {
-  @extend .compactSelect;
-  min-width: 58px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.stickerPopover {
-  @include ink-popover;
-  position: fixed;
-  z-index: 120;
-  width: 248px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.stickerPopoverTitle {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: $inkMuted;
-}
-
-.stickerGrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.stickerOptionBtn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 6px 4px;
-  border-radius: $borderRadius;
-  border: 1px solid $borderColor;
-  background-color: $paper;
-  color: $textColor;
-  cursor: pointer;
-  transition:
-    border-color $transitionDelayFast $inkEase,
-    background-color $transitionDelayFast $inkEase;
-  @include ink-focus-ring;
-
-  &:hover {
-    background-color: $surface;
-    border-color: $ring;
-  }
-
-  &.stickerOptionActive {
-    border-color: $ink;
-    background-color: $surface;
-    box-shadow: inset 0 0 0 1px $ink;
-  }
+  min-width: 56px;
 }
 
 // ============================================================================
@@ -1052,13 +995,6 @@
   padding: 6px 9px;
   font-size: 12.5px;
   resize: vertical;
-}
-
-.selectInput {
-  @extend .compactSelect;
-  width: 100%;
-  height: 30px;
-  font-size: 12.5px;
 }
 
 .rangeSlider {
@@ -1790,8 +1726,8 @@
     justify-content: center;
   }
 
-  .compactSelect {
-    max-width: 128px;
+  .formatSelect {
+    max-width: 132px;
   }
 
   .titleWrap {
@@ -1817,14 +1753,12 @@
     max-width: 136px;
   }
 
-  .compactSelect {
-    max-width: 112px;
-    padding: 0 22px 0 8px;
+  .formatSelect {
+    max-width: 118px;
   }
 
   .localeSelect {
     min-width: 52px;
-    padding: 0 20px 0 7px;
   }
 
   .primaryBtn {
@@ -1860,6 +1794,11 @@
     height: 28px;
   }
 
+  .historyBtn {
+    width: 16px;
+    height: 28px;
+  }
+
   .toolRail {
     gap: 1px;
     padding: 2px;
@@ -1869,6 +1808,11 @@
   .toolBtn {
     width: 27px;
     height: 27px;
+
+    &.toolBtnDropdown {
+      min-width: 34px;
+      padding: 0 5px 0 6px;
+    }
   }
 
   .toolGroupDivider {
@@ -1888,19 +1832,12 @@
     gap: 3px;
   }
 
-  .compactSelect {
-    height: 28px;
-    max-width: 96px;
-    font-size: 11.5px;
-    padding: 0 20px 0 7px;
-    background-position: right 5px center;
+  .formatSelect {
+    max-width: 104px;
   }
 
   .localeSelect {
-    height: 28px;
     min-width: 48px;
-    padding: 0 18px 0 6px;
-    background-position: right 5px center;
   }
 
   .exportLabelOptional {
@@ -1946,8 +1883,8 @@
     border-top: 1px solid $borderColor;
   }
 
-  .compactSelect {
-    max-width: 124px;
+  .formatSelect {
+    max-width: 132px;
   }
 }
 
@@ -1965,8 +1902,8 @@
     height: 26px;
   }
 
-  .compactSelect {
-    max-width: 104px;
+  .formatSelect {
+    max-width: 112px;
   }
 }
 

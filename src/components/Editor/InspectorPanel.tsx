@@ -2,35 +2,38 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
-  ArrowDown,
-  ArrowUp,
   Bold,
-  Combine,
-  Copy,
   Eraser,
   ImagePlus,
-  Plus,
   RotateCcw,
   Sigma,
-  Slash,
-  SplitSquareHorizontal,
-  SplitSquareVertical,
   SquareDashed,
   Trash2,
   Upload,
   Users,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useStore, type StoreApi, type UseBoundStore } from "zustand";
 import {
   EDUCATIONAL_STICKERS,
+  normalizeStickerKind,
   renderStickerGraphic,
 } from "@/components/Canvas/StickerLayer";
-import { InkSwitch } from "@/components/ui";
-import { InkScrollArea } from "@/components/ui/InkScrollArea";
-import { InkTabs, type InkTabItem } from "@/components/ui/InkTabs";
-import { PanelSection, panelSectionStyles } from "@/components/ui/PanelSection";
+import {
+  InkColorSwatchRow,
+  InkInput,
+  InkScrollArea,
+  InkSelect,
+  InkSlider,
+  InkSwitch,
+  InkTabs,
+  InkTextarea,
+  PanelSection,
+  panelSectionStyles,
+  type InkSelectOption,
+  type InkTabItem,
+} from "@/components/ui";
 import {
   COMIC_FONTS,
   FONT_SIZE_PRESETS,
@@ -63,8 +66,25 @@ import {
   findMathRanges,
   wrapSelectionAsFimBlank,
 } from "@/utils/bubbleMathFim";
+import {
+  getDefaultImageTextLabel,
+  isImageTextStickerKind,
+} from "@/utils/stickerArtwork";
 import { getStickerLabel } from "./editorHelpers";
 import styles from "./InspectorPanel.module.scss";
+import {
+  ArrangeBar,
+  BorderStylePicker,
+  BubbleTypePicker,
+  InkStylePicker,
+  PageFormatIcon,
+  PanelSplitActions,
+  TailStylePicker,
+} from "./pickers/ComicVisualPickers";
+import {
+  PanelEffectPicker,
+  PanelTonePicker,
+} from "./pickers/ToneEffectPickers";
 
 export interface InspectorPanelProps {
   comicStore?: UseBoundStore<StoreApi<ComicStore>>;
@@ -95,17 +115,6 @@ const FORMAT_I18N_KEY: Record<
   "classroom-4x3": "classroom4x3",
   "square-strip": "squareStrip",
 };
-
-const BUBBLE_VARIANTS: readonly BubbleVariant[] = [
-  "speech",
-  "thought",
-  "shout",
-  "whisper",
-  "caption",
-  "narration",
-  "sfx",
-  "blank-fill",
-];
 
 const PANEL_FILTERS: readonly PanelFilterKind[] = [
   "none",
@@ -143,6 +152,41 @@ const INK_COLOR_SWATCHES = [
   "#ffffff",
 ] as const;
 
+interface InspectorExtraCopy {
+  sectionToneEffects: string;
+  screentoneLabel: string;
+  actionEffectLabel: string;
+  imageTextLabel: string;
+}
+
+const INSPECTOR_EXTRA_COPY: Readonly<Record<FumettoLocale, InspectorExtraCopy>> =
+  {
+    en: {
+      sectionToneEffects: "Tone & Effects",
+      screentoneLabel: "Screentone",
+      actionEffectLabel: "Action effect",
+      imageTextLabel: "Image text",
+    },
+    cs: {
+      sectionToneEffects: "Rastr a efekty",
+      screentoneLabel: "Komiksový rastr",
+      actionEffectLabel: "Akční efekt",
+      imageTextLabel: "Text v obraze",
+    },
+    sk: {
+      sectionToneEffects: "Raster a efekty",
+      screentoneLabel: "Komiksový raster",
+      actionEffectLabel: "Akčný efekt",
+      imageTextLabel: "Text v obraze",
+    },
+    pl: {
+      sectionToneEffects: "Raster i efekty",
+      screentoneLabel: "Raster komiksowy",
+      actionEffectLabel: "Efekt akcji",
+      imageTextLabel: "Tekst na obrazie",
+    },
+  };
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -156,32 +200,6 @@ function readFileAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error("File read failed"));
     reader.readAsDataURL(file);
   });
-}
-
-function isLightHex(hex: string | undefined): boolean {
-  if (!hex || !hex.startsWith("#")) return false;
-  const clean = hex.slice(1);
-  const full =
-    clean.length === 3
-      ? clean
-          .split("")
-          .map((c) => c + c)
-          .join("")
-      : clean;
-  if (full.length !== 6) return false;
-  const r = parseInt(full.slice(0, 2), 16);
-  const g = parseInt(full.slice(2, 4), 16);
-  const b = parseInt(full.slice(4, 6), 16);
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
-  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-  return brightness > 205;
-}
-
-function sliderFillStyle(value: number, min: number, max: number): CSSProperties {
-  const span = max - min;
-  const pct =
-    span > 0 ? Math.max(0, Math.min(100, ((value - min) / span) * 100)) : 0;
-  return { "--ink-slider-pct": `${pct}%` } as CSSProperties;
 }
 
 /**
@@ -203,84 +221,6 @@ function findMergeableSiblingPanelId(
     findMergeableSiblingPanelId(root.second, panelId)
   );
 }
-
-interface ColorSwatchRowProps {
-  swatches: readonly string[];
-  value: string;
-  customLabel: string;
-  disabled?: boolean;
-  onChange: (color: string, coalesce: boolean) => void;
-}
-
-const ColorSwatchRow: React.FC<ColorSwatchRowProps> = ({
-  swatches,
-  value,
-  customLabel,
-  disabled,
-  onChange,
-}) => {
-  const normalized = value.toLowerCase();
-  const isCustomSelected =
-    Boolean(normalized) && !swatches.some((s) => s.toLowerCase() === normalized);
-  const customPreview = value || "#ffffff";
-  const customLight = isLightHex(customPreview);
-
-  return (
-    <div className={styles.swatchRow}>
-      {swatches.map((swatch) => {
-        const selected = normalized === swatch.toLowerCase();
-        const light = isLightHex(swatch);
-        return (
-          <button
-            key={swatch}
-            type="button"
-            disabled={disabled}
-            aria-label={swatch}
-            aria-pressed={selected}
-            data-tooltip={swatch.toUpperCase()}
-            data-tooltip-placement="top"
-            className={[
-              styles.swatch,
-              light ? styles.swatchLight : "",
-              selected ? styles.swatchSelected : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            style={{ backgroundColor: swatch }}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onChange(swatch, false)}
-          />
-        );
-      })}
-      <span
-        className={[
-          styles.customSwatch,
-          customLight ? styles.swatchLight : "",
-          isCustomSelected ? styles.swatchSelected : "",
-          disabled ? styles.customSwatchDisabled : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        style={{
-          backgroundColor: customPreview,
-          color: customLight ? "#18181b" : "#ffffff",
-        }}
-        data-tooltip={customLabel}
-        data-tooltip-placement="top"
-      >
-        <Plus size={12} strokeWidth={2.4} className={styles.customSwatchIcon} />
-        <input
-          type="color"
-          className={styles.nativeColorInput}
-          disabled={disabled}
-          aria-label={customLabel}
-          value={customPreview}
-          onChange={(e) => onChange(e.target.value, true)}
-        />
-      </span>
-    </div>
-  );
-};
 
 const ThemePreviewArtwork: React.FC<{ theme: ComicThemeSpec }> = ({ theme }) => {
   const isRough = theme.borderStyle === "rough";
@@ -476,6 +416,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const i18nCtx = useI18nContext();
   const effectiveLocale: FumettoLocale = locale ?? doc.locale ?? "en";
   const LL = i18nCtx?.LL?.inspector ? i18nCtx.LL : getLL(effectiveLocale);
+  const extraCopy =
+    INSPECTOR_EXTRA_COPY[effectiveLocale] ?? INSPECTOR_EXTRA_COPY.en;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bubbleTextRef = useRef<HTMLTextAreaElement | null>(null);
@@ -658,43 +600,89 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     });
   }, [activePage, selectedPanel, readOnly, imageUrlDraft, dispatchCommand]);
 
-  const getBubbleVariantLabel = useCallback(
-    (variant: BubbleVariant): string => {
-      switch (variant) {
-        case "speech":
-          return LL.bubbles.speech();
-        case "thought":
-          return LL.bubbles.thought();
-        case "shout":
-          return LL.bubbles.shout();
-        case "whisper":
-          return LL.bubbles.whisper();
-        case "caption":
-          return LL.bubbles.caption();
-        case "narration":
-          return LL.bubbles.narration();
-        case "sfx":
-          return LL.bubbles.sfx();
-        case "blank-fill":
-          return LL.bubbles.blankFill();
-      }
-    },
+  const bubbleVariantLabels = useMemo<Record<BubbleVariant, string>>(
+    () => ({
+      speech: LL.bubbles.speech(),
+      thought: LL.bubbles.thought(),
+      shout: LL.bubbles.shout(),
+      whisper: LL.bubbles.whisper(),
+      caption: LL.bubbles.caption(),
+      narration: LL.bubbles.narration(),
+      sfx: LL.bubbles.sfx(),
+      "blank-fill": LL.bubbles.blankFill(),
+      "round-rect": LL.bubbles.roundRect(),
+      radio: LL.bubbles.radio(),
+      wavy: LL.bubbles.wavy(),
+      burst: LL.bubbles.burst(),
+      "double-border": LL.bubbles.doubleBorder(),
+      ribbon: LL.bubbles.ribbon(),
+      "sticky-note": LL.bubbles.stickyNote(),
+      "focus-lines": LL.bubbles.focusLines(),
+    }),
     [LL],
   );
 
-  const getFilterLabel = useCallback(
-    (filter: PanelFilterKind): string => {
-      switch (filter) {
-        case "none":
-          return LL.inspector.filterNone();
-        case "coloring":
-          return LL.inspector.filterColoring();
-        case "sepia":
-          return LL.inspector.filterSepia();
-        case "grayscale":
-          return LL.inspector.filterGrayscale();
-      }
-    },
+  const tailStyleLabels = useMemo<Record<BubbleTailStyle, string>>(
+    () => ({
+      curved: LL.inspector.tailCurved(),
+      straight: LL.inspector.tailStraight(),
+      thought: LL.inspector.tailThoughtShort(),
+    }),
+    [LL],
+  );
+
+  const borderStyleLabels = useMemo<Record<PanelBorderStyle, string>>(
+    () => ({
+      clean: LL.inspector.borderShortClean(),
+      rough: LL.inspector.borderShortRough(),
+      none: LL.inspector.borderShortNone(),
+    }),
+    [LL],
+  );
+
+  const inkStyleLabels = useMemo(
+    () => ({
+      coloring: LL.inspector.bwInkColoring(),
+      halftone: LL.inspector.bwInkHalftone(),
+    }),
+    [LL],
+  );
+
+  const fontOptions = useMemo<ReadonlyArray<InkSelectOption<string>>>(
+    () =>
+      COMIC_FONTS.map((font) => ({
+        value: font.family,
+        label: font.label,
+        style: { fontFamily: font.stack },
+      })),
+    [],
+  );
+
+  const formatOptions = useMemo<ReadonlyArray<InkSelectOption<PageFormatId>>>(
+    () =>
+      PAGE_FORMAT_IDS.map((formatId) => ({
+        value: formatId,
+        label: LL.formats[FORMAT_I18N_KEY[formatId]](),
+        icon: <PageFormatIcon formatId={formatId} size={15} />,
+      })),
+    [LL],
+  );
+
+  const filterOptions = useMemo<
+    ReadonlyArray<InkSelectOption<PanelFilterKind>>
+  >(
+    () =>
+      PANEL_FILTERS.map((filterKind) => ({
+        value: filterKind,
+        label:
+          filterKind === "none"
+            ? LL.inspector.filterNone()
+            : filterKind === "coloring"
+              ? LL.inspector.filterColoring()
+              : filterKind === "sepia"
+                ? LL.inspector.filterSepia()
+                : LL.inspector.filterGrayscale(),
+      })),
     [LL],
   );
 
@@ -720,6 +708,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   const isImageContain =
     selectedPanel != null && selectedPanel.imageTransform.scale < 0.99;
+
+  const selectedStickerNormKind = selectedSticker
+    ? normalizeStickerKind(selectedSticker.kind)
+    : null;
+  const selectedImageTextKind =
+    selectedStickerNormKind && isImageTextStickerKind(selectedStickerNormKind)
+      ? selectedStickerNormKind
+      : null;
 
   return (
     <aside className={rootClassName} aria-label={LL.a11y.inspectorRegion()}>
@@ -794,144 +790,88 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             <PanelSection label={LL.inspector.sectionInkStyle()}>
               {doc.styleOptions.coloringMode && (
-                <div className={panelSectionStyles.fieldRow}>
-                  <span className={panelSectionStyles.fieldLabel}>
+                <div className={styles.toneEffectGroup}>
+                  <span className={styles.subFieldLabel}>
                     {LL.inspector.bwInkLabel()}
                   </span>
-                  <div className={styles.segmented}>
-                    {(
-                      [
-                        {
-                          id: "coloring",
-                          label: LL.inspector.bwInkColoring(),
-                        },
-                        {
-                          id: "comic-halftone",
-                          label: LL.inspector.bwInkHalftone(),
-                        },
-                      ] as Array<{ id: ColoringFilterStyle; label: string }>
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={readOnly}
-                        aria-pressed={activeColoringStyle === opt.id}
-                        className={[
-                          styles.segmentedBtn,
-                          activeColoringStyle === opt.id
-                            ? styles.segmentedBtnActive
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() => handleChangeColoringStyle(opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  <InkStylePicker
+                    value={activeColoringStyle}
+                    labels={inkStyleLabels}
+                    disabled={readOnly}
+                    ariaLabel={LL.inspector.bwInkLabel()}
+                    onChange={handleChangeColoringStyle}
+                  />
                 </div>
               )}
 
-              <div className={panelSectionStyles.fieldRow}>
-                <span className={panelSectionStyles.fieldLabel}>
+              <div className={styles.toneEffectGroup}>
+                <span className={styles.subFieldLabel}>
                   {LL.inspector.bordersLabel()}
                 </span>
-                <div className={styles.segmented}>
-                  {(
-                    [
-                      { id: "clean", label: LL.inspector.borderShortClean() },
-                      { id: "rough", label: LL.inspector.borderShortRough() },
-                      { id: "none", label: LL.inspector.borderShortNone() },
-                    ] as Array<{ id: PanelBorderStyle; label: string }>
-                  ).map((opt) => {
-                    const active = doc.styleOptions.borderStyle === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={readOnly}
-                        aria-pressed={active}
-                        className={[
-                          styles.segmentedBtn,
-                          active ? styles.segmentedBtnActive : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() =>
-                          dispatchCommand({
-                            type: "comic.setStyleOptions",
-                            payload: { borderStyle: opt.id },
-                            meta: {
-                              source: "ui",
-                              label: "Change border style",
-                              commit: true,
-                            },
-                          })
-                        }
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-border-width"
-                >
-                  {LL.inspector.widthShort()}
-                </label>
-                <div className={styles.sliderControl}>
-                  <input
-                    id="fumetto-border-width"
-                    type="range"
-                    className={panelSectionStyles.inkSlider}
-                    style={sliderFillStyle(doc.styleOptions.borderWidth, 0, 6)}
-                    min={0}
-                    max={6}
-                    step={0.5}
-                    disabled={
-                      readOnly || doc.styleOptions.borderStyle === "none"
-                    }
-                    value={doc.styleOptions.borderWidth}
-                    onChange={(e) =>
-                      dispatchCommand({
-                        type: "comic.setStyleOptions",
-                        payload: { borderWidth: Number(e.target.value) },
-                        meta: {
-                          source: "ui",
-                          label: "Change border width",
-                          commit: true,
-                          coalesceKey: "style-border-width",
-                        },
-                      })
-                    }
-                  />
-                  <span className={styles.sliderValue}>
-                    {doc.styleOptions.borderWidth} px
-                  </span>
-                </div>
-              </div>
-
-              <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-default-font"
-                >
-                  {LL.inspector.fontFamily()}
-                </label>
-                <select
-                  id="fumetto-default-font"
-                  className={panelSectionStyles.quietSelect}
+                <BorderStylePicker
+                  value={doc.styleOptions.borderStyle}
+                  labels={borderStyleLabels}
                   disabled={readOnly}
-                  value={resolvedDefaultFont}
-                  onChange={(e) =>
+                  ariaLabel={LL.inspector.bordersLabel()}
+                  onChange={(borderStyle) =>
                     dispatchCommand({
                       type: "comic.setStyleOptions",
-                      payload: { defaultFontFamily: e.target.value },
+                      payload: { borderStyle },
+                      meta: {
+                        source: "ui",
+                        label: "Change border style",
+                        commit: true,
+                      },
+                    })
+                  }
+                />
+              </div>
+
+              <div className={panelSectionStyles.fieldRow}>
+                <span className={panelSectionStyles.fieldLabel}>
+                  {LL.inspector.widthShort()}
+                </span>
+                <InkSlider
+                  id="fumetto-border-width"
+                  value={doc.styleOptions.borderWidth}
+                  min={0}
+                  max={6}
+                  step={0.5}
+                  suffix="px"
+                  ariaLabel={LL.inspector.borderWidth()}
+                  disabled={
+                    readOnly || doc.styleOptions.borderStyle === "none"
+                  }
+                  onChange={(borderWidth) =>
+                    dispatchCommand({
+                      type: "comic.setStyleOptions",
+                      payload: { borderWidth },
+                      meta: {
+                        source: "ui",
+                        label: "Change border width",
+                        commit: true,
+                        coalesceKey: "style-border-width",
+                      },
+                    })
+                  }
+                />
+              </div>
+
+              <div className={panelSectionStyles.fieldRow}>
+                <span className={panelSectionStyles.fieldLabel}>
+                  {LL.inspector.fontFamily()}
+                </span>
+                <InkSelect
+                  id="fumetto-default-font"
+                  variant="quiet"
+                  value={resolvedDefaultFont}
+                  options={fontOptions}
+                  disabled={readOnly}
+                  ariaLabel={LL.inspector.fontFamily()}
+                  onChange={(defaultFontFamily) =>
+                    dispatchCommand({
+                      type: "comic.setStyleOptions",
+                      payload: { defaultFontFamily },
                       meta: {
                         source: "ui",
                         label: "Change default font",
@@ -939,27 +879,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       },
                     })
                   }
-                >
-                  {COMIC_FONTS.map((font) => (
-                    <option
-                      key={font.id}
-                      value={font.family}
-                      style={{ fontFamily: font.stack }}
-                    >
-                      {font.label}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             </PanelSection>
 
             <PanelSection label={LL.inspector.sectionPaper()}>
-              <ColorSwatchRow
+              <InkColorSwatchRow
                 swatches={PAGE_BG_SWATCHES}
                 value={activePage.backgroundColor || "#ffffff"}
                 customLabel={LL.inspector.customColor()}
                 disabled={readOnly}
-                onChange={(color, coalesce) =>
+                onChange={(color) =>
                   dispatchCommand({
                     type: "pages.update",
                     payload: {
@@ -970,9 +900,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       source: "ui",
                       label: "Change page background",
                       commit: true,
-                      ...(coalesce
-                        ? { coalesceKey: `page-bg:${activePage.id}` }
-                        : {}),
+                      coalesceKey: `page-bg:${activePage.id}`,
                     },
                   })
                 }
@@ -988,21 +916,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <>
             <PanelSection label={LL.inspector.sectionFormatTitle()}>
               <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-page-format"
-                >
+                <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.formatShort()}
-                </label>
-                <select
+                </span>
+                <InkSelect
                   id="fumetto-page-format"
-                  className={panelSectionStyles.quietSelect}
+                  variant="quiet"
                   value={doc.format}
+                  options={formatOptions}
                   disabled={readOnly}
-                  onChange={(e) =>
+                  ariaLabel={LL.inspector.formatLabel()}
+                  onChange={(format) =>
                     dispatchCommand({
                       type: "comic.setFormat",
-                      payload: { format: e.target.value as PageFormatId },
+                      payload: { format },
                       meta: {
                         source: "ui",
                         label: "Change page format",
@@ -1010,13 +937,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       },
                     })
                   }
-                >
-                  {PAGE_FORMAT_IDS.map((formatId) => (
-                    <option key={formatId} value={formatId}>
-                      {LL.formats[FORMAT_I18N_KEY[formatId]]()}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div className={panelSectionStyles.fieldRow}>
@@ -1026,10 +947,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 >
                   {LL.inspector.titleLabel()}
                 </label>
-                <input
+                <InkInput
                   id="fumetto-page-title"
-                  type="text"
-                  className={panelSectionStyles.quietInput}
                   value={activePage.title ?? ""}
                   disabled={readOnly}
                   placeholder={LL.pages.pageNumber({ index: pageNumberIndex })}
@@ -1054,83 +973,65 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             <PanelSection label={LL.inspector.sectionSpacing()}>
               <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-page-margin"
-                >
+                <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.marginShort()}
-                </label>
-                <div className={styles.sliderControl}>
-                  <input
-                    id="fumetto-page-margin"
-                    type="range"
-                    className={panelSectionStyles.inkSlider}
-                    style={sliderFillStyle(activePage.margin, 0, 72)}
-                    min={0}
-                    max={72}
-                    step={2}
-                    disabled={readOnly}
-                    value={activePage.margin}
-                    onChange={(e) =>
-                      dispatchCommand({
-                        type: "pages.update",
-                        payload: {
-                          pageId: activePage.id,
-                          margin: Number(e.target.value),
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Adjust page margin",
-                          commit: true,
-                          coalesceKey: `page-margin:${activePage.id}`,
-                        },
-                      })
-                    }
-                  />
-                  <span className={styles.sliderValue}>
-                    {activePage.margin} px
-                  </span>
-                </div>
+                </span>
+                <InkSlider
+                  id="fumetto-page-margin"
+                  value={activePage.margin}
+                  min={0}
+                  max={72}
+                  step={2}
+                  suffix="px"
+                  ariaLabel={LL.inspector.margin()}
+                  disabled={readOnly}
+                  onChange={(margin) =>
+                    dispatchCommand({
+                      type: "pages.update",
+                      payload: {
+                        pageId: activePage.id,
+                        margin,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Adjust page margin",
+                        commit: true,
+                        coalesceKey: `page-margin:${activePage.id}`,
+                      },
+                    })
+                  }
+                />
               </div>
 
               <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-page-gutter"
-                >
+                <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.gutterShort()}
-                </label>
-                <div className={styles.sliderControl}>
-                  <input
-                    id="fumetto-page-gutter"
-                    type="range"
-                    className={panelSectionStyles.inkSlider}
-                    style={sliderFillStyle(activePage.gutter, 0, 44)}
-                    min={0}
-                    max={44}
-                    step={2}
-                    disabled={readOnly}
-                    value={activePage.gutter}
-                    onChange={(e) =>
-                      dispatchCommand({
-                        type: "pages.update",
-                        payload: {
-                          pageId: activePage.id,
-                          gutter: Number(e.target.value),
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Adjust panel gutter",
-                          commit: true,
-                          coalesceKey: `page-gutter:${activePage.id}`,
-                        },
-                      })
-                    }
-                  />
-                  <span className={styles.sliderValue}>
-                    {activePage.gutter} px
-                  </span>
-                </div>
+                </span>
+                <InkSlider
+                  id="fumetto-page-gutter"
+                  value={activePage.gutter}
+                  min={0}
+                  max={44}
+                  step={2}
+                  suffix="px"
+                  ariaLabel={LL.inspector.gutter()}
+                  disabled={readOnly}
+                  onChange={(gutter) =>
+                    dispatchCommand({
+                      type: "pages.update",
+                      payload: {
+                        pageId: activePage.id,
+                        gutter,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Adjust panel gutter",
+                        commit: true,
+                        coalesceKey: `page-gutter:${activePage.id}`,
+                      },
+                    })
+                  }
+                />
               </div>
             </PanelSection>
 
@@ -1334,9 +1235,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={styles.urlRow}>
-                <input
+                <InkInput
                   type="url"
-                  className={panelSectionStyles.quietInput}
                   disabled={readOnly}
                   placeholder="https://…"
                   aria-label={LL.inspector.imageUrl()}
@@ -1426,122 +1326,91 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </div>
 
                   <div className={panelSectionStyles.fieldRow}>
-                    <label
-                      className={panelSectionStyles.fieldLabel}
-                      htmlFor="fumetto-panel-zoom"
-                    >
+                    <span className={panelSectionStyles.fieldLabel}>
                       {LL.inspector.imageZoom()}
-                    </label>
-                    <div className={styles.sliderControl}>
-                      <input
-                        id="fumetto-panel-zoom"
-                        type="range"
-                        className={panelSectionStyles.inkSlider}
-                        style={sliderFillStyle(
-                          selectedPanel.imageTransform.scale,
-                          0.5,
-                          3,
-                        )}
-                        min={0.5}
-                        max={3}
-                        step={0.05}
-                        disabled={readOnly}
-                        value={selectedPanel.imageTransform.scale}
-                        onChange={(e) =>
-                          dispatchCommand({
-                            type: "panels.setImageTransform",
-                            payload: {
-                              pageId: activePage.id,
-                              panelId: selectedPanel.id,
-                              scale: Number(e.target.value),
-                            },
-                            meta: {
-                              source: "ui",
-                              label: "Zoom panel image",
-                              commit: true,
-                              coalesceKey: `panel-scale:${selectedPanel.id}`,
-                            },
-                          })
-                        }
-                      />
-                      <span className={styles.sliderValue}>
-                        {Math.round(selectedPanel.imageTransform.scale * 100)}%
-                      </span>
-                    </div>
+                    </span>
+                    <InkSlider
+                      id="fumetto-panel-zoom"
+                      value={Math.round(
+                        selectedPanel.imageTransform.scale * 100,
+                      )}
+                      min={50}
+                      max={300}
+                      step={5}
+                      suffix="%"
+                      ariaLabel={LL.inspector.imageZoom()}
+                      disabled={readOnly}
+                      onChange={(pct) =>
+                        dispatchCommand({
+                          type: "panels.setImageTransform",
+                          payload: {
+                            pageId: activePage.id,
+                            panelId: selectedPanel.id,
+                            scale: Math.round(pct) / 100,
+                          },
+                          meta: {
+                            source: "ui",
+                            label: "Zoom panel image",
+                            commit: true,
+                            coalesceKey: `panel-scale:${selectedPanel.id}`,
+                          },
+                        })
+                      }
+                    />
                   </div>
 
                   <div className={panelSectionStyles.fieldRow}>
-                    <label
-                      className={panelSectionStyles.fieldLabel}
-                      htmlFor="fumetto-panel-rot"
-                    >
+                    <span className={panelSectionStyles.fieldLabel}>
                       {LL.inspector.imageRotation()}
-                    </label>
-                    <div className={styles.sliderControl}>
-                      <input
-                        id="fumetto-panel-rot"
-                        type="range"
-                        className={panelSectionStyles.inkSlider}
-                        style={sliderFillStyle(
-                          selectedPanel.imageTransform.rotation,
-                          -180,
-                          180,
-                        )}
-                        min={-180}
-                        max={180}
-                        step={1}
-                        disabled={readOnly}
-                        value={selectedPanel.imageTransform.rotation}
-                        onChange={(e) =>
-                          dispatchCommand({
-                            type: "panels.setImageTransform",
-                            payload: {
-                              pageId: activePage.id,
-                              panelId: selectedPanel.id,
-                              rotation: Number(e.target.value),
-                            },
-                            meta: {
-                              source: "ui",
-                              label: "Rotate panel image",
-                              commit: true,
-                              coalesceKey: `panel-rot:${selectedPanel.id}`,
-                            },
-                          })
-                        }
-                      />
-                      <span className={styles.sliderValue}>
-                        {Math.round(selectedPanel.imageTransform.rotation)}°
-                      </span>
-                    </div>
+                    </span>
+                    <InkSlider
+                      id="fumetto-panel-rot"
+                      value={Math.round(selectedPanel.imageTransform.rotation)}
+                      min={-180}
+                      max={180}
+                      step={1}
+                      suffix="°"
+                      ariaLabel={LL.inspector.imageRotation()}
+                      disabled={readOnly}
+                      onChange={(rotation) =>
+                        dispatchCommand({
+                          type: "panels.setImageTransform",
+                          payload: {
+                            pageId: activePage.id,
+                            panelId: selectedPanel.id,
+                            rotation,
+                          },
+                          meta: {
+                            source: "ui",
+                            label: "Rotate panel image",
+                            commit: true,
+                            coalesceKey: `panel-rot:${selectedPanel.id}`,
+                          },
+                        })
+                      }
+                    />
                   </div>
 
                   <div className={styles.dualSliderGrid}>
                     <div className={styles.miniSliderField}>
                       <div className={styles.miniSliderHead}>
-                        <label htmlFor="fumetto-panel-panx">X</label>
-                        <span>{Math.round(selectedPanel.imageTransform.x)}</span>
+                        <span>X</span>
                       </div>
-                      <input
+                      <InkSlider
                         id="fumetto-panel-panx"
-                        type="range"
-                        className={panelSectionStyles.inkSlider}
-                        style={sliderFillStyle(
-                          selectedPanel.imageTransform.x,
-                          -240,
-                          240,
-                        )}
+                        value={Math.round(selectedPanel.imageTransform.x)}
                         min={-240}
                         max={240}
                         step={2}
+                        ariaLabel="Pan X"
                         disabled={readOnly}
-                        value={selectedPanel.imageTransform.x}
-                        onChange={(e) =>
+                        onChange={(x) =>
                           dispatchCommand({
                             type: "panels.setImageTransform",
                             payload: {
                               pageId: activePage.id,
                               panelId: selectedPanel.id,
-                              x: Number(e.target.value),
+                              x,
                             },
                             meta: {
                               source: "ui",
@@ -1555,30 +1424,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     </div>
                     <div className={styles.miniSliderField}>
                       <div className={styles.miniSliderHead}>
-                        <label htmlFor="fumetto-panel-pany">Y</label>
-                        <span>{Math.round(selectedPanel.imageTransform.y)}</span>
+                        <span>Y</span>
                       </div>
-                      <input
+                      <InkSlider
                         id="fumetto-panel-pany"
-                        type="range"
-                        className={panelSectionStyles.inkSlider}
-                        style={sliderFillStyle(
-                          selectedPanel.imageTransform.y,
-                          -240,
-                          240,
-                        )}
+                        value={Math.round(selectedPanel.imageTransform.y)}
                         min={-240}
                         max={240}
                         step={2}
+                        ariaLabel="Pan Y"
                         disabled={readOnly}
-                        value={selectedPanel.imageTransform.y}
-                        onChange={(e) =>
+                        onChange={(y) =>
                           dispatchCommand({
                             type: "panels.setImageTransform",
                             payload: {
                               pageId: activePage.id,
                               panelId: selectedPanel.id,
-                              y: Number(e.target.value),
+                              y,
                             },
                             meta: {
                               source: "ui",
@@ -1596,81 +1458,43 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </PanelSection>
 
             <PanelSection label={LL.inspector.panelFilter()}>
-              <div className={styles.pillGrid2}>
-                {PANEL_FILTERS.map((filterKind) => {
-                  const active = (selectedPanel.filter ?? "none") === filterKind;
-                  return (
-                    <button
-                      key={filterKind}
-                      type="button"
-                      disabled={readOnly}
-                      aria-pressed={active}
-                      className={[
-                        styles.choiceChip,
-                        active ? styles.choiceChipActive : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      onClick={() =>
-                        dispatchCommand({
-                          type: "panels.setFilter",
-                          payload: {
-                            pageId: activePage.id,
-                            panelId: selectedPanel.id,
-                            filter: filterKind,
-                          },
-                          meta: {
-                            source: "ui",
-                            label: "Set panel filter",
-                            commit: true,
-                          },
-                        })
-                      }
-                    >
-                      {getFilterLabel(filterKind)}
-                    </button>
-                  );
-                })}
-              </div>
+              <InkSelect
+                id="fumetto-panel-filter"
+                variant="quiet"
+                value={selectedPanel.filter ?? "none"}
+                options={filterOptions}
+                disabled={readOnly}
+                ariaLabel={LL.inspector.panelFilter()}
+                onChange={(filter) =>
+                  dispatchCommand({
+                    type: "panels.setFilter",
+                    payload: {
+                      pageId: activePage.id,
+                      panelId: selectedPanel.id,
+                      filter,
+                    },
+                    meta: {
+                      source: "ui",
+                      label: "Set panel filter",
+                      commit: true,
+                    },
+                  })
+                }
+              />
 
               {(doc.styleOptions.coloringMode ||
                 selectedPanel.filter === "coloring") && (
-                <div className={panelSectionStyles.fieldRow}>
-                  <span className={panelSectionStyles.fieldLabel}>
+                <div className={styles.toneEffectGroup}>
+                  <span className={styles.subFieldLabel}>
                     {LL.inspector.bwInkLabel()}
                   </span>
-                  <div className={styles.segmented}>
-                    {(
-                      [
-                        {
-                          id: "coloring",
-                          label: LL.inspector.bwInkColoring(),
-                        },
-                        {
-                          id: "comic-halftone",
-                          label: LL.inspector.bwInkHalftone(),
-                        },
-                      ] as Array<{ id: ColoringFilterStyle; label: string }>
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={readOnly}
-                        aria-pressed={activeColoringStyle === opt.id}
-                        className={[
-                          styles.segmentedBtn,
-                          activeColoringStyle === opt.id
-                            ? styles.segmentedBtnActive
-                            : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onClick={() => handleChangeColoringStyle(opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  <InkStylePicker
+                    value={activeColoringStyle}
+                    labels={inkStyleLabels}
+                    disabled={readOnly}
+                    ariaLabel={LL.inspector.bwInkLabel()}
+                    onChange={handleChangeColoringStyle}
+                  />
                 </div>
               )}
             </PanelSection>
@@ -1683,10 +1507,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {contextKind === "panel" && selectedPanel && activeTab === "panel" && (
           <>
             <PanelSection label={LL.inspector.sectionCaption()}>
-              <input
+              <InkInput
                 id="fumetto-panel-caption"
-                type="text"
-                className={panelSectionStyles.quietInput}
                 disabled={readOnly}
                 placeholder={LL.inspector.panelCaption()}
                 aria-label={LL.inspector.panelCaption()}
@@ -1758,12 +1580,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </PanelSection>
 
             <PanelSection label={LL.inspector.sectionBackground()}>
-              <ColorSwatchRow
+              <InkColorSwatchRow
                 swatches={PAGE_BG_SWATCHES}
                 value={selectedPanel.backgroundColor ?? "#fafafa"}
                 customLabel={LL.inspector.customColor()}
                 disabled={readOnly}
-                onChange={(color, coalesce) =>
+                onChange={(color) =>
                   dispatchCommand({
                     type: "panels.update",
                     payload: {
@@ -1775,149 +1597,196 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       source: "ui",
                       label: "Panel background color",
                       commit: true,
-                      ...(coalesce
-                        ? { coalesceKey: `panel-bg:${selectedPanel.id}` }
-                        : {}),
+                      coalesceKey: `panel-bg:${selectedPanel.id}`,
                     },
                   })
                 }
               />
             </PanelSection>
 
+            <PanelSection label={extraCopy.sectionToneEffects}>
+              <div className={styles.toneEffectStack}>
+                <div className={styles.toneEffectGroup}>
+                  <span className={styles.subFieldLabel}>
+                    {extraCopy.screentoneLabel}
+                  </span>
+                  <PanelTonePicker
+                    value={selectedPanel.tone ?? "none"}
+                    opacity={selectedPanel.toneOpacity}
+                    locale={effectiveLocale}
+                    disabled={readOnly}
+                    onChange={(tone) =>
+                      dispatchCommand({
+                        type: "panels.update",
+                        payload: {
+                          pageId: activePage.id,
+                          panelId: selectedPanel.id,
+                          patch: { tone },
+                        },
+                        meta: {
+                          source: "ui",
+                          label: "Change panel tone",
+                          commit: true,
+                        },
+                      })
+                    }
+                    onChangeOpacity={(toneOpacity) =>
+                      dispatchCommand({
+                        type: "panels.update",
+                        payload: {
+                          pageId: activePage.id,
+                          panelId: selectedPanel.id,
+                          patch: { toneOpacity },
+                        },
+                        meta: {
+                          source: "ui",
+                          label: "Adjust panel tone opacity",
+                          commit: true,
+                          coalesceKey: `panel-tone-opacity:${selectedPanel.id}`,
+                        },
+                      })
+                    }
+                  />
+                </div>
+
+                <div className={styles.toneEffectGroup}>
+                  <span className={styles.subFieldLabel}>
+                    {extraCopy.actionEffectLabel}
+                  </span>
+                  <PanelEffectPicker
+                    value={selectedPanel.effect ?? "none"}
+                    opacity={selectedPanel.effectOpacity}
+                    locale={effectiveLocale}
+                    disabled={readOnly}
+                    onChange={(effect) =>
+                      dispatchCommand({
+                        type: "panels.update",
+                        payload: {
+                          pageId: activePage.id,
+                          panelId: selectedPanel.id,
+                          patch: { effect },
+                        },
+                        meta: {
+                          source: "ui",
+                          label: "Change panel effect",
+                          commit: true,
+                        },
+                      })
+                    }
+                    onChangeOpacity={(effectOpacity) =>
+                      dispatchCommand({
+                        type: "panels.update",
+                        payload: {
+                          pageId: activePage.id,
+                          panelId: selectedPanel.id,
+                          patch: { effectOpacity },
+                        },
+                        meta: {
+                          source: "ui",
+                          label: "Adjust panel effect opacity",
+                          commit: true,
+                          coalesceKey: `panel-effect-opacity:${selectedPanel.id}`,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            </PanelSection>
+
             {!readOnly && (
               <PanelSection label={LL.inspector.sectionLayout()}>
-                <div className={styles.layoutActionRow}>
-                  <button
-                    type="button"
-                    className={styles.layoutActionBtn}
-                    aria-label={LL.inspector.splitHorizontal()}
-                    data-tooltip={LL.inspector.splitHorizontal()}
-                    data-tooltip-placement="top"
-                    onClick={() =>
-                      dispatchCommand({
-                        type: "panels.split",
-                        payload: {
-                          pageId: activePage.id,
-                          panelId: selectedPanel.id,
-                          direction: "horizontal",
-                          ratio: 0.5,
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Split panel horizontally",
-                          commit: true,
-                        },
-                      })
-                    }
-                  >
-                    <SplitSquareVertical size={15} />
-                  </button>
-
-                  <button
-                    type="button"
-                    className={styles.layoutActionBtn}
-                    aria-label={LL.inspector.splitVertical()}
-                    data-tooltip={LL.inspector.splitVertical()}
-                    data-tooltip-placement="top"
-                    onClick={() =>
-                      dispatchCommand({
-                        type: "panels.split",
-                        payload: {
-                          pageId: activePage.id,
-                          panelId: selectedPanel.id,
-                          direction: "vertical",
-                          ratio: 0.5,
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Split panel vertically",
-                          commit: true,
-                        },
-                      })
-                    }
-                  >
-                    <SplitSquareHorizontal size={15} />
-                  </button>
-
-                  <button
-                    type="button"
-                    className={styles.layoutActionBtn}
-                    aria-label={LL.inspector.splitDiagonalTooltip()}
-                    data-tooltip={LL.inspector.splitDiagonalTooltip()}
-                    data-tooltip-placement="top"
-                    onClick={() =>
-                      dispatchCommand({
-                        type: "panels.split",
-                        payload: {
-                          pageId: activePage.id,
-                          panelId: selectedPanel.id,
-                          direction: "vertical",
-                          ratio: 0.5,
-                          slant: 0.14,
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Split panel diagonally",
-                          commit: true,
-                        },
-                      })
-                    }
-                  >
-                    <Slash size={14} />
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!mergeableSiblingId}
-                    className={styles.layoutActionBtn}
-                    aria-label={LL.inspector.mergePanelTooltip()}
-                    data-tooltip={LL.inspector.mergePanelTooltip()}
-                    data-tooltip-placement="top"
-                    onClick={() => {
-                      if (!mergeableSiblingId) return;
-                      dispatchCommand({
-                        type: "panels.delete",
-                        payload: {
-                          pageId: activePage.id,
-                          panelId: mergeableSiblingId,
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Merge adjacent panel",
-                          commit: true,
-                        },
-                      });
-                    }}
-                  >
-                    <Combine size={15} />
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={panelCount <= 1}
-                    className={`${styles.layoutActionBtn} ${styles.layoutActionDanger}`}
-                    aria-label={LL.common.delete()}
-                    data-tooltip={LL.common.delete()}
-                    data-tooltip-placement="top"
-                    onClick={() => {
-                      dispatchCommand({
-                        type: "panels.delete",
-                        payload: {
-                          pageId: activePage.id,
-                          panelId: selectedPanel.id,
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Delete panel",
-                          commit: true,
-                        },
-                      });
-                      clearSelection();
-                    }}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
+                <PanelSplitActions
+                  ariaLabel={LL.inspector.sectionLayout()}
+                  canMerge={Boolean(mergeableSiblingId)}
+                  canDelete={panelCount > 1}
+                  labels={{
+                    splitH: LL.inspector.splitHorizontal(),
+                    splitV: LL.inspector.splitVertical(),
+                    splitDiag: LL.inspector.splitDiagonalTooltip(),
+                    merge: LL.inspector.mergePanelTooltip(),
+                    delete: LL.common.delete(),
+                  }}
+                  onSplitH={() =>
+                    dispatchCommand({
+                      type: "panels.split",
+                      payload: {
+                        pageId: activePage.id,
+                        panelId: selectedPanel.id,
+                        direction: "horizontal",
+                        ratio: 0.5,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Split panel horizontally",
+                        commit: true,
+                      },
+                    })
+                  }
+                  onSplitV={() =>
+                    dispatchCommand({
+                      type: "panels.split",
+                      payload: {
+                        pageId: activePage.id,
+                        panelId: selectedPanel.id,
+                        direction: "vertical",
+                        ratio: 0.5,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Split panel vertically",
+                        commit: true,
+                      },
+                    })
+                  }
+                  onSplitDiag={() =>
+                    dispatchCommand({
+                      type: "panels.split",
+                      payload: {
+                        pageId: activePage.id,
+                        panelId: selectedPanel.id,
+                        direction: "vertical",
+                        ratio: 0.5,
+                        slant: 0.14,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Split panel diagonally",
+                        commit: true,
+                      },
+                    })
+                  }
+                  onMerge={() => {
+                    if (!mergeableSiblingId) return;
+                    dispatchCommand({
+                      type: "panels.delete",
+                      payload: {
+                        pageId: activePage.id,
+                        panelId: mergeableSiblingId,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Merge adjacent panel",
+                        commit: true,
+                      },
+                    });
+                  }}
+                  onDelete={() => {
+                    dispatchCommand({
+                      type: "panels.delete",
+                      payload: {
+                        pageId: activePage.id,
+                        panelId: selectedPanel.id,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Delete panel",
+                        commit: true,
+                      },
+                    });
+                    clearSelection();
+                  }}
+                />
               </PanelSection>
             )}
 
@@ -1971,7 +1840,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               pageId: activePage.id,
                               panelId: selectedPanel.id,
                               patch: {
-                                characterIds: next.length > 0 ? next : undefined,
+                                characterIds:
+                                  next.length > 0 ? next : undefined,
                               },
                             },
                             meta: {
@@ -1995,9 +1865,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
               )}
 
-              <textarea
+              <InkTextarea
                 id="fumetto-panel-placeholder"
-                className={panelSectionStyles.quietInput}
+                minRows={2}
+                maxRows={5}
                 disabled={readOnly}
                 placeholder={LL.inspector.placeholderPrompt()}
                 aria-label={LL.inspector.placeholderPrompt()}
@@ -2022,10 +1893,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 }
               />
 
-              <input
+              <InkInput
                 id="fumetto-panel-alt"
-                type="text"
-                className={panelSectionStyles.quietInput}
                 disabled={readOnly}
                 placeholder={LL.inspector.altText()}
                 aria-label={LL.inspector.altText()}
@@ -2057,45 +1926,28 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {contextKind === "bubble" && selectedBubble && activeTab === "style" && (
           <>
             <PanelSection label={LL.inspector.bubbleVariant()}>
-              <div className={styles.bubbleTypeGrid}>
-                {BUBBLE_VARIANTS.map((variant) => {
-                  const active = selectedBubble.variant === variant;
-                  const label = getBubbleVariantLabel(variant);
-                  return (
-                    <button
-                      key={variant}
-                      type="button"
-                      disabled={readOnly}
-                      aria-pressed={active}
-                      data-tooltip={label}
-                      data-tooltip-placement="top"
-                      className={[
-                        styles.choiceChip,
-                        active ? styles.choiceChipActive : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      onClick={() =>
-                        dispatchCommand({
-                          type: "bubbles.update",
-                          payload: {
-                            pageId: activePage.id,
-                            bubbleId: selectedBubble.id,
-                            patch: { variant },
-                          },
-                          meta: {
-                            source: "ui",
-                            label: "Change bubble style",
-                            commit: true,
-                          },
-                        })
-                      }
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+              <BubbleTypePicker
+                value={selectedBubble.variant}
+                labels={bubbleVariantLabels}
+                columns={4}
+                disabled={readOnly}
+                ariaLabel={LL.inspector.bubbleVariant()}
+                onChange={(variant) =>
+                  dispatchCommand({
+                    type: "bubbles.update",
+                    payload: {
+                      pageId: activePage.id,
+                      bubbleId: selectedBubble.id,
+                      patch: { variant },
+                    },
+                    meta: {
+                      source: "ui",
+                      label: "Change bubble style",
+                      commit: true,
+                    },
+                  })
+                }
+              />
             </PanelSection>
 
             <PanelSection label={LL.inspector.sectionTail()}>
@@ -2127,101 +1979,62 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               {selectedBubble.tail?.enabled && (
                 <>
-                  <div className={panelSectionStyles.fieldRow}>
-                    <span className={panelSectionStyles.fieldLabel}>
+                  <div className={styles.toneEffectGroup}>
+                    <span className={styles.subFieldLabel}>
                       {LL.inspector.tailStyle()}
                     </span>
-                    <div className={styles.segmented}>
-                      {(
-                        [
-                          { id: "curved", label: LL.inspector.tailCurved() },
-                          { id: "straight", label: LL.inspector.tailStraight() },
-                          {
-                            id: "thought",
-                            label: LL.inspector.tailThoughtShort(),
+                    <TailStylePicker
+                      value={selectedBubble.tail.style ?? "curved"}
+                      labels={tailStyleLabels}
+                      disabled={readOnly}
+                      ariaLabel={LL.inspector.tailStyle()}
+                      onChange={(style) =>
+                        dispatchCommand({
+                          type: "bubbles.setTail",
+                          payload: {
+                            pageId: activePage.id,
+                            bubbleId: selectedBubble.id,
+                            tail: { style },
                           },
-                        ] as Array<{ id: BubbleTailStyle; label: string }>
-                      ).map((opt) => {
-                        const active =
-                          (selectedBubble.tail?.style ?? "curved") === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={readOnly}
-                            aria-pressed={active}
-                            className={[
-                              styles.segmentedBtn,
-                              active ? styles.segmentedBtnActive : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                            onClick={() =>
-                              dispatchCommand({
-                                type: "bubbles.setTail",
-                                payload: {
-                                  pageId: activePage.id,
-                                  bubbleId: selectedBubble.id,
-                                  tail: { style: opt.id },
-                                },
-                                meta: {
-                                  source: "ui",
-                                  label: "Change tail style",
-                                  commit: true,
-                                },
-                              })
-                            }
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                          meta: {
+                            source: "ui",
+                            label: "Change tail style",
+                            commit: true,
+                          },
+                        })
+                      }
+                    />
                   </div>
 
                   <div className={panelSectionStyles.fieldRow}>
-                    <label
-                      className={panelSectionStyles.fieldLabel}
-                      htmlFor="fumetto-tail-bend"
-                    >
+                    <span className={panelSectionStyles.fieldLabel}>
                       {LL.inspector.tailBend()}
-                    </label>
-                    <div className={styles.sliderControl}>
-                      <input
-                        id="fumetto-tail-bend"
-                        type="range"
-                        className={panelSectionStyles.inkSlider}
-                        style={sliderFillStyle(
-                          selectedBubble.tail.bend,
-                          -120,
-                          120,
-                        )}
-                        min={-120}
-                        max={120}
-                        step={2}
-                        disabled={readOnly}
-                        value={selectedBubble.tail.bend}
-                        onChange={(e) =>
-                          dispatchCommand({
-                            type: "bubbles.setTail",
-                            payload: {
-                              pageId: activePage.id,
-                              bubbleId: selectedBubble.id,
-                              tail: { bend: Number(e.target.value) },
-                            },
-                            meta: {
-                              source: "ui",
-                              label: "Adjust tail bend",
-                              commit: true,
-                              coalesceKey: `bubble-bend:${selectedBubble.id}`,
-                            },
-                          })
-                        }
-                      />
-                      <span className={styles.sliderValue}>
-                        {Math.round(selectedBubble.tail.bend)}
-                      </span>
-                    </div>
+                    </span>
+                    <InkSlider
+                      id="fumetto-tail-bend"
+                      value={Math.round(selectedBubble.tail.bend)}
+                      min={-120}
+                      max={120}
+                      step={2}
+                      ariaLabel={LL.inspector.tailBend()}
+                      disabled={readOnly}
+                      onChange={(bend) =>
+                        dispatchCommand({
+                          type: "bubbles.setTail",
+                          payload: {
+                            pageId: activePage.id,
+                            bubbleId: selectedBubble.id,
+                            tail: { bend },
+                          },
+                          meta: {
+                            source: "ui",
+                            label: "Adjust tail bend",
+                            commit: true,
+                            coalesceKey: `bubble-bend:${selectedBubble.id}`,
+                          },
+                        })
+                      }
+                    />
                   </div>
                 </>
               )}
@@ -2232,12 +2045,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.fillShort()}
                 </span>
-                <ColorSwatchRow
+                <InkColorSwatchRow
                   swatches={BUBBLE_FILL_SWATCHES}
                   value={selectedBubble.fill ?? "#ffffff"}
                   customLabel={LL.inspector.fillColor()}
                   disabled={readOnly}
-                  onChange={(color, coalesce) =>
+                  onChange={(color) =>
                     dispatchCommand({
                       type: "bubbles.update",
                       payload: {
@@ -2249,9 +2062,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         source: "ui",
                         label: "Change bubble fill",
                         commit: true,
-                        ...(coalesce
-                          ? { coalesceKey: `bubble-fill:${selectedBubble.id}` }
-                          : {}),
+                        coalesceKey: `bubble-fill:${selectedBubble.id}`,
                       },
                     })
                   }
@@ -2262,12 +2073,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.borderShort()}
                 </span>
-                <ColorSwatchRow
+                <InkColorSwatchRow
                   swatches={INK_COLOR_SWATCHES}
                   value={selectedBubble.stroke ?? "#18181b"}
                   customLabel={LL.inspector.strokeColor()}
                   disabled={readOnly}
-                  onChange={(color, coalesce) =>
+                  onChange={(color) =>
                     dispatchCommand({
                       type: "bubbles.update",
                       payload: {
@@ -2279,11 +2090,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         source: "ui",
                         label: "Change bubble outline",
                         commit: true,
-                        ...(coalesce
-                          ? {
-                              coalesceKey: `bubble-stroke:${selectedBubble.id}`,
-                            }
-                          : {}),
+                        coalesceKey: `bubble-stroke:${selectedBubble.id}`,
                       },
                     })
                   }
@@ -2344,85 +2151,62 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   />
                 </div>
 
-                <div className={styles.btnRow}>
-                  <button
-                    type="button"
-                    className={styles.btnQuiet}
-                    data-tooltip={LL.inspector.bringForward()}
-                    data-tooltip-placement="top"
-                    aria-label={LL.inspector.bringForward()}
-                    onClick={() =>
-                      dispatchCommand({
-                        type: "bubbles.bringForward",
-                        payload: {
-                          pageId: activePage.id,
-                          bubbleId: selectedBubble.id,
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Bring bubble forward",
-                          commit: true,
-                        },
-                      })
+                <ArrangeBar
+                  ariaLabel={LL.inspector.sectionActions()}
+                  labels={{
+                    bringForward: LL.inspector.bringForward(),
+                    sendBackward: LL.inspector.sendBackward(),
+                    duplicate: LL.common.duplicate(),
+                    delete: LL.common.delete(),
+                  }}
+                  onBringForward={() =>
+                    dispatchCommand({
+                      type: "bubbles.bringForward",
+                      payload: {
+                        pageId: activePage.id,
+                        bubbleId: selectedBubble.id,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Bring bubble forward",
+                        commit: true,
+                      },
+                    })
+                  }
+                  onSendBackward={() =>
+                    dispatchCommand({
+                      type: "bubbles.sendBackward",
+                      payload: {
+                        pageId: activePage.id,
+                        bubbleId: selectedBubble.id,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Send bubble backward",
+                        commit: true,
+                      },
+                    })
+                  }
+                  onDuplicate={() => {
+                    const res = dispatchCommand({
+                      type: "bubbles.duplicate",
+                      payload: {
+                        pageId: activePage.id,
+                        bubbleId: selectedBubble.id,
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Duplicate bubble",
+                        commit: true,
+                      },
+                    }) as
+                      | { ok?: boolean; data?: { bubbleId?: string } }
+                      | undefined;
+                    if (res?.ok && res.data?.bubbleId) {
+                      selectBubble(res.data.bubbleId);
                     }
-                  >
-                    <ArrowUp size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.btnQuiet}
-                    data-tooltip={LL.inspector.sendBackward()}
-                    data-tooltip-placement="top"
-                    aria-label={LL.inspector.sendBackward()}
-                    onClick={() =>
-                      dispatchCommand({
-                        type: "bubbles.sendBackward",
-                        payload: {
-                          pageId: activePage.id,
-                          bubbleId: selectedBubble.id,
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Send bubble backward",
-                          commit: true,
-                        },
-                      })
-                    }
-                  >
-                    <ArrowDown size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.btnQuiet}
-                    data-tooltip={LL.common.duplicate()}
-                    data-tooltip-placement="top"
-                    aria-label={LL.common.duplicate()}
-                    onClick={() => {
-                      const res = dispatchCommand({
-                        type: "bubbles.duplicate",
-                        payload: {
-                          pageId: activePage.id,
-                          bubbleId: selectedBubble.id,
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Duplicate bubble",
-                          commit: true,
-                        },
-                      }) as { ok?: boolean; data?: { bubbleId?: string } } | undefined;
-                      if (res?.ok && res.data?.bubbleId) {
-                        selectBubble(res.data.bubbleId);
-                      }
-                    }}
-                  >
-                    <Copy size={13} />
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  className={styles.btnDanger}
-                  onClick={() => {
+                  }}
+                  onDelete={() => {
                     dispatchCommand({
                       type: "bubbles.delete",
                       payload: {
@@ -2437,10 +2221,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     });
                     clearSelection();
                   }}
-                >
-                  <Trash2 size={13} />
-                  <span>{LL.common.delete()}</span>
-                </button>
+                />
               </PanelSection>
             )}
           </>
@@ -2452,10 +2233,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {contextKind === "bubble" && selectedBubble && activeTab === "text" && (
           <>
             <PanelSection label={LL.inspector.bubbleText()}>
-              <textarea
+              <InkTextarea
                 ref={bubbleTextRef}
                 id="fumetto-bubble-text"
-                className={panelSectionStyles.quietInput}
+                minRows={3}
+                maxRows={7}
                 disabled={readOnly}
                 aria-label={LL.inspector.bubbleText()}
                 value={selectedBubble.text}
@@ -2575,11 +2357,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 >
                   {LL.inspector.bubbleSpeaker()}
                 </label>
-                <input
+                <InkInput
                   id="fumetto-bubble-speaker"
-                  type="text"
                   list="fumetto-speaker-suggestions"
-                  className={panelSectionStyles.quietInput}
                   disabled={readOnly}
                   value={selectedBubble.speaker ?? ""}
                   onChange={(e) =>
@@ -2611,29 +2391,28 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             <PanelSection label={LL.inspector.sectionTypography()}>
               <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-bubble-font"
-                >
+                <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.fontFamily()}
-                </label>
-                <select
+                </span>
+                <InkSelect
                   id="fumetto-bubble-font"
-                  className={panelSectionStyles.quietSelect}
+                  variant="quiet"
                   disabled={readOnly}
+                  ariaLabel={LL.inspector.fontFamily()}
                   value={
                     getComicFont(
                       selectedBubble.fontFamily ??
                         doc.styleOptions.defaultFontFamily,
                     )?.family ?? COMIC_FONTS[0].family
                   }
-                  onChange={(e) =>
+                  options={fontOptions}
+                  onChange={(fontFamily) =>
                     dispatchCommand({
                       type: "bubbles.update",
                       payload: {
                         pageId: activePage.id,
                         bubbleId: selectedBubble.id,
-                        patch: { fontFamily: e.target.value },
+                        patch: { fontFamily },
                       },
                       meta: {
                         source: "ui",
@@ -2642,65 +2421,41 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       },
                     })
                   }
-                >
-                  {COMIC_FONTS.map((font) => (
-                    <option
-                      key={font.id}
-                      value={font.family}
-                      style={{ fontFamily: font.stack }}
-                    >
-                      {font.label}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-bubble-size"
-                >
+                <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.sizeShort()}
-                </label>
-                <div className={styles.sliderControl}>
-                  <input
-                    id="fumetto-bubble-size"
-                    type="range"
-                    className={panelSectionStyles.inkSlider}
-                    style={sliderFillStyle(
-                      selectedBubble.fontSize ?? doc.styleOptions.defaultFontSize,
-                      10,
-                      48,
-                    )}
-                    min={10}
-                    max={48}
-                    step={1}
-                    disabled={readOnly}
-                    value={
-                      selectedBubble.fontSize ?? doc.styleOptions.defaultFontSize
-                    }
-                    onChange={(e) =>
-                      dispatchCommand({
-                        type: "bubbles.update",
-                        payload: {
-                          pageId: activePage.id,
-                          bubbleId: selectedBubble.id,
-                          patch: { fontSize: Number(e.target.value) },
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Change bubble font size",
-                          commit: true,
-                          coalesceKey: `bubble-size:${selectedBubble.id}`,
-                        },
-                      })
-                    }
-                  />
-                  <span className={styles.sliderValue}>
-                    {selectedBubble.fontSize ?? doc.styleOptions.defaultFontSize}{" "}
-                    px
-                  </span>
-                </div>
+                </span>
+                <InkSlider
+                  id="fumetto-bubble-size"
+                  value={
+                    selectedBubble.fontSize ?? doc.styleOptions.defaultFontSize
+                  }
+                  min={10}
+                  max={48}
+                  step={1}
+                  suffix="px"
+                  ariaLabel={LL.inspector.fontSize()}
+                  disabled={readOnly}
+                  onChange={(fontSize) =>
+                    dispatchCommand({
+                      type: "bubbles.update",
+                      payload: {
+                        pageId: activePage.id,
+                        bubbleId: selectedBubble.id,
+                        patch: { fontSize },
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Change bubble font size",
+                        commit: true,
+                        coalesceKey: `bubble-size:${selectedBubble.id}`,
+                      },
+                    })
+                  }
+                />
               </div>
 
               <div className={styles.sizePresetRow}>
@@ -2846,12 +2601,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </PanelSection>
 
             <PanelSection label={LL.inspector.textColor()}>
-              <ColorSwatchRow
+              <InkColorSwatchRow
                 swatches={INK_COLOR_SWATCHES}
                 value={selectedBubble.textColor ?? "#18181b"}
                 customLabel={LL.inspector.textColor()}
                 disabled={readOnly}
-                onChange={(color, coalesce) =>
+                onChange={(color) =>
                   dispatchCommand({
                     type: "bubbles.update",
                     payload: {
@@ -2863,9 +2618,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       source: "ui",
                       label: "Change bubble text color",
                       commit: true,
-                      ...(coalesce
-                        ? { coalesceKey: `bubble-txtc:${selectedBubble.id}` }
-                        : {}),
+                      coalesceKey: `bubble-txtc:${selectedBubble.id}`,
                     },
                   })
                 }
@@ -2875,15 +2628,49 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         )}
 
         {/* ================================================================ */}
-        {/* STICKER CONTEXT — STICKER TAB                                    */}
+        {/* STICKER / SHAPE / IMAGE-TEXT CONTEXT                             */}
         {/* ================================================================ */}
         {contextKind === "sticker" && selectedSticker && (
           <>
+            {selectedImageTextKind && (
+              <PanelSection label={extraCopy.imageTextLabel}>
+                <InkTextarea
+                  id="fumetto-image-text-content"
+                  minRows={2}
+                  maxRows={5}
+                  disabled={readOnly}
+                  aria-label={extraCopy.imageTextLabel}
+                  placeholder={getDefaultImageTextLabel(selectedImageTextKind)}
+                  value={selectedSticker.label ?? ""}
+                  onChange={(e) =>
+                    dispatchCommand({
+                      type: "stickers.update",
+                      payload: {
+                        pageId: activePage.id,
+                        stickerId: selectedSticker.id,
+                        patch: { label: e.target.value },
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Edit image text",
+                        commit: true,
+                        coalesceKey: `sticker-label:${selectedSticker.id}`,
+                      },
+                    })
+                  }
+                />
+              </PanelSection>
+            )}
+
             <PanelSection label={LL.inspector.stickerKind()}>
               <div className={styles.stickerGrid}>
                 {EDUCATIONAL_STICKERS.map((spec) => {
                   const active = selectedSticker.kind === spec.kind;
-                  const stickerLabel = getStickerLabel(spec.kind, LL);
+                  const stickerLabel = getStickerLabel(
+                    spec.kind,
+                    LL,
+                    effectiveLocale,
+                  );
                   return (
                     <button
                       key={spec.kind}
@@ -2937,12 +2724,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.colorShort()}
                 </span>
-                <ColorSwatchRow
+                <InkColorSwatchRow
                   swatches={INK_COLOR_SWATCHES}
                   value={selectedSticker.color ?? "#f59e0b"}
                   customLabel={LL.inspector.stickerColor()}
                   disabled={readOnly}
-                  onChange={(color, coalesce) =>
+                  onChange={(color) =>
                     dispatchCommand({
                       type: "stickers.update",
                       payload: {
@@ -2954,11 +2741,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         source: "ui",
                         label: "Change sticker color",
                         commit: true,
-                        ...(coalesce
-                          ? {
-                              coalesceKey: `sticker-color:${selectedSticker.id}`,
-                            }
-                          : {}),
+                        coalesceKey: `sticker-color:${selectedSticker.id}`,
                       },
                     })
                   }
@@ -2966,146 +2749,114 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-sticker-size"
-                >
+                <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.sizeShort()}
-                </label>
-                <div className={styles.sliderControl}>
-                  <input
-                    id="fumetto-sticker-size"
-                    type="range"
-                    className={panelSectionStyles.inkSlider}
-                    style={sliderFillStyle(
-                      Math.round(
-                        Math.max(selectedSticker.width, selectedSticker.height),
-                      ),
-                      24,
-                      240,
-                    )}
-                    min={24}
-                    max={240}
-                    step={2}
-                    disabled={readOnly}
-                    value={Math.round(
-                      Math.max(selectedSticker.width, selectedSticker.height),
-                    )}
-                    onChange={(e) => {
-                      const nextSize = Number(e.target.value);
-                      const aspect =
-                        selectedSticker.height > 0
-                          ? selectedSticker.width / selectedSticker.height
-                          : 1;
-                      const width =
-                        aspect >= 1
-                          ? nextSize
-                          : Math.max(16, Math.round(nextSize * aspect));
-                      const height =
-                        aspect >= 1
-                          ? Math.max(16, Math.round(nextSize / aspect))
-                          : nextSize;
-                      dispatchCommand({
-                        type: "stickers.update",
-                        payload: {
-                          pageId: activePage.id,
-                          stickerId: selectedSticker.id,
-                          patch: { width, height },
-                        },
-                        meta: {
-                          source: "ui",
-                          label: "Resize sticker",
-                          commit: true,
-                          coalesceKey: `sticker-size:${selectedSticker.id}`,
-                        },
-                      });
-                    }}
-                  />
-                  <span className={styles.sliderValue}>
-                    {Math.round(
-                      Math.max(selectedSticker.width, selectedSticker.height),
-                    )}{" "}
-                    px
-                  </span>
-                </div>
+                </span>
+                <InkSlider
+                  id="fumetto-sticker-size"
+                  value={Math.round(
+                    Math.max(selectedSticker.width, selectedSticker.height),
+                  )}
+                  min={24}
+                  max={240}
+                  step={2}
+                  suffix="px"
+                  ariaLabel={LL.inspector.sizeShort()}
+                  disabled={readOnly}
+                  onChange={(nextSize) => {
+                    const aspect =
+                      selectedSticker.height > 0
+                        ? selectedSticker.width / selectedSticker.height
+                        : 1;
+                    const width =
+                      aspect >= 1
+                        ? nextSize
+                        : Math.max(16, Math.round(nextSize * aspect));
+                    const height =
+                      aspect >= 1
+                        ? Math.max(16, Math.round(nextSize / aspect))
+                        : nextSize;
+                    dispatchCommand({
+                      type: "stickers.update",
+                      payload: {
+                        pageId: activePage.id,
+                        stickerId: selectedSticker.id,
+                        patch: { width, height },
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Resize sticker",
+                        commit: true,
+                        coalesceKey: `sticker-size:${selectedSticker.id}`,
+                      },
+                    });
+                  }}
+                />
               </div>
 
               <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-sticker-rot"
-                >
+                <span className={panelSectionStyles.fieldLabel}>
                   {LL.inspector.imageRotation()}
-                </label>
-                <div className={styles.sliderControl}>
-                  <input
-                    id="fumetto-sticker-rot"
-                    type="range"
-                    className={panelSectionStyles.inkSlider}
-                    style={sliderFillStyle(
-                      selectedSticker.rotation ?? 0,
-                      -180,
-                      180,
-                    )}
-                    min={-180}
-                    max={180}
-                    step={1}
+                </span>
+                <InkSlider
+                  id="fumetto-sticker-rot"
+                  value={Math.round(selectedSticker.rotation ?? 0)}
+                  min={-180}
+                  max={180}
+                  step={1}
+                  suffix="°"
+                  ariaLabel={LL.inspector.imageRotation()}
+                  disabled={readOnly}
+                  onChange={(rotation) =>
+                    dispatchCommand({
+                      type: "stickers.update",
+                      payload: {
+                        pageId: activePage.id,
+                        stickerId: selectedSticker.id,
+                        patch: { rotation },
+                      },
+                      meta: {
+                        source: "ui",
+                        label: "Rotate sticker",
+                        commit: true,
+                        coalesceKey: `sticker-rot:${selectedSticker.id}`,
+                      },
+                    })
+                  }
+                />
+              </div>
+
+              {!selectedImageTextKind && (
+                <div className={panelSectionStyles.fieldRow}>
+                  <label
+                    className={panelSectionStyles.fieldLabel}
+                    htmlFor="fumetto-sticker-label"
+                  >
+                    {LL.inspector.labelShort()}
+                  </label>
+                  <InkInput
+                    id="fumetto-sticker-label"
                     disabled={readOnly}
-                    value={selectedSticker.rotation ?? 0}
+                    value={selectedSticker.label ?? ""}
                     onChange={(e) =>
                       dispatchCommand({
                         type: "stickers.update",
                         payload: {
                           pageId: activePage.id,
                           stickerId: selectedSticker.id,
-                          patch: { rotation: Number(e.target.value) },
+                          patch: { label: e.target.value || undefined },
                         },
                         meta: {
                           source: "ui",
-                          label: "Rotate sticker",
+                          label: "Edit sticker label",
                           commit: true,
-                          coalesceKey: `sticker-rot:${selectedSticker.id}`,
+                          coalesceKey: `sticker-label:${selectedSticker.id}`,
                         },
                       })
                     }
                   />
-                  <span className={styles.sliderValue}>
-                    {Math.round(selectedSticker.rotation ?? 0)}°
-                  </span>
                 </div>
-              </div>
-
-              <div className={panelSectionStyles.fieldRow}>
-                <label
-                  className={panelSectionStyles.fieldLabel}
-                  htmlFor="fumetto-sticker-label"
-                >
-                  {LL.inspector.labelShort()}
-                </label>
-                <input
-                  id="fumetto-sticker-label"
-                  type="text"
-                  className={panelSectionStyles.quietInput}
-                  disabled={readOnly}
-                  value={selectedSticker.label ?? ""}
-                  onChange={(e) =>
-                    dispatchCommand({
-                      type: "stickers.update",
-                      payload: {
-                        pageId: activePage.id,
-                        stickerId: selectedSticker.id,
-                        patch: { label: e.target.value || undefined },
-                      },
-                      meta: {
-                        source: "ui",
-                        label: "Edit sticker label",
-                        commit: true,
-                        coalesceKey: `sticker-label:${selectedSticker.id}`,
-                      },
-                    })
-                  }
-                />
-              </div>
+              )}
             </PanelSection>
 
             {!readOnly && (

@@ -21,6 +21,21 @@ export interface HistoryEntry {
   inversePatches: Patch[];
 }
 
+export interface HistoryListEntry {
+  index: number;
+  label: string;
+  timestamp: number;
+  isCurrent: boolean;
+  isFuture: boolean;
+}
+
+export interface BuildHistoryListOptions {
+  /** Label for the base/initial state at index 0 (defaults to `""`). */
+  initialLabel?: string;
+  /** Timestamp (ms) for the base/initial state at index 0 (defaults to `0`). */
+  initialTimestamp?: number;
+}
+
 export interface HistoryBatch<T = unknown> {
   id: string;
   label: string;
@@ -705,6 +720,59 @@ export function applyRedo<T>(
 }
 
 /**
+ * Builds a flat chronological timeline view of the history stacks suitable for
+ * time-travel inspection UIs:
+ * - `index = 0`: initial/base state (`isCurrent` when `undoStack` is empty).
+ * - `index = 1..undoStack.length`: committed past entries (`index === undoStack.length` is current).
+ * - `index = undoStack.length + 1..total`: redoable future entries in chronological redo order.
+ */
+export function buildHistoryList(
+  undoStack: readonly HistoryEntry[],
+  redoStack: readonly HistoryEntry[],
+  options?: BuildHistoryListOptions,
+): HistoryListEntry[] {
+  const pastCount = undoStack.length;
+  const futureCount = redoStack.length;
+  const list: HistoryListEntry[] = new Array(1 + pastCount + futureCount);
+
+  list[0] = {
+    index: 0,
+    label: options?.initialLabel ?? "",
+    timestamp: options?.initialTimestamp ?? 0,
+    isCurrent: pastCount === 0,
+    isFuture: false,
+  };
+
+  for (let i = 0; i < pastCount; i++) {
+    const entry = undoStack[i];
+    const index = i + 1;
+    list[index] = {
+      index,
+      label: entry.label,
+      timestamp: entry.timestamp,
+      isCurrent: index === pastCount,
+      isFuture: false,
+    };
+  }
+
+  // `redoStack` stores the next redoable entry at the top (`redoStack.length - 1`),
+  // so walking it in reverse yields chronological forward order.
+  for (let offset = 0; offset < futureCount; offset++) {
+    const entry = redoStack[futureCount - 1 - offset];
+    const index = pastCount + 1 + offset;
+    list[index] = {
+      index,
+      label: entry.label,
+      timestamp: entry.timestamp,
+      isCurrent: false,
+      isFuture: true,
+    };
+  }
+
+  return list;
+}
+
+/**
  * Jumps directly to an absolute history cursor position in `[0, undoStack.length + redoStack.length]`.
  * - `0` = initial state before any recorded history entry.
  * - `undoStack.length` = current state (no-op).
@@ -849,6 +917,14 @@ export class HistoryManager<T> {
     this.current = res.state;
     this.history = res.history;
     return res.steps;
+  }
+
+  getHistoryList(options?: BuildHistoryListOptions): HistoryListEntry[] {
+    return buildHistoryList(
+      this.history.undoStack,
+      this.history.redoStack,
+      options,
+    );
   }
 
   reset(nextState: T): void {

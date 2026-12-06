@@ -1,0 +1,61 @@
+// Calm Fika Ink shimmer skeleton primitive (subtle Zinc sweep, zero harsh pulsing)
+
+.skeleton {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background-color: #f4f4f5;
+  background-image: linear-gradient(
+    90deg,
+    #f4f4f5 0%,
+    #e9e9ec 50%,
+    #f4f4f5 100%
+  );
+  background-size: 200% 100%;
+  background-position: 100% 0;
+  animation: ink-skeleton-sweep 1.5s linear infinite;
+  pointer-events: none;
+  user-select: none;
+}
+
+.variant-rect {
+  border-radius: 6px;
+}
+
+.variant-panel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.variant-card {
+  width: 100%;
+  height: 100%;
+  border-radius: $borderRadius;
+}
+
+.variant-text {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+}
+
+@keyframes ink-skeleton-sweep {
+  0% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+    background-image: none;
+    background-color: #f4f4f5;
+  }
+}

@@ -400,13 +400,13 @@ export const COMIC_RECIPES: readonly ComicCompositionRecipe[] = [
     panelCount: 4,
     defaultFormat: "a4-portrait",
     recommendedFormats: ["a4-portrait", "classroom-16x9", "a4-landscape"],
-    defaultThemeId: "classroom-clean",
+    defaultThemeId: "dyslexia-contrast",
     styleOverrides: {
       coloringMode: false,
       wordlessMode: false,
       worksheetBlankBubbles: false,
       borderStyle: "clean",
-      defaultFontFamily: "Comic Relief",
+      defaultFontFamily: "Nunito",
       defaultFontSize: 15,
     },
     tags: ["explainer", "illustrated", "4-panel", "science", "civics"],
@@ -420,13 +420,13 @@ export const COMIC_RECIPES: readonly ComicCompositionRecipe[] = [
     panelCount: 6,
     defaultFormat: "a4-portrait",
     recommendedFormats: ["a4-portrait", "letter-portrait"],
-    defaultThemeId: "franco-belgian",
+    defaultThemeId: "dyslexia-contrast",
     styleOverrides: {
       coloringMode: false,
       wordlessMode: false,
       worksheetBlankBubbles: false,
       borderStyle: "clean",
-      defaultFontFamily: "Comic Relief",
+      defaultFontFamily: "Nunito",
       defaultFontSize: 15,
     },
     tags: ["story", "illustrated", "6-panel", "literature", "languages"],
@@ -440,7 +440,7 @@ export const COMIC_RECIPES: readonly ComicCompositionRecipe[] = [
     panelCount: 8,
     defaultFormat: "a4-portrait",
     recommendedFormats: ["a4-portrait", "letter-portrait"],
-    defaultThemeId: "warm-notebook",
+    defaultThemeId: "dyslexia-contrast",
     styleOverrides: {
       coloringMode: false,
       wordlessMode: false,
@@ -460,13 +460,13 @@ export const COMIC_RECIPES: readonly ComicCompositionRecipe[] = [
     panelCount: 4,
     defaultFormat: "a4-landscape",
     recommendedFormats: ["a4-landscape", "a4-portrait", "classroom-16x9"],
-    defaultThemeId: "classroom-clean",
+    defaultThemeId: "dyslexia-contrast",
     styleOverrides: {
       coloringMode: false,
       wordlessMode: true,
       worksheetBlankBubbles: false,
       borderStyle: "clean",
-      defaultFontFamily: "Comic Relief",
+      defaultFontFamily: "Nunito",
       defaultFontSize: 15,
     },
     tags: ["wordless", "silent", "4-panel", "speaking", "retelling"],
@@ -503,7 +503,7 @@ export const COMIC_RECIPES: readonly ComicCompositionRecipe[] = [
     panelCount: 6,
     defaultFormat: "a4-portrait",
     recommendedFormats: ["a4-portrait", "letter-portrait"],
-    defaultThemeId: "classroom-clean",
+    defaultThemeId: "dyslexia-contrast",
     styleOverrides: {
       coloringMode: false,
       wordlessMode: false,
@@ -600,7 +600,14 @@ function buildInwardTail(
   bubbleRect: Rect2D,
   panelBounds: Rect2D,
 ): BubbleTail | undefined {
-  if (variant === "caption" || variant === "narration" || variant === "sfx") {
+  if (
+    variant === "caption" ||
+    variant === "narration" ||
+    variant === "sfx" ||
+    variant === "ribbon" ||
+    variant === "sticky-note" ||
+    variant === "focus-lines"
+  ) {
     return undefined;
   }
 
@@ -920,7 +927,7 @@ export function buildComicFromRecipe(input: ComicRecipeInput): FumettoDocument {
     directLayout?.recommendedFormats[0] ??
     "a4-portrait";
   const themeId: ComicThemeId =
-    input.themeId ?? comicRecipe?.defaultThemeId ?? "classroom-clean";
+    input.themeId ?? comicRecipe?.defaultThemeId ?? "dyslexia-contrast";
   const theme = getComicTheme(themeId);
   const hasExplicitDifferentTheme = Boolean(
     input.themeId && comicRecipe && input.themeId !== comicRecipe.defaultThemeId,

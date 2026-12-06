@@ -1,5 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
-import type { FumettoLocale, EditorTool } from "../types/comic";
+import type { BubbleVariant, FumettoLocale, EditorTool } from "../types/comic";
 
 export type SelectionKind = "none" | "panel" | "bubble" | "sticker" | "gutter";
 
@@ -29,6 +29,7 @@ export interface UiStoreState extends UiPreferences {
   activePageId: string | null;
   activePageIndex: number;
   activeTool: EditorTool;
+  pendingBubbleVariant: BubbleVariant;
   selection: EditorSelection;
   selectedPanelId: string | null;
   selectedBubbleIds: string[];
@@ -50,6 +51,7 @@ export interface UiStoreActions {
   setActivePageId: (pageId: string | null) => void;
   setActivePageIndex: (index: number) => void;
   setActiveTool: (tool: EditorTool) => void;
+  setPendingBubbleVariant: (variant: BubbleVariant) => void;
   setSelection: (selection: EditorSelection) => void;
   selectPanel: (panelId: string | null) => void;
   selectBubble: (bubbleId: string | null, additive?: boolean) => void;
@@ -252,6 +254,7 @@ function buildInitialUiState(initial?: Partial<UiStoreState>): UiStoreState {
     activePageId: initial?.activePageId ?? null,
     activePageIndex: pageIndex,
     activeTool: initial?.activeTool ?? "select",
+    pendingBubbleVariant: initial?.pendingBubbleVariant ?? "speech",
     ...deriveSelectionMirrors(baseSelection),
     editingBubbleId: initial?.editingBubbleId ?? null,
     hoveredPanelId: initial?.hoveredPanelId ?? null,
@@ -324,6 +327,13 @@ export function createUiStore(
           editingBubbleId: nextEditing,
         };
       }),
+
+    setPendingBubbleVariant: (pendingBubbleVariant) =>
+      set((state) =>
+        state.pendingBubbleVariant === pendingBubbleVariant
+          ? state
+          : { pendingBubbleVariant },
+      ),
 
     setSelection: (selection) =>
       set((state) => {

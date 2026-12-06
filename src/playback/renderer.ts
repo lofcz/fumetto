@@ -90,8 +90,48 @@ interface KeyframeSlot {
   bounds?: Rect2D;
 }
 
+interface PanelPaintSurfaceCache {
+  bounds: Rect2D;
+  pixelWidth: number;
+  pixelHeight: number;
+  maskSurface: OffscreenSurface;
+  paintSurface: OffscreenSurface;
+  /** Last colorProgress [0..1] stamped into maskSurface (pure stamps, unsealed). */
+  lastMaskProgress: number;
+  /** Identity of strokes array last stamped into maskSurface. */
+  strokesRef: ColorWashStroke[];
+}
+
+interface CompiledWashStroke {
+  pts: Point2D[];
+  cumLen: Float32Array;
+  totalLength: number;
+}
+
+interface CompiledWashSlot {
+  stroke: ColorWashStroke;
+  compiled: CompiledWashStroke;
+  startWeight: number;
+  drawStartWeight: number;
+  endWeight: number;
+  liftWeight: number;
+  drawWeight: number;
+  prevEnd: Point2D | null;
+}
+
+interface CompiledWashSchedule {
+  slots: CompiledWashSlot[];
+  totalWeight: number;
+}
+
 const MAX_KEYFRAME_CACHE_SLOTS = 12;
 const COLORING_FALLBACK_CSS_FILTER = "grayscale(1) contrast(2.3) brightness(1.08)";
+const BRUSH_STAMP_SIZE = 64;
+const BRUSH_STAMP_SPACING_RATIO = 0.28;
+
+let cachedGouacheStamp: OffscreenSurface | null = null;
+const compiledWashStrokeCache = new WeakMap<ColorWashStroke, CompiledWashStroke>();
+const compiledWashScheduleCache = new WeakMap<ColorWashStroke[], CompiledWashSchedule>();
 
 function releaseSurface(surface: OffscreenSurface | null): void {
   if (!surface) return;
@@ -149,6 +189,31 @@ function clamp(value: number, min: number, max: number): number {
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  if (edge1 <= edge0) return x >= edge1 ? 1 : 0;
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Calligraphic nib taper along normalized stroke arc length `u ∈ [0, 1]`:
+ * `0.35 + 0.65 * smoothstep(0, 0.12, u) * smoothstep(1, 0.88, u)`.
+ */
+export function computeCalligraphicTaper(u: number): number {
+  const s = clamp(u, 0, 1);
+  const startRamp = smoothstep(0, 0.12, s);
+  const endRamp = 1 - smoothstep(0.88, 1, s);
+  return 0.35 + 0.65 * startRamp * endRamp;
+}
+
+/**
+ * Clean ink-overlay handoff opacity as real artwork paints in via `source-in`:
+ * `1 - smoothstep(0.30, 0.92, colorProgress)` -> 0 on finished panels (zero double-ink halo!).
+ */
+export function computeInkOverlayAlpha(colorProgress: number): number {
+  return 1 - smoothstep(0.3, 0.92, clamp(colorProgress, 0, 1));
 }
 
 function easeOutCubic(t: number): number {
@@ -425,6 +490,7 @@ export function drawTracedStrokeProgress(
   }
 
   const strokeColor = colorOverride ?? stroke.color ?? "#18181b";
+  const strokeTotalLen = Math.max(1e-4, compiled.totalLength);
 
   ctx.save();
   ctx.strokeStyle = strokeColor;
@@ -442,9 +508,13 @@ export function drawTracedStrokeProgress(
     const w0 = stroke.widths[i] ?? stroke.widths[0] ?? 1.8;
     const w1 = stroke.widths[i + 1] ?? w0;
 
-    // Fast path: nearly uniform width and full segment -> single native bezierCurveTo
-    if (drawnLen >= segLen - 1e-3 && Math.abs(w1 - w0) < 0.25) {
-      ctx.lineWidth = (w0 + w1) * 0.5;
+    const uStart = entry.startDist / strokeTotalLen;
+    const uEnd = entry.endDist / strokeTotalLen;
+    const inFlatMid = uStart >= 0.12 && uEnd <= 0.88;
+
+    // Fast path: uniform width, full segment, strictly inside untapered body [0.12..0.88]
+    if (inFlatMid && drawnLen >= segLen - 1e-3 && Math.abs(w1 - w0) < 0.25) {
+      ctx.lineWidth = Math.max(0.45, (w0 + w1) * 0.5);
       ctx.beginPath();
       ctx.moveTo(entry.seg.p0.x, entry.seg.p0.y);
       ctx.bezierCurveTo(
@@ -459,8 +529,8 @@ export function drawTracedStrokeProgress(
       continue;
     }
 
-    // Variable EDT width or partial segment -> micro-capsule steps for buttery thickness modulation
-    const steps = Math.max(2, Math.min(20, Math.ceil(drawnLen / 5)));
+    // Variable width, calligraphic nib taper, or partial segment -> smooth micro-capsules
+    const steps = Math.max(3, Math.min(24, Math.ceil(drawnLen / 4.5)));
     let prevSample = sampleCubicAtLength(entry.seg, 0, entry.lut);
     let prevFrac = 0;
 
@@ -469,8 +539,10 @@ export function drawTracedStrokeProgress(
       const fracHere = clamp(distHere / segLen, 0, 1);
       const currSample = sampleCubicAtLength(entry.seg, distHere, entry.lut);
       const midFrac = 0.5 * (prevFrac + fracHere);
+      const midDistOnStroke = entry.startDist + midFrac * segLen;
+      const taper = computeCalligraphicTaper(midDistOnStroke / strokeTotalLen);
 
-      ctx.lineWidth = Math.max(0.6, lerp(w0, w1, midFrac));
+      ctx.lineWidth = Math.max(0.45, lerp(w0, w1, midFrac) * taper);
       ctx.beginPath();
       ctx.moveTo(prevSample.point.x, prevSample.point.y);
       ctx.lineTo(currSample.point.x, currSample.point.y);
@@ -483,6 +555,277 @@ export function drawTracedStrokeProgress(
 
   ctx.restore();
   return { tip: eased.point, tangentAngle: eased.tangentAngle };
+}
+
+/**
+ * Lazily pre-bakes a 64x64 multi-bristle feathered gouache brush stamp once
+ * (radial soft core 1.0 -> 0.75 -> 0.0 + 3 subtle bristle lobes) for stamping
+ * onto per-panel reveal masks.
+ */
+function getOrCreateGouacheBrushStamp(): OffscreenSurface | null {
+  if (cachedGouacheStamp) {
+    return cachedGouacheStamp;
+  }
+
+  const surface = createOffscreenSurface(BRUSH_STAMP_SIZE, BRUSH_STAMP_SIZE);
+  if (!surface) {
+    return null;
+  }
+
+  const sctx = getOffscreenContext(surface);
+  if (!sctx || typeof sctx.createRadialGradient !== "function") {
+    releaseSurface(surface);
+    return null;
+  }
+
+  const cx = BRUSH_STAMP_SIZE * 0.5;
+  const cy = BRUSH_STAMP_SIZE * 0.5;
+  const coreR = BRUSH_STAMP_SIZE * 0.44;
+
+  // Radial soft core: 1.0 -> 0.75 -> 0.0
+  const coreGrad = sctx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+  coreGrad.addColorStop(0, "rgba(255, 255, 255, 1.0)");
+  coreGrad.addColorStop(0.58, "rgba(255, 255, 255, 0.75)");
+  coreGrad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+  sctx.fillStyle = coreGrad;
+  sctx.beginPath();
+  sctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+  sctx.fill();
+
+  // 3 subtle bristle lobes elongated along brush tangent (local X axis)
+  const lobes: Array<{ dx: number; dy: number; rx: number; ry: number; alpha: number }> = [
+    { dx: 3.5, dy: -8.5, rx: 22, ry: 11, alpha: 0.46 },
+    { dx: -2.0, dy: 0.5, rx: 25, ry: 12, alpha: 0.52 },
+    { dx: 3.0, dy: 8.5, rx: 21, ry: 10.5, alpha: 0.44 },
+  ];
+
+  for (let i = 0; i < lobes.length; i++) {
+    const lobe = lobes[i];
+    sctx.save();
+    sctx.translate(cx + lobe.dx, cy + lobe.dy);
+    sctx.scale(1, lobe.ry / lobe.rx);
+    const lGrad = sctx.createRadialGradient(0, 0, 0, 0, 0, lobe.rx);
+    lGrad.addColorStop(0, `rgba(255, 255, 255, ${lobe.alpha})`);
+    lGrad.addColorStop(0.65, `rgba(255, 255, 255, ${(lobe.alpha * 0.45).toFixed(3)})`);
+    lGrad.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+    sctx.fillStyle = lGrad;
+    sctx.beginPath();
+    sctx.arc(0, 0, lobe.rx, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.restore();
+  }
+
+  cachedGouacheStamp = surface;
+  return surface;
+}
+
+function compileWashStroke(stroke: ColorWashStroke): CompiledWashStroke {
+  const cached = compiledWashStrokeCache.get(stroke);
+  if (cached) return cached;
+
+  const raw = stroke.points;
+  const pts: Point2D[] = [];
+  if (raw.length >= 2) {
+    pts.push(raw[0]);
+    if (raw.length === 2) {
+      pts.push(raw[1]);
+    } else {
+      // Subdivide smooth quadratic midpoint spline for curved brush stamping
+      let prevAnchor = raw[0];
+      for (let i = 1; i < raw.length - 1; i++) {
+        const ctrl = raw[i];
+        const nextAnchor: Point2D = {
+          x: 0.5 * (raw[i].x + raw[i + 1].x),
+          y: 0.5 * (raw[i].y + raw[i + 1].y),
+        };
+        const subSteps = 3;
+        for (let s = 1; s <= subSteps; s++) {
+          const t = s / subSteps;
+          const mt = 1 - t;
+          pts.push({
+            x: mt * mt * prevAnchor.x + 2 * mt * t * ctrl.x + t * t * nextAnchor.x,
+            y: mt * mt * prevAnchor.y + 2 * mt * t * ctrl.y + t * t * nextAnchor.y,
+          });
+        }
+        prevAnchor = nextAnchor;
+      }
+      pts.push(raw[raw.length - 1]);
+    }
+  }
+
+  const cumLen = new Float32Array(pts.length);
+  let totalLength = 0;
+  for (let i = 1; i < pts.length; i++) {
+    totalLength += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    cumLen[i] = totalLength;
+  }
+
+  const compiled: CompiledWashStroke = { pts, cumLen, totalLength };
+  compiledWashStrokeCache.set(stroke, compiled);
+  return compiled;
+}
+
+function sampleWashStrokeAtDist(
+  compiled: CompiledWashStroke,
+  dist: number,
+): { point: Point2D; tangentAngle: number } {
+  const { pts, cumLen, totalLength } = compiled;
+  if (pts.length === 0) {
+    return { point: { x: 0, y: 0 }, tangentAngle: 0 };
+  }
+  if (pts.length === 1 || totalLength <= 1e-5) {
+    return { point: pts[0], tangentAngle: 0 };
+  }
+
+  const target = clamp(dist, 0, totalLength);
+  let lo = 0;
+  let hi = pts.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cumLen[mid] <= target) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+
+  const a = pts[lo];
+  const b = pts[lo + 1];
+  const segSpan = Math.max(1e-5, cumLen[lo + 1] - cumLen[lo]);
+  const frac = clamp((target - cumLen[lo]) / segSpan, 0, 1);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const tangentAngle = Math.hypot(dx, dy) > 1e-5 ? Math.atan2(dy, dx) : 0;
+
+  return {
+    point: { x: lerp(a.x, b.x, frac), y: lerp(a.y, b.y, frac) },
+    tangentAngle,
+  };
+}
+
+function compileWashSchedule(strokes: ColorWashStroke[]): CompiledWashSchedule {
+  const cached = compiledWashScheduleCache.get(strokes);
+  if (cached) return cached;
+
+  const slots: CompiledWashSlot[] = [];
+  let cursorWeight = 0;
+  let prevEnd: Point2D | null = null;
+
+  for (let i = 0; i < strokes.length; i++) {
+    const stroke = strokes[i];
+    const compiled = compileWashStroke(stroke);
+    const startPt = compiled.pts.length > 0 ? compiled.pts[0] : null;
+    const liftDist =
+      prevEnd && startPt
+        ? Math.hypot(startPt.x - prevEnd.x, startPt.y - prevEnd.y)
+        : 0;
+    const drawWeight = Math.max(18, compiled.totalLength);
+    const liftWeight = prevEnd ? Math.min(26, liftDist * 0.2) : 0;
+    const startWeight = cursorWeight;
+    const drawStartWeight = startWeight + liftWeight;
+    const endWeight = drawStartWeight + drawWeight;
+
+    slots.push({
+      stroke,
+      compiled,
+      startWeight,
+      drawStartWeight,
+      endWeight,
+      liftWeight,
+      drawWeight,
+      prevEnd,
+    });
+
+    cursorWeight = endWeight;
+    if (compiled.pts.length > 0) {
+      prevEnd = compiled.pts[compiled.pts.length - 1];
+    }
+  }
+
+  const schedule: CompiledWashSchedule = {
+    slots,
+    totalWeight: Math.max(1, cursorWeight),
+  };
+  compiledWashScheduleCache.set(strokes, schedule);
+  return schedule;
+}
+
+/**
+ * Stamps the pre-baked 64x64 feathered gouache brush along a stroke's curve for
+ * the incremental arc-length interval `(fromDist, toDist]` onto `maskCtx`.
+ */
+function stampWashMaskInterval(
+  maskCtx: Canvas2DLike,
+  stroke: ColorWashStroke,
+  compiled: CompiledWashStroke,
+  fromDist: number,
+  toDist: number,
+  stamp: OffscreenSurface | null,
+): void {
+  if (compiled.pts.length < 2 || compiled.totalLength <= 1e-4 || toDist <= fromDist + 1e-4) {
+    return;
+  }
+
+  const brushW = Math.max(4, stroke.brushWidth);
+  const baseOpacity = clamp(stroke.opacity ?? 0.85, 0.15, 1.0);
+  const step = Math.max(2, brushW * BRUSH_STAMP_SPACING_RATIO);
+
+  if (stamp) {
+    const stampW = brushW * 1.12;
+    const stampH = brushW * 0.88;
+    const halfW = stampW * 0.5;
+    const halfH = stampH * 0.5;
+
+    // Align stamps cleanly to deterministic multiples of `step` so incremental frames match full replay
+    const startStep = fromDist <= 1e-4 ? 0 : Math.floor(fromDist / step) + 1;
+    const endStep = Math.floor(toDist / step);
+
+    maskCtx.save();
+    for (let k = startStep; k <= endStep; k++) {
+      const d = Math.min(compiled.totalLength, k * step);
+      if (d < fromDist - 1e-4 && k > 0) continue;
+      const sample = sampleWashStrokeAtDist(compiled, d);
+      const u = d / compiled.totalLength;
+      const endSoft = 0.72 + 0.28 * Math.sin(clamp(u, 0, 1) * Math.PI);
+      maskCtx.save();
+      maskCtx.translate(sample.point.x, sample.point.y);
+      maskCtx.rotate(sample.tangentAngle);
+      maskCtx.globalAlpha = clamp(baseOpacity * endSoft, 0.12, 1);
+      maskCtx.drawImage(stamp, -halfW, -halfH, stampW, stampH);
+      maskCtx.restore();
+    }
+
+    // Ensure final endpoint stamp is placed when completing the stroke
+    if (toDist >= compiled.totalLength - 1e-3) {
+      const endSample = sampleWashStrokeAtDist(compiled, compiled.totalLength);
+      maskCtx.save();
+      maskCtx.translate(endSample.point.x, endSample.point.y);
+      maskCtx.rotate(endSample.tangentAngle);
+      maskCtx.globalAlpha = clamp(baseOpacity * 0.85, 0.12, 1);
+      maskCtx.drawImage(stamp, -halfW, -halfH, stampW, stampH);
+      maskCtx.restore();
+    }
+    maskCtx.restore();
+    return;
+  }
+
+  // Fallback when brush stamp surface is unavailable (e.g. minimal mock ctx)
+  const samples = Math.max(2, Math.ceil((toDist - fromDist) / Math.max(4, step)));
+  maskCtx.save();
+  maskCtx.strokeStyle = "#ffffff";
+  maskCtx.lineCap = "round";
+  maskCtx.lineJoin = "round";
+  maskCtx.lineWidth = brushW;
+  maskCtx.globalAlpha = baseOpacity;
+  maskCtx.beginPath();
+  for (let i = 0; i <= samples; i++) {
+    const d = lerp(fromDist, toDist, i / samples);
+    const s = sampleWashStrokeAtDist(compiled, d);
+    if (i === 0) maskCtx.moveTo(s.point.x, s.point.y);
+    else maskCtx.lineTo(s.point.x, s.point.y);
+  }
+  maskCtx.stroke();
+  maskCtx.restore();
 }
 
 /**
@@ -568,7 +911,7 @@ export function drawColorWashStrokeProgress(
     ctx.lineTo(last.x, last.y);
   };
 
-  const baseAlpha = clamp(stroke.opacity, 0.08, 0.95);
+  const baseAlpha = clamp(stroke.opacity ?? 0.85, 0.08, 0.95);
   const brushW = Math.max(2, stroke.brushWidth);
 
   ctx.save();
@@ -735,6 +1078,14 @@ export function drawComicBubbleOnCanvas(
       hasStroke ? svgGeo.stroke : null,
       svgGeo.strokeWidth,
     );
+  }
+
+  // Secondary accent paths (double-border inset, sticky-note fold, ribbon ticks, focus rays)
+  if (svgGeo.accentPaths && svgGeo.accentPaths.length > 0 && hasStroke) {
+    const accentWidth = Math.max(1, svgGeo.strokeWidth * 0.78);
+    for (let i = 0; i < svgGeo.accentPaths.length; i++) {
+      drawPathString(svgGeo.accentPaths[i], null, svgGeo.stroke, accentWidth);
+    }
   }
 
   // Worksheet blank-fill ruled guide lines
@@ -1086,6 +1437,8 @@ export class PlaybackRenderer {
   private readonly keyframeCache = new Map<number, KeyframeSlot>();
   /** Per-panel bounds-cropped transparent completed ink layers so `panel_color` composites color wash strictly underneath ink. */
   private readonly panelInkCache = new Map<string, KeyframeSlot>();
+  /** Per-panel incremental gouache reveal mask + `source-in` composite scratch surfaces. */
+  private readonly panelPaintCache = new Map<string, PanelPaintSurfaceCache>();
 
   private cachedReducedMotion: boolean | null = null;
   private lastCursorAngle: number | null = null;
@@ -1140,6 +1493,12 @@ export class PlaybackRenderer {
       disposeSlot(slot);
     }
     this.panelInkCache.clear();
+
+    for (const paint of this.panelPaintCache.values()) {
+      releaseSurface(paint.maskSurface);
+      releaseSurface(paint.paintSurface);
+    }
+    this.panelPaintCache.clear();
     this.lastCursorAngle = null;
     this.lastCursorBeatId = null;
   }
@@ -1712,42 +2071,31 @@ export class PlaybackRenderer {
       plan.bounds.height + 4,
     );
 
-    // 2. COLOR WASH LAYER (composited strictly UNDER crisp ink!)
+    const realImg = this.panelImages.get(plan.panelId);
+
+    // 2. PAINTERLY COLOR REVEAL LAYER (composited strictly UNDER crisp ink!)
     if (!isColoring && state.colorProgress > 0) {
       if (opts.reducedMotion) {
         const alpha = easeOutCubic(state.colorProgress);
         ctx.save();
         ctx.globalAlpha *= alpha;
-        const img = this.panelImages.get(plan.panelId);
-        if (img) {
-          drawPanelImageCover(ctx, img, panel, plan.bounds, isColoring);
+        if (realImg) {
+          drawPanelImageCover(ctx, realImg, panel, plan.bounds, isColoring);
         } else {
           for (let i = 0; i < plan.colorStrokes.length; i++) {
             drawColorWashStrokeProgress(ctx, plan.colorStrokes[i], 1);
           }
         }
         ctx.restore();
-      } else {
-        const washTip = this.drawPanelColorWashes(
+      } else if (realImg && plan.colorStrokes.length > 0) {
+        // SOTA 60fps Incremental Feathered-Mask `source-in` Composite of REAL pristine artwork
+        const washTip = this.drawPanelPainterlyMaskedImage(
           ctx,
-          plan.colorStrokes,
+          plan,
+          panel,
+          realImg,
           state.colorProgress,
         );
-
-        // Optional subtle blend to full illustrated raster at the finish of color wash
-        const img = this.panelImages.get(plan.panelId);
-        if (img) {
-          const blendStart = plan.colorStrokes.length > 0 ? 0.68 : 0;
-          if (state.colorProgress > blendStart) {
-            const blendP = easeInOutCubic(
-              (state.colorProgress - blendStart) / Math.max(0.01, 1 - blendStart),
-            );
-            ctx.save();
-            ctx.globalAlpha *= blendP;
-            drawPanelImageCover(ctx, img, panel, plan.bounds, isColoring);
-            ctx.restore();
-          }
-        }
 
         if (washTip && state.colorProgress < 1) {
           const angle = this.nextSmoothedAngle(
@@ -1763,24 +2111,58 @@ export class PlaybackRenderer {
             angle,
             tool: "brush",
             color: washTip.color,
-            alpha: fadeOut,
+            alpha: fadeOut * washTip.alpha,
+          };
+        }
+      } else if (realImg) {
+        // Panel has real artwork but no color strokes -> smooth fade-in
+        ctx.save();
+        ctx.globalAlpha *= easeInOutCubic(state.colorProgress);
+        drawPanelImageCover(ctx, realImg, panel, plan.bounds, isColoring);
+        ctx.restore();
+      } else {
+        // Graceful fallback when realImg is absent: stamp colored strokes directly
+        const washTip = this.drawPanelColorWashes(
+          ctx,
+          plan.colorStrokes,
+          state.colorProgress,
+        );
+        if (washTip && state.colorProgress < 1) {
+          const angle = this.nextSmoothedAngle(
+            activeBeatId,
+            washTip.tip.tangentAngle,
+          );
+          const fadeOut =
+            state.colorProgress > 0.92
+              ? clamp((1 - state.colorProgress) / 0.08, 0, 1)
+              : 1;
+          cursorInfo = {
+            tip: washTip.tip.tip,
+            angle,
+            tool: "brush",
+            color: washTip.color,
+            alpha: fadeOut * washTip.alpha,
           };
         }
       }
     }
 
-    // 3. INK LAYER (composited strictly ON TOP of color wash!)
+    // 3. INK LAYER (composited strictly ON TOP of color wash; cleanly fades out as real artwork reveals!)
     if (state.inkProgress > 0) {
+      const inkOverlayAlpha =
+        realImg && !isColoring
+          ? computeInkOverlayAlpha(state.colorProgress)
+          : 1;
+
       if (isColoring && plan.inkStrokes.length === 0) {
         // Fallback for cross-origin non-CORS images in Coloring Mode where getImageData
         // threw SecurityError: reveal via high-contrast grayscale CSS filter instead of blank white.
-        const fallbackImg = this.panelImages.get(plan.panelId);
-        if (fallbackImg) {
+        if (realImg) {
           ctx.save();
           ctx.globalAlpha *= easeOutCubic(state.inkProgress);
           drawPanelImageCover(
             ctx,
-            fallbackImg,
+            realImg,
             panel,
             plan.bounds,
             true,
@@ -1788,50 +2170,55 @@ export class PlaybackRenderer {
           );
           ctx.restore();
         }
-      } else if (opts.reducedMotion) {
-        ctx.save();
-        ctx.globalAlpha *= easeOutCubic(state.inkProgress);
-        const cachedInk = this.getOrBuildPanelInkLayer(plan);
-        if (cachedInk) {
-          this.blitSlot(ctx, cachedInk);
-        } else {
-          for (let i = 0; i < plan.inkStrokes.length; i++) {
-            drawTracedStrokeProgress(ctx, plan.inkStrokes[i], 1);
+      } else if (inkOverlayAlpha > 0.005) {
+        if (opts.reducedMotion) {
+          ctx.save();
+          ctx.globalAlpha *= easeOutCubic(state.inkProgress) * inkOverlayAlpha;
+          const cachedInk = this.getOrBuildPanelInkLayer(plan);
+          if (cachedInk) {
+            this.blitSlot(ctx, cachedInk);
+          } else {
+            for (let i = 0; i < plan.inkStrokes.length; i++) {
+              drawTracedStrokeProgress(ctx, plan.inkStrokes[i], 1);
+            }
           }
-        }
-        ctx.restore();
-      } else if (state.inkProgress >= 1) {
-        // Fast path during color wash or completed panel: blit cached transparent ink layer!
-        const cachedInk = this.getOrBuildPanelInkLayer(plan);
-        if (cachedInk) {
-          this.blitSlot(ctx, cachedInk);
-        } else {
-          for (let i = 0; i < plan.inkStrokes.length; i++) {
-            drawTracedStrokeProgress(ctx, plan.inkStrokes[i], 1);
+          ctx.restore();
+        } else if (state.inkProgress >= 1) {
+          // Fast path during color wash or completed panel: blit cached transparent ink layer with clean handoff alpha
+          ctx.save();
+          ctx.globalAlpha *= inkOverlayAlpha;
+          const cachedInk = this.getOrBuildPanelInkLayer(plan);
+          if (cachedInk) {
+            this.blitSlot(ctx, cachedInk);
+          } else {
+            for (let i = 0; i < plan.inkStrokes.length; i++) {
+              drawTracedStrokeProgress(ctx, plan.inkStrokes[i], 1);
+            }
           }
-        }
-      } else {
-        const inkTip = this.drawPanelInkStrokes(
-          ctx,
-          plan.inkStrokes,
-          state.inkProgress,
-        );
-        if (inkTip) {
-          const angle = this.nextSmoothedAngle(
-            activeBeatId,
-            inkTip.tip.tangentAngle,
+          ctx.restore();
+        } else {
+          const inkTip = this.drawPanelInkStrokes(
+            ctx,
+            plan.inkStrokes,
+            state.inkProgress,
           );
-          const fadeOut =
-            state.inkProgress > 0.95
-              ? clamp((1 - state.inkProgress) / 0.05, 0, 1)
-              : 1;
-          cursorInfo = {
-            tip: inkTip.tip.tip,
-            angle,
-            tool: "pen",
-            color: inkTip.color,
-            alpha: fadeOut,
-          };
+          if (inkTip) {
+            const angle = this.nextSmoothedAngle(
+              activeBeatId,
+              inkTip.tip.tangentAngle,
+            );
+            const fadeOut =
+              state.inkProgress > 0.95
+                ? clamp((1 - state.inkProgress) / 0.05, 0, 1)
+                : 1;
+            cursorInfo = {
+              tip: inkTip.tip.tip,
+              angle,
+              tool: "pen",
+              color: inkTip.color,
+              alpha: fadeOut,
+            };
+          }
         }
       }
     }
@@ -1911,38 +2298,279 @@ export class PlaybackRenderer {
     return lastTip;
   }
 
+  private clearSurfaceContext(
+    sctx: Canvas2DLike,
+    pixelWidth: number,
+    pixelHeight: number,
+  ): void {
+    if (typeof sctx.clearRect === "function") {
+      sctx.clearRect(0, 0, pixelWidth, pixelHeight);
+    }
+  }
+
+  private getOrCreatePanelPaintCache(
+    plan: PanelPlaybackPlan,
+  ): PanelPaintSurfaceCache | null {
+    const bx = Math.floor(plan.bounds.x);
+    const by = Math.floor(plan.bounds.y);
+    const bw = Math.max(1, Math.ceil(plan.bounds.x + plan.bounds.width) - bx);
+    const bh = Math.max(1, Math.ceil(plan.bounds.y + plan.bounds.height) - by);
+    const pixelWidth = Math.max(1, Math.round(bw * this.pixelRatio));
+    const pixelHeight = Math.max(1, Math.round(bh * this.pixelRatio));
+
+    const existing = this.panelPaintCache.get(plan.panelId);
+    if (
+      existing &&
+      existing.pixelWidth === pixelWidth &&
+      existing.pixelHeight === pixelHeight &&
+      existing.bounds.x === bx &&
+      existing.bounds.y === by
+    ) {
+      return existing;
+    }
+
+    if (existing) {
+      releaseSurface(existing.maskSurface);
+      releaseSurface(existing.paintSurface);
+      this.panelPaintCache.delete(plan.panelId);
+    }
+
+    const maskSurface = createOffscreenSurface(pixelWidth, pixelHeight);
+    if (!maskSurface) return null;
+    const paintSurface = createOffscreenSurface(pixelWidth, pixelHeight);
+    if (!paintSurface) {
+      releaseSurface(maskSurface);
+      return null;
+    }
+
+    const entry: PanelPaintSurfaceCache = {
+      bounds: { x: bx, y: by, width: bw, height: bh },
+      pixelWidth,
+      pixelHeight,
+      maskSurface,
+      paintSurface,
+      lastMaskProgress: 0,
+      strokesRef: plan.colorStrokes,
+    };
+    this.panelPaintCache.set(plan.panelId, entry);
+    return entry;
+  }
+
+  /**
+   * Evaluates the proportional brush cursor position, tangent angle, active color,
+   * and lift-travel alpha at normalized `progress ∈ [0, 1]`.
+   */
+  private evaluateWashCursorAt(
+    schedule: CompiledWashSchedule,
+    progress: number,
+  ): { tip: StrokeDrawTip; color: string; alpha: number } | null {
+    const { slots, totalWeight } = schedule;
+    if (slots.length === 0 || progress <= 0) return null;
+
+    const budget = clamp(progress, 0, 1) * totalWeight;
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      if (budget > slot.endWeight && i < slots.length - 1) {
+        continue;
+      }
+
+      // Smooth brush-lift travel between consecutive strokes
+      if (slot.liftWeight > 1e-4 && budget < slot.drawStartWeight && slot.prevEnd && slot.compiled.pts.length > 0) {
+        const liftFrac = clamp((budget - slot.startWeight) / slot.liftWeight, 0, 1);
+        const easedLift = easeInOutCubic(liftFrac);
+        const startPt = slot.compiled.pts[0];
+        const dx = startPt.x - slot.prevEnd.x;
+        const dy = startPt.y - slot.prevEnd.y;
+        const angle = Math.hypot(dx, dy) > 1e-4 ? Math.atan2(dy, dx) : 0;
+        return {
+          tip: {
+            tip: {
+              x: lerp(slot.prevEnd.x, startPt.x, easedLift),
+              y: lerp(slot.prevEnd.y, startPt.y, easedLift),
+            },
+            tangentAngle: angle,
+          },
+          color: slot.stroke.color,
+          alpha: 0.65,
+        };
+      }
+
+      const localP = clamp((budget - slot.drawStartWeight) / Math.max(1e-4, slot.drawWeight), 0, 1);
+      const dist = easeInOutCubic(localP) * slot.compiled.totalLength;
+      const sample = sampleWashStrokeAtDist(slot.compiled, dist);
+      return {
+        tip: { tip: sample.point, tangentAngle: sample.tangentAngle },
+        color: slot.stroke.color,
+        alpha: 1,
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * 60fps Incremental Feathered-Mask `source-in` Composite:
+   * - Forward playback stamps ONLY newly covered `(lastMaskProgress -> progress]` onto `maskSurface`
+   * - Backward scrub clears `maskSurface` & replays cleanly
+   * - Over `[0.88, 1.0]`, smoothly seals `paintSurface` mask to full `alpha = 1.0`
+   * - Composites REAL pristine panel artwork via `globalCompositeOperation = "source-in"`
+   */
+  private drawPanelPainterlyMaskedImage(
+    ctx: Canvas2DLike,
+    plan: PanelPlaybackPlan,
+    panel: ComicPanel | undefined,
+    realImg: PanelImageSource,
+    progress: number,
+  ): { tip: StrokeDrawTip; color: string; alpha: number } | null {
+    const p = clamp(progress, 0, 1);
+    const schedule = compileWashSchedule(plan.colorStrokes);
+    const cursor = this.evaluateWashCursorAt(schedule, p);
+
+    const cache = this.getOrCreatePanelPaintCache(plan);
+    const maskCtx = cache ? getOffscreenContext(cache.maskSurface) : null;
+    const paintCtx = cache ? getOffscreenContext(cache.paintSurface) : null;
+
+    // Graceful fallback if offscreen canvases are unavailable in the host environment
+    if (!cache || !maskCtx || !paintCtx) {
+      this.drawPanelColorWashes(ctx, plan.colorStrokes, p);
+      const blendP = easeInOutCubic(clamp((p - 0.35) / 0.65, 0, 1));
+      if (blendP > 0.005) {
+        ctx.save();
+        ctx.globalAlpha *= blendP;
+        drawPanelImageCover(ctx, realImg, panel, plan.bounds, false);
+        ctx.restore();
+      }
+      return cursor;
+    }
+
+    const { bounds: layerBounds, pixelWidth, pixelHeight } = cache;
+
+    // Backward scrub or stroke-list replacement -> clear maskSurface and replay cleanly
+    if (cache.strokesRef !== plan.colorStrokes || p < cache.lastMaskProgress - 1e-5) {
+      maskCtx.save();
+      this.clearSurfaceContext(maskCtx, pixelWidth, pixelHeight);
+      maskCtx.restore();
+      cache.lastMaskProgress = 0;
+      cache.strokesRef = plan.colorStrokes;
+    }
+
+    // Incremental O(delta) mask stamping on forward playback
+    if (p > cache.lastMaskProgress + 1e-5) {
+      const prevBudget = cache.lastMaskProgress * schedule.totalWeight;
+      const currBudget = p * schedule.totalWeight;
+      const stamp = getOrCreateGouacheBrushStamp();
+
+      maskCtx.save();
+      maskCtx.scale(this.pixelRatio, this.pixelRatio);
+      maskCtx.translate(-layerBounds.x, -layerBounds.y);
+      tracePolygonPath(maskCtx, plan.polygon, plan.bounds);
+      maskCtx.clip();
+
+      for (let i = 0; i < schedule.slots.length; i++) {
+        const slot = schedule.slots[i];
+        if (slot.endWeight <= prevBudget) continue;
+        if (slot.drawStartWeight >= currBudget) break;
+
+        const prevLocalP = clamp(
+          (prevBudget - slot.drawStartWeight) / Math.max(1e-4, slot.drawWeight),
+          0,
+          1,
+        );
+        const currLocalP = clamp(
+          (currBudget - slot.drawStartWeight) / Math.max(1e-4, slot.drawWeight),
+          0,
+          1,
+        );
+        const fromDist = easeInOutCubic(prevLocalP) * slot.compiled.totalLength;
+        const toDist = easeInOutCubic(currLocalP) * slot.compiled.totalLength;
+
+        if (toDist > fromDist + 1e-4) {
+          stampWashMaskInterval(
+            maskCtx,
+            slot.stroke,
+            slot.compiled,
+            fromDist,
+            toDist,
+            stamp,
+          );
+        }
+      }
+
+      maskCtx.restore();
+      cache.lastMaskProgress = p;
+    }
+
+    // Composite mask -> paintSurface, apply [0.88, 1.0] full-alpha seal, then `source-in` REAL artwork
+    paintCtx.save();
+    paintCtx.globalCompositeOperation = "source-over";
+    paintCtx.globalAlpha = 1;
+    this.clearSurfaceContext(paintCtx, pixelWidth, pixelHeight);
+    paintCtx.drawImage(cache.maskSurface, 0, 0, pixelWidth, pixelHeight);
+
+    if (p > 0.88) {
+      const sealAlpha = smoothstep(0.88, 1.0, p);
+      if (sealAlpha > 1e-4) {
+        paintCtx.globalAlpha = sealAlpha;
+        paintCtx.fillStyle = "#ffffff";
+        paintCtx.fillRect(0, 0, pixelWidth, pixelHeight);
+      }
+    }
+
+    paintCtx.globalCompositeOperation = "source-in";
+    paintCtx.globalAlpha = 1;
+    paintCtx.save();
+    paintCtx.scale(this.pixelRatio, this.pixelRatio);
+    paintCtx.translate(-layerBounds.x, -layerBounds.y);
+    drawPanelImageCover(paintCtx, realImg, panel, plan.bounds, false);
+    paintCtx.restore();
+    paintCtx.globalCompositeOperation = "source-over";
+    paintCtx.restore();
+
+    // Blit masked real artwork onto main canvas (preserving panel sepia/grayscale CSS filters!)
+    ctx.save();
+    const cssFilter = resolvePanelImageCssFilter(panel, false);
+    if (cssFilter && "filter" in ctx) {
+      ctx.filter = cssFilter;
+    }
+    ctx.drawImage(
+      cache.paintSurface,
+      layerBounds.x,
+      layerBounds.y,
+      layerBounds.width,
+      layerBounds.height,
+    );
+    ctx.restore();
+
+    return cursor;
+  }
+
   private drawPanelColorWashes(
     ctx: Canvas2DLike,
     strokes: ColorWashStroke[],
     progress: number,
-  ): { tip: StrokeDrawTip; color: string } | null {
+  ): { tip: StrokeDrawTip; color: string; alpha: number } | null {
     if (strokes.length === 0 || progress <= 0) {
       return null;
     }
 
-    const total = strokes.length;
-    const scaled = clamp(progress, 0, 1) * total;
-    const completedCount = Math.floor(scaled);
-    const activeFrac = scaled - completedCount;
+    const p = clamp(progress, 0, 1);
+    const schedule = compileWashSchedule(strokes);
+    const budget = p * schedule.totalWeight;
 
-    let lastTip: { tip: StrokeDrawTip; color: string } | null = null;
-
-    for (let i = 0; i < Math.min(completedCount, total); i++) {
-      const tip = drawColorWashStrokeProgress(ctx, strokes[i], 1);
-      if (tip) {
-        lastTip = { tip, color: strokes[i].color };
+    for (let i = 0; i < schedule.slots.length; i++) {
+      const slot = schedule.slots[i];
+      if (slot.drawStartWeight >= budget) break;
+      const localP = clamp(
+        (budget - slot.drawStartWeight) / Math.max(1e-4, slot.drawWeight),
+        0,
+        1,
+      );
+      if (localP > 0) {
+        drawColorWashStrokeProgress(ctx, slot.stroke, localP);
       }
     }
 
-    if (completedCount < total && activeFrac > 0) {
-      const activeStroke = strokes[completedCount];
-      const tip = drawColorWashStrokeProgress(ctx, activeStroke, activeFrac);
-      if (tip) {
-        lastTip = { tip, color: activeStroke.color };
-      }
-    }
-
-    return lastTip;
+    return this.evaluateWashCursorAt(schedule, p);
   }
 
   private drawPanelCaptionStrip(

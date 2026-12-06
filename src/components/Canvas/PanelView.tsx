@@ -2,11 +2,26 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ImagePlus, Upload } from "lucide-react";
 import { nanoid } from "nanoid";
 import rough from "roughjs";
+import { InkSkeleton } from "@/components/ui/InkSkeleton";
 import { resolveComicFontStack } from "@/configs/fonts";
 import { getComicTheme } from "@/configs/themes";
 import { polygonToPointsAttr } from "@/geometry/polygon";
 import { getLL } from "@/i18n/getLL";
-import { imageUrlToColoringDataUrl } from "@/playback/coloringFilter";
+import {
+  getCachedColoringDataUrl,
+  imageUrlToColoringDataUrl,
+} from "@/playback/coloringFilter";
+import { getCachedDecodedImage, loadDecodedImage } from "@/utils/imageCache";
+import {
+  buildGradientDotsColumnSpec,
+  buildMotionHorizontalGeometry,
+  buildSparkleGeometry,
+  buildSpeedLinesGeometry,
+  resolvePanelEffect,
+  resolvePanelEffectOpacity,
+  resolvePanelTone,
+  resolvePanelToneOpacity,
+} from "@/utils/panelEffects";
 import type {
   FumettoLocale,
   ComicPanel,
@@ -155,10 +170,21 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
     currentTransform: ImageTransform;
   } | null>(null);
 
+  const [loadedImageUrl, setLoadedImageUrl] = useState<string | null>(() =>
+    panel.imageUrl && getCachedDecodedImage(panel.imageUrl)
+      ? panel.imageUrl
+      : null,
+  );
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+
   const [coloringResult, setColoringResult] = useState<{
     src: string;
     style: "coloring" | "comic-halftone";
     dataUrl: string;
+  } | null>(null);
+  const [coloringFailed, setColoringFailed] = useState<{
+    src: string;
+    style: "coloring" | "comic-halftone";
   } | null>(null);
 
   const LL = useMemo(() => getLL(locale), [locale]);
@@ -214,9 +240,65 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
     }
   }, [readOnly, activeTool, imageUrl]);
 
-  // Live client-side XDoG coloring-page filter with instant CSS fallback while computing
+  // Decode panel artwork off the paint path with synchronous cache hit fast-path
+  const isImageCachedNow = Boolean(imageUrl && getCachedDecodedImage(imageUrl));
+  const isImageLoaded = Boolean(
+    !imageUrl || isImageCachedNow || loadedImageUrl === imageUrl,
+  );
+  const isImageLoading = Boolean(
+    imageUrl && !isImageLoaded && failedImageUrl !== imageUrl,
+  );
+
+  useEffect(() => {
+    if (!imageUrl) {
+      return;
+    }
+    if (getCachedDecodedImage(imageUrl)) {
+      setLoadedImageUrl(imageUrl);
+      setFailedImageUrl((prev) => (prev === imageUrl ? null : prev));
+      return;
+    }
+
+    let cancelled = false;
+    loadDecodedImage(imageUrl)
+      .then(() => {
+        if (!cancelled) {
+          setLoadedImageUrl(imageUrl);
+          setFailedImageUrl((prev) => (prev === imageUrl ? null : prev));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailedImageUrl(imageUrl);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageUrl]);
+
+  // Live client-side XDoG coloring-page filter with synchronous cache lookup and calm Ink shimmer while computing
+  const cachedColoringUrl =
+    isColoringActive && imageUrl
+      ? getCachedColoringDataUrl(imageUrl, 1600, { style: coloringStyle })
+      : undefined;
+
   useEffect(() => {
     if (!isColoringActive || !imageUrl) {
+      return;
+    }
+    if (cachedColoringUrl) {
+      setColoringResult((prev) =>
+        prev?.src === imageUrl &&
+        prev.style === coloringStyle &&
+        prev.dataUrl === cachedColoringUrl
+          ? prev
+          : { src: imageUrl, style: coloringStyle, dataUrl: cachedColoringUrl },
+      );
+      setColoringFailed((prev) =>
+        prev?.src === imageUrl && prev.style === coloringStyle ? null : prev,
+      );
       return;
     }
     if (
@@ -231,10 +313,16 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
       .then((dataUrl) => {
         if (!cancelled) {
           setColoringResult({ src: imageUrl, style: coloringStyle, dataUrl });
+          setColoringFailed((prev) =>
+            prev?.src === imageUrl && prev.style === coloringStyle ? null : prev,
+          );
         }
       })
       .catch(() => {
-        // Keep instant CSS grayscale/contrast fallback when canvas extraction fails (e.g. non-CORS image)
+        if (!cancelled) {
+          // Fall back to CSS grayscale/contrast only when canvas extraction fails (e.g. non-CORS image)
+          setColoringFailed({ src: imageUrl, style: coloringStyle });
+        }
       });
 
     return () => {
@@ -244,20 +332,35 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
     isColoringActive,
     imageUrl,
     coloringStyle,
+    cachedColoringUrl,
     coloringResult?.src,
     coloringResult?.style,
   ]);
 
   const activeColoringUrl =
-    isColoringActive &&
-    imageUrl &&
-    coloringResult?.src === imageUrl &&
-    coloringResult.style === coloringStyle
-      ? coloringResult.dataUrl
+    isColoringActive && imageUrl
+      ? cachedColoringUrl ??
+        (coloringResult?.src === imageUrl &&
+        coloringResult.style === coloringStyle
+          ? coloringResult.dataUrl
+          : null)
       : null;
-  const useColoringCssFallback =
-    isColoringActive && Boolean(imageUrl) && !activeColoringUrl;
+  const isColoringFailed = Boolean(
+    isColoringActive &&
+      imageUrl &&
+      coloringFailed?.src === imageUrl &&
+      coloringFailed.style === coloringStyle,
+  );
+  const isColoringComputing = Boolean(
+    isColoringActive && imageUrl && !activeColoringUrl && !isColoringFailed,
+  );
+  const useColoringCssFallback = Boolean(
+    isColoringActive && imageUrl && !activeColoringUrl && isColoringFailed,
+  );
   const displayedImageUrl = activeColoringUrl ?? imageUrl;
+  const isDisplayedImageVisible = Boolean(
+    displayedImageUrl && !isImageLoading && !isColoringComputing,
+  );
 
   const effectiveTransform: ImageTransform = panState
     ? panState.currentTransform
@@ -536,6 +639,45 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
       ? "#ffffff"
       : (panel.backgroundColor ?? theme.panelBg);
 
+  const panelTone = resolvePanelTone(panel);
+  const panelToneOpacity = resolvePanelToneOpacity(panel);
+  const panelEffect = resolvePanelEffect(panel);
+  const panelEffectOpacity = resolvePanelEffectOpacity(panel);
+  const overlayInk = styleOptions.coloringMode ? "#000000" : "#18181b";
+
+  const gradientDotsSpec = useMemo(
+    () =>
+      panelTone === "gradient-dots"
+        ? buildGradientDotsColumnSpec(bounds.height)
+        : null,
+    [panelTone, bounds.height],
+  );
+
+  const speedLineWedges = useMemo(
+    () =>
+      panelEffect === "speed-lines"
+        ? buildSpeedLinesGeometry(bounds, panelId)
+        : null,
+    [panelEffect, bounds, panelId],
+  );
+
+  const motionStreaks = useMemo(
+    () =>
+      panelEffect === "motion-h"
+        ? buildMotionHorizontalGeometry(bounds, panelId)
+        : null,
+    [panelEffect, bounds, panelId],
+  );
+
+  const sparkleGeom = useMemo(
+    () =>
+      panelEffect === "sparkle" ? buildSparkleGeometry(bounds, panelId) : null,
+    [panelEffect, bounds, panelId],
+  );
+
+  const tonePatternId = `${clipId}-tone-${panelTone}`;
+  const vignetteGradId = `${clipId}-effect-vignette`;
+
   const cx = bounds.x + bounds.width / 2;
   const cy = bounds.y + bounds.height / 2;
   const imageTransformAttr = `translate(${cx + effectiveTransform.x} ${cy + effectiveTransform.y}) rotate(${effectiveTransform.rotation}) scale(${effectiveTransform.scale}) translate(${-cx} ${-cy})`;
@@ -590,6 +732,106 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
             <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
               <polygon points={polygonPointsAttr} />
             </clipPath>
+
+            {panelTone === "dots-light" ? (
+              <pattern
+                id={tonePatternId}
+                patternUnits="userSpaceOnUse"
+                x={bounds.x}
+                y={bounds.y}
+                width={12}
+                height={12}
+              >
+                <circle cx={3} cy={3} r={1.35} fill={overlayInk} />
+                <circle cx={9} cy={9} r={1.35} fill={overlayInk} />
+              </pattern>
+            ) : panelTone === "dots-dense" ? (
+              <pattern
+                id={tonePatternId}
+                patternUnits="userSpaceOnUse"
+                x={bounds.x}
+                y={bounds.y}
+                width={8}
+                height={8}
+              >
+                <circle cx={2} cy={2} r={1.85} fill={overlayInk} />
+                <circle cx={6} cy={6} r={1.85} fill={overlayInk} />
+              </pattern>
+            ) : panelTone === "hatch-diag" ? (
+              <pattern
+                id={tonePatternId}
+                patternUnits="userSpaceOnUse"
+                x={bounds.x}
+                y={bounds.y}
+                width={8}
+                height={8}
+              >
+                <path
+                  d="M-2,10 L10,-2 M-2,2 L2,-2 M6,10 L10,6"
+                  stroke={overlayInk}
+                  strokeWidth={1.2}
+                  fill="none"
+                />
+              </pattern>
+            ) : panelTone === "hatch-cross" ? (
+              <pattern
+                id={tonePatternId}
+                patternUnits="userSpaceOnUse"
+                x={bounds.x}
+                y={bounds.y}
+                width={9}
+                height={9}
+              >
+                <path
+                  d="M-2,11 L11,-2 M-2,2 L2,-2 M7,11 L11,7 M-2,-2 L11,11 M7,-2 L11,2 M-2,7 L2,11"
+                  stroke={overlayInk}
+                  strokeWidth={1.05}
+                  fill="none"
+                />
+              </pattern>
+            ) : panelTone === "gradient-dots" && gradientDotsSpec ? (
+              <pattern
+                id={tonePatternId}
+                patternUnits="userSpaceOnUse"
+                x={bounds.x}
+                y={bounds.y}
+                width={gradientDotsSpec.width}
+                height={gradientDotsSpec.height}
+              >
+                {gradientDotsSpec.dots.map((dot, idx) => (
+                  <circle
+                    key={idx}
+                    cx={dot.cx}
+                    cy={dot.cy}
+                    r={dot.r}
+                    fill={overlayInk}
+                  />
+                ))}
+              </pattern>
+            ) : null}
+
+            {panelEffect === "vignette" ? (
+              <radialGradient
+                id={vignetteGradId}
+                cx="50%"
+                cy="50%"
+                r="65%"
+                fx="50%"
+                fy="50%"
+              >
+                <stop offset="38%" stopColor={overlayInk} stopOpacity={0} />
+                <stop
+                  offset="72%"
+                  stopColor={overlayInk}
+                  stopOpacity={panelEffectOpacity * 0.24}
+                />
+                <stop
+                  offset="100%"
+                  stopColor={overlayInk}
+                  stopOpacity={panelEffectOpacity}
+                />
+              </radialGradient>
+            ) : null}
           </defs>
 
           <g clipPath={`url(#${clipId})`}>
@@ -609,6 +851,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
                       ? `${styles.panelImage} ${imageFilterClass}`
                       : styles.panelImage
                   }
+                  data-loaded={isDisplayedImageVisible ? "true" : "false"}
                   href={displayedImageUrl}
                   x={bounds.x}
                   y={bounds.y}
@@ -618,8 +861,119 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
                 />
               </g>
             ) : null}
+
+            {/* Comic Screentone Overlay */}
+            {panelTone !== "none" ? (
+              <rect
+                data-panel-tone={panelTone}
+                x={bounds.x}
+                y={bounds.y}
+                width={bounds.width}
+                height={bounds.height}
+                fill={`url(#${tonePatternId})`}
+                opacity={panelToneOpacity}
+              />
+            ) : null}
+
+            {/* Comic Action Effects Overlay */}
+            {panelEffect === "speed-lines" && speedLineWedges ? (
+              <g data-panel-effect="speed-lines">
+                {speedLineWedges.map((wedge, idx) => (
+                  <polygon
+                    key={idx}
+                    points={`${wedge.points[0]},${wedge.points[1]} ${wedge.points[2]},${wedge.points[3]} ${wedge.points[4]},${wedge.points[5]}`}
+                    fill={overlayInk}
+                    fillOpacity={panelEffectOpacity * wedge.opacityScale}
+                  />
+                ))}
+              </g>
+            ) : null}
+
+            {panelEffect === "motion-h" && motionStreaks ? (
+              <g data-panel-effect="motion-h">
+                {motionStreaks.map((streak, idx) => (
+                  <polygon
+                    key={idx}
+                    points={`${streak.points[0]},${streak.points[1]} ${streak.points[2]},${streak.points[3]} ${streak.points[4]},${streak.points[5]}`}
+                    fill={
+                      streak.isHighlight && !styleOptions.coloringMode
+                        ? "#ffffff"
+                        : overlayInk
+                    }
+                    fillOpacity={panelEffectOpacity * streak.opacityScale}
+                  />
+                ))}
+              </g>
+            ) : null}
+
+            {panelEffect === "sparkle" && sparkleGeom ? (
+              <g data-panel-effect="sparkle">
+                {sparkleGeom.stars.map((star, idx) => (
+                  <path
+                    key={`star-${idx}`}
+                    d={star.pathD}
+                    fill={styleOptions.coloringMode ? "#ffffff" : "#fef9c3"}
+                    stroke={overlayInk}
+                    strokeWidth={1.4}
+                    strokeLinejoin="round"
+                    opacity={Math.min(0.96, Math.max(0.15, panelEffectOpacity * 1.15))}
+                  />
+                ))}
+                {sparkleGeom.dots.map((dot, idx) =>
+                  dot.hollow ? (
+                    <circle
+                      key={`dot-${idx}`}
+                      cx={dot.cx}
+                      cy={dot.cy}
+                      r={dot.r}
+                      fill="none"
+                      stroke={overlayInk}
+                      strokeWidth={1.25}
+                      opacity={Math.min(0.9, Math.max(0.12, panelEffectOpacity * 0.95))}
+                    />
+                  ) : (
+                    <circle
+                      key={`dot-${idx}`}
+                      cx={dot.cx}
+                      cy={dot.cy}
+                      r={dot.r}
+                      fill={styleOptions.coloringMode ? overlayInk : "#ffffff"}
+                      stroke={overlayInk}
+                      strokeWidth={1}
+                      opacity={Math.min(0.9, Math.max(0.12, panelEffectOpacity * 0.95))}
+                    />
+                  ),
+                )}
+              </g>
+            ) : null}
+
+            {panelEffect === "vignette" ? (
+              <rect
+                data-panel-effect="vignette"
+                x={bounds.x}
+                y={bounds.y}
+                width={bounds.width}
+                height={bounds.height}
+                fill={`url(#${vignetteGradId})`}
+              />
+            ) : null}
           </g>
         </svg>
+
+        {/* Calm Ink shimmer skeleton while panel image decodes or FDoG coloring computes */}
+        {isImageLoading ? (
+          <InkSkeleton
+            variant="panel"
+            className={styles.panelImageSkeleton}
+            data-fumetto-ui-chrome="true"
+          />
+        ) : isColoringComputing ? (
+          <InkSkeleton
+            variant="panel"
+            className={styles.panelColoringSkeleton}
+            data-fumetto-ui-chrome="true"
+          />
+        ) : null}
 
         {/* Empty / Worksheet state */}
         {!imageUrl ? (
@@ -696,7 +1050,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
         ) : null}
 
         {/* Subtle indicator while XDoG coloring line-art is rendering */}
-        {useColoringCssFallback ? (
+        {isColoringComputing ? (
           <span
             className={styles.coloringBusyPill}
             data-fumetto-ui-chrome="true"

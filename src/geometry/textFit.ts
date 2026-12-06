@@ -631,6 +631,38 @@ export function fitBubbleText(
       ratioX = 0.14;
       ratioY = 0.16;
       break;
+    case "round-rect":
+      ratioX = 0.1;
+      ratioY = 0.14;
+      break;
+    case "radio":
+      ratioX = 0.17;
+      ratioY = 0.2;
+      break;
+    case "wavy":
+      ratioX = 0.17;
+      ratioY = 0.19;
+      break;
+    case "burst":
+      ratioX = 0.25;
+      ratioY = 0.26;
+      break;
+    case "double-border":
+      ratioX = 0.18;
+      ratioY = 0.2;
+      break;
+    case "ribbon":
+      ratioX = 0.15;
+      ratioY = 0.16;
+      break;
+    case "sticky-note":
+      ratioX = 0.09;
+      ratioY = 0.13;
+      break;
+    case "focus-lines":
+      ratioX = 0.21;
+      ratioY = 0.23;
+      break;
   }
 
   const safeW = Math.max(1, Number.isFinite(width) ? width : 120);

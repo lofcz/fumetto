@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@rstest/core";
+import { DEFAULT_COMIC_THEME_ID } from "@/configs/themes";
+import { createDemoStarterDocument } from "@/demo/demoStarters";
 import { createAgenticApi } from "@/embed/agentic/createAgenticApi";
+import { COMIC_RECIPES } from "@/embed/agentic/recipes";
 import { createFumettoController } from "@/embed/createController";
+import { createBlankDocument } from "@/model/presets";
+import { migrateFumettoDocument } from "@/model/serialization";
 import type {
   FumettoBridgeEvent,
   FumettoCommandDescription,
@@ -247,7 +252,7 @@ describe("Fumetto Agentic Bridge (createAgenticApi)", () => {
       const summary = (await api.comic.get()).data!;
       expect(summary.title).toBe("Koloběh vody v přírodě");
       expect(summary.format).toBe("a4-portrait");
-      expect(summary.themeId).toBe("franco-belgian");
+      expect(summary.themeId).toBe("dyslexia-contrast");
       expect(summary.activePage!.panels).toHaveLength(6);
 
       const p = summary.activePage!.panels;
@@ -1074,6 +1079,36 @@ describe("Fumetto Agentic Bridge (createAgenticApi)", () => {
       const res = await api.comic.setMeta({ locale: "pl" });
       expect(res.ok).toBe(true);
       expect(observedLocales).toEqual(["pl"]);
+    });
+
+    it("uses High Contrast (dyslexia-contrast) by default across blank docs, starters, migration, and recipes except coloring", () => {
+      expect(DEFAULT_COMIC_THEME_ID).toBe("dyslexia-contrast");
+      const blank = createBlankDocument();
+      expect(blank.themeId).toBe("dyslexia-contrast");
+
+      const migrated = migrateFumettoDocument({ version: 1, pages: [{}] });
+      expect(migrated.ok).toBe(true);
+      if (migrated.ok) {
+        expect(migrated.document.themeId).toBe("dyslexia-contrast");
+      }
+
+      for (const starterId of [
+        "photosynthesis",
+        "velvet-revolution",
+        "first-aid",
+        "bees-worksheet",
+        "pythagoras-math",
+        "blank",
+      ] as const) {
+        expect(createDemoStarterDocument(starterId, "en").themeId).toBe("dyslexia-contrast");
+      }
+      expect(createDemoStarterDocument("coloring-fable", "en").themeId).toBe("coloring-book");
+
+      for (const recipe of COMIC_RECIPES) {
+        expect(recipe.defaultThemeId).toBe(
+          recipe.id === "coloring-story-4" ? "coloring-book" : "dyslexia-contrast",
+        );
+      }
     });
   });
 });

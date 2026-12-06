@@ -17,11 +17,14 @@ import type {
   FrameNode,
   FrameSplitNode,
   ImageTransform,
+  InkBrushKind,
   InkStroke,
   PageFormatId,
   PanelBleed,
   PanelBorderStyle,
+  PanelEffectKind,
   PanelFilterKind,
+  PanelToneKind,
 } from "../types/comic";
 
 const DEFAULT_DIALOGUE_FONT = "Comic Relief";
@@ -91,6 +94,30 @@ export const PanelFilterKindSchema: z.ZodType<PanelFilterKind> = z.enum([
   "grayscale",
 ]);
 
+export const PanelToneKindSchema: z.ZodType<PanelToneKind> = z.enum([
+  "none",
+  "dots-light",
+  "dots-dense",
+  "hatch-diag",
+  "hatch-cross",
+  "gradient-dots",
+]);
+
+export const PanelEffectKindSchema: z.ZodType<PanelEffectKind> = z.enum([
+  "none",
+  "speed-lines",
+  "motion-h",
+  "sparkle",
+  "vignette",
+]);
+
+export const InkBrushKindSchema: z.ZodType<InkBrushKind> = z.enum([
+  "g-pen",
+  "marker",
+  "highlighter",
+  "crayon",
+]);
+
 export const BubbleVariantSchema: z.ZodType<BubbleVariant> = z.enum([
   "speech",
   "thought",
@@ -100,6 +127,14 @@ export const BubbleVariantSchema: z.ZodType<BubbleVariant> = z.enum([
   "narration",
   "sfx",
   "blank-fill",
+  "round-rect",
+  "radio",
+  "wavy",
+  "burst",
+  "double-border",
+  "ribbon",
+  "sticky-note",
+  "focus-lines",
 ]);
 
 export const BubbleTailStyleSchema: z.ZodType<BubbleTailStyle> = z.enum([
@@ -167,6 +202,10 @@ export const ComicPanelSchema: z.ZodType<ComicPanel> = z.object({
   characterIds: z.array(z.string()).optional(),
   filter: PanelFilterKindSchema.optional(),
   altText: z.string().optional(),
+  tone: PanelToneKindSchema.optional(),
+  toneOpacity: z.number().finite().min(0).max(1).optional(),
+  effect: PanelEffectKindSchema.optional(),
+  effectOpacity: z.number().finite().min(0).max(1).optional(),
 });
 
 export const PanelBleedSchema: z.ZodType<PanelBleed> = z.object({
@@ -228,6 +267,7 @@ export const InkStrokeSchema: z.ZodType<InkStroke> = z.object({
   color: z.string().min(1),
   size: z.number().finite().positive(),
   opacity: z.number().finite().min(0).max(1).optional(),
+  brush: InkBrushKindSchema.optional(),
 });
 
 export const ComicPageSchema: z.ZodType<ComicPage> = z
@@ -605,6 +645,23 @@ function migratePanel(id: string, rawPanel: unknown): ComicPanel {
     panel.filter = filterResult.data;
   }
   if (typeof src.altText === "string") panel.altText = src.altText;
+  const toneResult = PanelToneKindSchema.safeParse(src.tone);
+  if (toneResult.success) {
+    panel.tone = toneResult.data;
+  }
+  if (typeof src.toneOpacity === "number" && Number.isFinite(src.toneOpacity)) {
+    panel.toneOpacity = Math.min(0.8, Math.max(0.05, src.toneOpacity));
+  }
+  const effectResult = PanelEffectKindSchema.safeParse(src.effect);
+  if (effectResult.success) {
+    panel.effect = effectResult.data;
+  }
+  if (
+    typeof src.effectOpacity === "number" &&
+    Number.isFinite(src.effectOpacity)
+  ) {
+    panel.effectOpacity = Math.min(0.9, Math.max(0.1, src.effectOpacity));
+  }
 
   return panel;
 }
@@ -949,7 +1006,7 @@ export function migrateFumettoDocument(raw: unknown): DeserializeResult {
     title: typeof input.title === "string" ? input.title : "Untitled Comic",
     locale: localeParsed.success ? localeParsed.data : "en",
     format: formatParsed.success ? formatParsed.data : "a4-portrait",
-    themeId: themeParsed.success ? themeParsed.data : "classroom-clean",
+    themeId: themeParsed.success ? themeParsed.data : "dyslexia-contrast",
     readingDirection: "ltr",
     styleOptions,
     characters,

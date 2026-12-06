@@ -1,0 +1,154 @@
+// Direct 1:1 port of Fika's AlignmentLine.module.scss (Ink Design System)
+// variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
+
+.alignment-line {
+  position: absolute;
+  z-index: 100;
+  pointer-events: none;
+  color: var(--operate-line, #{$ink});
+  animation: ink-guide-in 160ms $inkEase both;
+
+  .stroke {
+    display: block;
+    overflow: visible;
+  }
+
+  .halo {
+    fill: none;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    opacity: 0.42;
+  }
+
+  .wash {
+    fill: none;
+    stroke-width: 5;
+    stroke-linecap: round;
+    opacity: 0.07;
+  }
+
+  .hairline {
+    fill: none;
+    stroke-width: 1.15;
+    stroke-linecap: round;
+    opacity: 0.7;
+  }
+
+  .tick-halo {
+    fill: none;
+    stroke: var(--operate-line-halo, #{$paper});
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    opacity: 0.42;
+  }
+
+  .tick {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.15;
+    stroke-linecap: round;
+    opacity: 0.72;
+  }
+
+  .mark {
+    fill: currentColor;
+    stroke: var(--operate-line-halo, #{$paper});
+    stroke-width: 1;
+  }
+
+  .measure {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(250, 250, 250, 0.94);
+    color: $ink;
+    font-family: $uiFont;
+    font-size: 10px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    line-height: 1.3;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08);
+    white-space: nowrap;
+  }
+
+  &.center {
+    .hairline {
+      opacity: 0.5;
+    }
+  }
+
+  &.canvas {
+    .hairline {
+      opacity: 0.36;
+    }
+
+    .halo {
+      opacity: 0.28;
+    }
+
+    .wash {
+      opacity: 0.04;
+    }
+  }
+
+  &.spacing,
+  &.size {
+    .hairline {
+      stroke-width: 1;
+      opacity: 0.55;
+    }
+
+    .wash {
+      opacity: 0.05;
+    }
+  }
+
+  &.measure {
+    z-index: 101;
+
+    .hairline {
+      stroke-width: 1.15;
+      opacity: 0.72;
+    }
+
+    .wash {
+      opacity: 0.08;
+    }
+
+    .tick {
+      opacity: 0.8;
+    }
+
+    .measure {
+      background: var(--operate-line, #{$ink});
+      color: var(--operate-line-halo, #{$paper});
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 1px 3px rgba(24, 24, 27, 0.18);
+    }
+  }
+
+  &.grid {
+    .hairline {
+      stroke-width: 1.15;
+      opacity: 0.48;
+      stroke-dasharray: 1.2 3;
+    }
+
+    .wash {
+      opacity: 0.06;
+    }
+  }
+}
+
+@keyframes ink-guide-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

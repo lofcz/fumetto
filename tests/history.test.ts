@@ -5,6 +5,7 @@ import {
   applyRedo,
   applyUndo,
   beginBatch,
+  buildHistoryList,
   commitBatch,
   createComicStore,
   createHistoryState,
@@ -17,6 +18,7 @@ import {
   pushHistoryEntry,
   rollbackBatch,
   type ComicCommandEvent,
+  type HistoryListEntry,
 } from "@/store";
 import type { FumettoDocument } from "@/types/comic";
 
@@ -718,5 +720,152 @@ describe("history regressions: single-source-of-truth, commit:false, compaction,
     expect(notifications).toBe(notifBeforeVp);
 
     unsub();
+  });
+});
+
+describe("history: comicStore jumpToHistory & HistoryListEntry timeline inspection", () => {
+  it("builds accurate chronological HistoryListEntry items across past, current, and future redoable steps", () => {
+    const store = createComicStore(createBlankDocument({ title: "Base" }));
+    const initialList: HistoryListEntry[] = store.getState().historyEntries;
+    expect(initialList).toHaveLength(1);
+    expect(initialList[0]).toMatchObject({
+      index: 0,
+      label: "",
+      isCurrent: true,
+      isFuture: false,
+    });
+
+    const pageId = store.getState().document.pages[0].id;
+    store.getState().execute({
+      type: "comic.setTitle",
+      payload: { title: "Step 1" },
+      meta: { label: "Rename to Step 1" },
+    });
+    store.getState().execute({
+      type: "bubbles.add",
+      payload: { pageId, bubble: { id: "b1", text: "Hello" } },
+      meta: { label: "Add bubble" },
+    });
+    store.getState().execute({
+      type: "comic.setTitle",
+      payload: { title: "Step 3" },
+      meta: { label: "Rename to Step 3" },
+    });
+
+    // Undo twice -> at Step 1, with Step 2 ("Add bubble") and Step 3 ("Rename to Step 3") in future
+    store.getState().undo();
+    store.getState().undo();
+
+    const list = store.getState().historyEntries;
+    expect(list).toHaveLength(4);
+    expect(list.map((e) => ({ index: e.index, label: e.label, isCurrent: e.isCurrent, isFuture: e.isFuture }))).toEqual([
+      { index: 0, label: "", isCurrent: false, isFuture: false },
+      { index: 1, label: "Rename to Step 1", isCurrent: true, isFuture: false },
+      { index: 2, label: "Add bubble", isCurrent: false, isFuture: true },
+      { index: 3, label: "Rename to Step 3", isCurrent: false, isFuture: true },
+    ]);
+
+    // Pure buildHistoryList matches store timeline and honors custom initialLabel
+    const customList = buildHistoryList(
+      store.getState().undoStack,
+      store.getState().redoStack,
+      { initialLabel: "Initial state", initialTimestamp: 1234 },
+    );
+    expect(customList[0]).toEqual({
+      index: 0,
+      label: "Initial state",
+      timestamp: 1234,
+      isCurrent: false,
+      isFuture: false,
+    });
+    expect(store.getState().getHistoryList({ initialLabel: "Start" })[0].label).toBe("Start");
+  });
+
+  it("jumps forward, backward, to index 0, and clamps out-of-range indices in a single atomic store update", () => {
+    const store = createComicStore(createBlankDocument({ title: "V0" }));
+    const pageId = store.getState().document.pages[0].id;
+    const snapshots: FumettoDocument[] = [cloneDocument(store.getState().document)];
+
+    for (let i = 1; i <= 6; i++) {
+      if (i % 2 === 1) {
+        store.getState().execute({
+          type: "comic.setTitle",
+          payload: { title: `V${i}` },
+          meta: { label: `Title V${i}` },
+        });
+      } else {
+        store.getState().execute({
+          type: "bubbles.add",
+          payload: { pageId, bubble: { id: `b-${i}`, text: `Bubble ${i}` } },
+          meta: { label: `Bubble ${i}` },
+        });
+      }
+      snapshots.push(cloneDocument(store.getState().document));
+    }
+
+    let storeNotifications = 0;
+    const unsubStore = store.subscribe(() => {
+      storeNotifications++;
+    });
+    const jumpEvents: ComicCommandEvent[] = [];
+    const unsubCmd = store.getState().subscribeCommand((ev) => {
+      if (ev.kind === "jump") jumpEvents.push(ev);
+    });
+
+    // Backward multi-step jump: 6 -> 2 in ONE single store update
+    storeNotifications = 0;
+    expect(store.getState().jumpToHistory(2)).toBe(-4);
+    expect(storeNotifications).toBe(1);
+    expect(store.getState().document).toEqual(snapshots[2]);
+    expect(store.getState().undoCount).toBe(2);
+    expect(store.getState().redoCount).toBe(4);
+    expect(store.getState().historyEntries.find((e) => e.isCurrent)?.index).toBe(2);
+
+    // Forward multi-step jump: 2 -> 5 in ONE single store update
+    storeNotifications = 0;
+    expect(store.getState().jumpToHistory(5)).toBe(3);
+    expect(storeNotifications).toBe(1);
+    expect(store.getState().document).toEqual(snapshots[5]);
+    expect(store.getState().undoCount).toBe(5);
+    expect(store.getState().redoCount).toBe(1);
+    expect(store.getState().historyEntries.find((e) => e.isCurrent)?.index).toBe(5);
+
+    // Jump to index 0 (initial state) in ONE single store update
+    storeNotifications = 0;
+    expect(store.getState().jumpToHistory(0)).toBe(-5);
+    expect(storeNotifications).toBe(1);
+    expect(store.getState().document).toEqual(snapshots[0]);
+    expect(store.getState().canUndo).toBe(false);
+    expect(store.getState().canRedo).toBe(true);
+    expect(store.getState().historyEntries[0].isCurrent).toBe(true);
+    expect(store.getState().historyEntries.slice(1).every((e) => e.isFuture)).toBe(true);
+
+    // Out-of-range high clamping: 999 -> 6
+    storeNotifications = 0;
+    expect(store.getState().jumpToHistory(999)).toBe(6);
+    expect(storeNotifications).toBe(1);
+    expect(store.getState().document).toEqual(snapshots[6]);
+    expect(store.getState().canRedo).toBe(false);
+
+    // Out-of-range low clamping: -42 -> 0
+    storeNotifications = 0;
+    expect(store.getState().jumpToHistory(-42)).toBe(-6);
+    expect(storeNotifications).toBe(1);
+    expect(store.getState().document).toEqual(snapshots[0]);
+
+    // No-op jumps (current index, NaN, Infinity) produce 0 notifications and keep stable historyEntries ref
+    const stableEntriesRef = store.getState().historyEntries;
+    storeNotifications = 0;
+    expect(store.getState().jumpToHistory(0)).toBe(0);
+    expect(store.getState().jumpToHistory(Number.NaN)).toBe(0);
+    expect(store.getState().jumpToHistory(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(storeNotifications).toBe(0);
+    expect(store.getState().historyEntries).toBe(stableEntriesRef);
+
+    // Verify jump command events were emitted with signed steps
+    expect(jumpEvents.map((e) => e.steps)).toEqual([-4, 3, -5, 6, -6]);
+
+    unsubStore();
+    unsubCmd();
   });
 });

@@ -5,7 +5,9 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
+import { InkSkeleton } from "@/components/ui/InkSkeleton";
 import { renderPageToCanvas } from "@/export/exportImage";
 import { getPageFormat } from "@/model/pageFormats";
 import type {
@@ -13,6 +15,7 @@ import type {
   ComicStyleOptions,
   FumettoDocument,
 } from "@/types/comic";
+import styles from "./CanvasPageThumb.module.scss";
 import {
   blitCachedThumb,
   buildPageThumbPaintKey,
@@ -111,6 +114,24 @@ export const CanvasPageThumb = memo(
     const renderSeqRef = useRef(0);
     const cancelScheduledRef = useRef<(() => void) | null>(null);
 
+    // Synchronous LRU cache probe so warm thumbnails skip the InkSkeleton completely (zero flicker).
+    const [canvasPainted, setCanvasPainted] = useState<boolean>(() => {
+      const dpr = getCurrentDpr();
+      const pixelWidth = Math.max(1, Math.round(Math.max(1, width) * dpr));
+      const pixelHeight = Math.max(1, Math.round(Math.max(1, height) * dpr));
+      const sig = buildPageThumbPaintKey({
+        page,
+        docFormat: doc.format,
+        themeId: doc.themeId,
+        styleOptions: doc.styleOptions,
+        pixelWidth,
+        pixelHeight,
+        fontRevision: getFontRevision(),
+        showPlaceholders,
+      });
+      return Boolean(getCachedThumbEntry(sig));
+    });
+
     const computePaintTarget = useCallback(() => {
       const cur = latestRef.current;
       const dpr = getCurrentDpr();
@@ -186,6 +207,7 @@ export const CanvasPageThumb = memo(
             canvas.dataset.canvasPainted = target.cur.page.id;
             lastPaintedSigRef.current = target.sig;
             lastDprRef.current = target.dpr;
+            setCanvasPainted(true);
             cancelScheduledRef.current?.();
             cancelScheduledRef.current = null;
             return () => {};
@@ -235,6 +257,7 @@ export const CanvasPageThumb = memo(
                 liveCanvas.dataset.canvasPainted = live.cur.page.id;
                 lastPaintedSigRef.current = live.sig;
                 lastDprRef.current = live.dpr;
+                setCanvasPainted(true);
                 return;
               }
             }
@@ -242,10 +265,9 @@ export const CanvasPageThumb = memo(
             const seq = ++renderSeqRef.current;
             const capturedSig = live.sig;
             const formatSpec = getPageFormat(live.cur.doc.format);
-            // `renderPageToCanvas` clamps scale to [0.5..4]; 0.5x supersamples
-            // cleanly when downsampled to thumbnail pixel dimensions.
+            // Render at thumbnail scale with automatic downsampled panel bitmaps (`preferThumbnails`).
             const renderScale = Math.max(
-              0.5,
+              0.25,
               Math.min(2, live.pixelWidth / Math.max(1, formatSpec.width)),
             );
 
@@ -254,6 +276,7 @@ export const CanvasPageThumb = memo(
               rendered = await renderPageToCanvas(live.cur.page, live.cur.doc, {
                 scale: renderScale,
                 preferSnapdom: false,
+                preferThumbnails: true,
                 showPlaceholders: live.cur.showPlaceholders,
               });
 
@@ -290,6 +313,7 @@ export const CanvasPageThumb = memo(
               liveCanvas.dataset.canvasPainted = live.cur.page.id;
               lastPaintedSigRef.current = capturedSig;
               lastDprRef.current = live.dpr;
+              setCanvasPainted(true);
 
               if (!isLeftPaneDragging()) {
                 putCachedThumbFromCanvas(
@@ -358,6 +382,9 @@ export const CanvasPageThumb = memo(
         canvas.dataset.canvasPainted = target.cur.page.id;
         lastPaintedSigRef.current = target.sig;
         lastDprRef.current = target.dpr;
+        setCanvasPainted(true);
+      } else if (canvas.dataset.canvasPainted !== target.cur.page.id) {
+        setCanvasPainted(false);
       }
     }, [
       page,
@@ -533,13 +560,17 @@ export const CanvasPageThumb = memo(
         }}
         aria-hidden="true"
       >
+        {!canvasPainted ? (
+          <InkSkeleton
+            variant="card"
+            className={styles.thumbSkeleton}
+            data-fumetto-ui-chrome="true"
+          />
+        ) : null}
         <canvas
           ref={canvasRef}
-          style={{
-            display: "block",
-            width: "100%",
-            height: "100%",
-          }}
+          className={styles.thumbCanvas}
+          data-painted={canvasPainted ? "true" : "false"}
         />
       </div>
     );
