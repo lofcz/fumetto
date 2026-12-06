@@ -1,6 +1,6 @@
 {
   "name": "fumetto",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Educational comic strip and page editor for React.",
   "type": "module",
   "license": "MIT",
