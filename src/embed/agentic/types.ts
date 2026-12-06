@@ -18,6 +18,10 @@ import type {
   PanelFilterKind,
   Rect2D,
 } from "@/types/comic";
+import type {
+  FumettoAiPageInsertAnchor,
+  FumettoAiPageInsertCancelDetail,
+} from "@/configs/aiPageInsert";
 import type { PlaybackOptions } from "@/types/playback";
 import type {
   FumettoAgenticDocs,
@@ -97,6 +101,8 @@ export type FumettoBridgeEventType =
   | "commandApplied"
   | "commandFailed"
   | "playbackChanged"
+  | "aiPageInsertRequested"
+  | "aiPageInsertCancelled"
   | "destroyed";
 
 export interface FumettoBridgeState {
@@ -905,6 +911,18 @@ export interface FumettoBridgeEvent<TData = unknown> {
   data?: TData;
 }
 
+export interface FumettoAiPageInsertRequestedEvent
+  extends FumettoBridgeEvent<FumettoAiPageInsertAnchor> {
+  type: "aiPageInsertRequested";
+  data: FumettoAiPageInsertAnchor;
+}
+
+export interface FumettoAiPageInsertCancelledEvent
+  extends FumettoBridgeEvent<FumettoAiPageInsertCancelDetail> {
+  type: "aiPageInsertCancelled";
+  data: FumettoAiPageInsertCancelDetail;
+}
+
 export type FumettoBridgeListener = (event: FumettoBridgeEvent) => void;
 export type FumettoUnsubscribe = () => void;
 
@@ -1238,6 +1256,15 @@ export interface FumettoAgentApi {
   describe(commandType?: string): FumettoCommandDescription | FumettoDomainSummary[] | null;
   guides(id?: string): FumettoDesignGuide | FumettoDesignGuide[] | null;
   subscribe(listener: FumettoBridgeListener): FumettoUnsubscribe;
+  on(
+    type: "aiPageInsertRequested",
+    listener: (event: FumettoAiPageInsertRequestedEvent) => void,
+  ): FumettoUnsubscribe;
+  on(
+    type: "aiPageInsertCancelled",
+    listener: (event: FumettoAiPageInsertCancelledEvent) => void,
+  ): FumettoUnsubscribe;
+  on(type: FumettoBridgeEventType, listener: FumettoBridgeListener): FumettoUnsubscribe;
   destroy(): void;
   comic: FumettoAgentComicApi;
   pages: FumettoAgentPagesApi;

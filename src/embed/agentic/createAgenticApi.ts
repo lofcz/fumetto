@@ -1,6 +1,7 @@
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from "immer";
 import { nanoid } from "nanoid";
 import type { StoreApi } from "zustand";
+import { subscribeFumettoAiPageInsertEvents } from "@/configs/aiPageInsert";
 import { COMIC_THEME_LIST, getComicTheme } from "@/configs/themes";
 import {
   findFrameNode,
@@ -59,8 +60,11 @@ import {
 import type {
   FumettoAgentApi,
   FumettoAgentCommand,
+  FumettoAiPageInsertCancelledEvent,
+  FumettoAiPageInsertRequestedEvent,
   FumettoBatchOptions,
   FumettoBridgeEvent,
+  FumettoBridgeEventType,
   FumettoBridgeListener,
   FumettoBridgeState,
   FumettoBubbleAutoPlacePayload,
@@ -435,6 +439,15 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): Fumetto
   const listeners = new Set<FumettoBridgeListener>();
   const registry = new Map<FumettoKnownCommandType, RegisteredCommand>();
   let executionQueue: Promise<unknown> = Promise.resolve();
+
+  const unsubscribeAiPageInsertEvents = subscribeFumettoAiPageInsertEvents((event) => {
+    if (destroyed || listeners.size === 0) return;
+    emit({
+      type: event.type,
+      documentVersion: getDocumentVersion(),
+      data: event.data,
+    });
+  });
 
   function runStoreWrite<T>(fn: () => T): T {
     return options.wrapStoreWrite ? options.wrapStoreWrite(fn) : fn();
@@ -3256,9 +3269,33 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): Fumetto
     };
   }
 
+  function on(
+    type: "aiPageInsertRequested",
+    listener: (event: FumettoAiPageInsertRequestedEvent) => void,
+  ): FumettoUnsubscribe;
+  function on(
+    type: "aiPageInsertCancelled",
+    listener: (event: FumettoAiPageInsertCancelledEvent) => void,
+  ): FumettoUnsubscribe;
+  function on(
+    type: FumettoBridgeEventType,
+    listener: FumettoBridgeListener,
+  ): FumettoUnsubscribe;
+  function on(
+    type: FumettoBridgeEventType,
+    listener: (event: never) => void,
+  ): FumettoUnsubscribe {
+    return subscribe((event) => {
+      if (event.type === type) {
+        (listener as FumettoBridgeListener)(event);
+      }
+    });
+  }
+
   function destroy(): void {
     if (destroyed) return;
     destroyed = true;
+    unsubscribeAiPageInsertEvents();
     emit({
       type: "destroyed",
       documentVersion: getDocumentVersion(),
@@ -3282,6 +3319,7 @@ export function createAgenticApi(options: CreateAgenticApiOptions = {}): Fumetto
     describe: (commandType?: string) => describeAgenticCommand(registry, commandType),
     guides: (id?: string) => getAgenticGuide(id),
     subscribe,
+    on,
     destroy,
 
     comic: {

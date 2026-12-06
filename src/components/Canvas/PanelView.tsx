@@ -114,6 +114,7 @@ export interface PanelViewProps {
   activeTool?: EditorTool;
   isSelected?: boolean;
   isHovered?: boolean;
+  isUploadHovered?: boolean;
   readOnly?: boolean;
   imagePanMode?: boolean;
   showReadingOrderBadge?: boolean;
@@ -138,6 +139,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
   activeTool = "select",
   isSelected = false,
   isHovered = false,
+  isUploadHovered = false,
   readOnly = false,
   imagePanMode = false,
   showReadingOrderBadge = false,
@@ -397,7 +399,6 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
         bowing: 1.05,
         stroke: borderColor,
         strokeWidth: borderWidth,
-        fill: "none",
       },
     );
     return generator
@@ -683,7 +684,7 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
   const imageTransformAttr = `translate(${cx + effectiveTransform.x} ${cy + effectiveTransform.y}) rotate(${effectiveTransform.rotation}) scale(${effectiveTransform.scale}) translate(${-cx} ${-cy})`;
 
   const captionPosition = panel.captionPosition ?? "top";
-  const showUploadAffordance = !readOnly && !imageUrl && activeTool === "select";
+  const showUploadAffordance = !readOnly && !imageUrl;
   const isCompactPanel = bounds.width < 150 || bounds.height < 120;
 
   return (
@@ -977,7 +978,10 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
 
         {/* Empty / Worksheet state */}
         {!imageUrl ? (
-          <div className={styles.panelEmptyState}>
+          <div
+            className={styles.panelEmptyState}
+            data-fumetto-ui-chrome="true"
+          >
             {!isCompactPanel ? (
               <div className={styles.panelEmptyIcon} aria-hidden="true">
                 <ImagePlus size={16} strokeWidth={1.8} />
@@ -999,6 +1003,8 @@ export const PanelView: React.FC<PanelViewProps> = React.memo(function PanelView
                 <button
                   type="button"
                   className={styles.panelUploadButton}
+                  data-fumetto-panel-upload={panelId}
+                  data-upload-hovered={isUploadHovered ? "true" : undefined}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={handleUploadClick}
                 >

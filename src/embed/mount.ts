@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { setFumettoAiPageInsert } from "@/configs/aiPageInsert";
 import { createComicStore } from "@/store/comicStore";
 import { createUiStore, useUiStore } from "@/store/uiStore";
 import { createFumettoController } from "./createController";
@@ -79,6 +80,8 @@ export function mountFumetto(
 
     if (controller) {
       controller.destroy();
+    } else {
+      setFumettoAiPageInsert(null);
     }
 
     const currentRoot = root;
@@ -100,6 +103,7 @@ export function mountFumetto(
     initialDocument: options.document,
     initialLocale,
     initialReadOnly: options.readOnly ?? false,
+    initialAiPageInsert: options.aiPageInsert ?? null,
     comicStore,
     uiStore,
     onChange: options.onChange,

@@ -23,12 +23,11 @@ import type { FumettoLocale } from "@/types/comic";
 import { resolveFumettoPortalTarget } from "@/utils/portal";
 import {
   GEOMETRIC_SHAPE_KINDS,
-  IMAGE_TEXT_KINDS,
-  type ImageTextStickerKind,
+  isImageTextKind,
 } from "@/utils/stickerArtwork";
 import styles from "./ShapesStickersPopover.module.scss";
 
-export type ShapesStickersTab = "shapes" | "image-text" | "stamps";
+export type ShapesStickersTab = "shapes" | "stamps";
 
 export interface ShapesStickersPopoverProps {
   open: boolean;
@@ -45,81 +44,35 @@ export interface ShapesStickersPopoverProps {
 interface GalleryCopy {
   ariaLabel: string;
   tabs: Readonly<Record<ShapesStickersTab, string>>;
-  imageTextHints: Readonly<Record<ImageTextStickerKind, string>>;
-  imageTextSamples: Readonly<Record<ImageTextStickerKind, string>>;
 }
 
 const GALLERY_COPY: Readonly<Record<FumettoLocale, GalleryCopy>> = {
   en: {
-    ariaLabel: "Shapes, image text, and stamps",
+    ariaLabel: "Shapes and stamps",
     tabs: {
       shapes: "Shapes",
-      "image-text": "Image Text",
       stamps: "Stamps",
-    },
-    imageTextHints: {
-      "image-text-impact": "Bold outlined comic title over art",
-      "image-text-hand": "Handwritten caption with crisp halo",
-      "image-text-stamp": "Framed comic stamp badge",
-    },
-    imageTextSamples: {
-      "image-text-impact": "BOOM!",
-      "image-text-hand": "Meanwhile...",
-      "image-text-stamp": "TOP SECRET",
     },
   },
   cs: {
-    ariaLabel: "Tvary, text v obraze a razítka",
+    ariaLabel: "Tvary a razítka",
     tabs: {
       shapes: "Tvary",
-      "image-text": "Text v obraze",
       stamps: "Razítka",
-    },
-    imageTextHints: {
-      "image-text-impact": "Výrazný komiksový titulek s obrysem",
-      "image-text-hand": "Ruční popisek s bílým lemem",
-      "image-text-stamp": "Zarámované komiksové razítko",
-    },
-    imageTextSamples: {
-      "image-text-impact": "BUM!",
-      "image-text-hand": "Mezitím...",
-      "image-text-stamp": "TAJNÉ",
     },
   },
   sk: {
-    ariaLabel: "Tvary, text v obraze a pečiatky",
+    ariaLabel: "Tvary a pečiatky",
     tabs: {
       shapes: "Tvary",
-      "image-text": "Text v obraze",
       stamps: "Pečiatky",
-    },
-    imageTextHints: {
-      "image-text-impact": "Výrazný komiksový titulok s obrysom",
-      "image-text-hand": "Ručný popisok s bielym lemom",
-      "image-text-stamp": "Zarámovaná komiksová pečiatka",
-    },
-    imageTextSamples: {
-      "image-text-impact": "BUM!",
-      "image-text-hand": "Medzitým...",
-      "image-text-stamp": "TAJNÉ",
     },
   },
   pl: {
-    ariaLabel: "Kształty, tekst na obrazie i pieczątki",
+    ariaLabel: "Kształty i pieczątki",
     tabs: {
       shapes: "Kształty",
-      "image-text": "Tekst na obrazie",
       stamps: "Pieczątki",
-    },
-    imageTextHints: {
-      "image-text-impact": "Wyrazisty tytuł komiksowy z konturem",
-      "image-text-hand": "Odręczny podpis z jasną obwódką",
-      "image-text-stamp": "Ramkowa pieczątka komiksowa",
-    },
-    imageTextSamples: {
-      "image-text-impact": "BUM!",
-      "image-text-hand": "Tymczasem...",
-      "image-text-stamp": "TAJNE",
     },
   },
 };
@@ -127,7 +80,7 @@ const GALLERY_COPY: Readonly<Record<FumettoLocale, GalleryCopy>> = {
 const POPOVER_GAP = 8;
 const VIEWPORT_MARGIN = 8;
 const POPOVER_WIDTH = 348;
-const POPOVER_ESTIMATED_HEIGHT = 340;
+const POPOVER_ESTIMATED_HEIGHT = 300;
 
 interface PopoverPosition {
   top: number;
@@ -137,7 +90,6 @@ interface PopoverPosition {
 }
 
 const SHAPE_SET: ReadonlySet<string> = new Set(GEOMETRIC_SHAPE_KINDS);
-const IMAGE_TEXT_SET: ReadonlySet<string> = new Set(IMAGE_TEXT_KINDS);
 
 function inferTabForKind(
   kind: string | null | undefined,
@@ -146,139 +98,8 @@ function inferTabForKind(
   if (!kind) return fallback;
   const norm = normalizeStickerKind(kind);
   if (SHAPE_SET.has(norm)) return "shapes";
-  if (IMAGE_TEXT_SET.has(norm)) return "image-text";
+  if (isImageTextKind(norm)) return fallback;
   return "stamps";
-}
-
-function renderWideImageTextPreview(
-  kind: ImageTextStickerKind,
-  sample: string,
-): React.ReactNode {
-  if (kind === "image-text-impact") {
-    return (
-      <svg
-        viewBox="0 0 112 40"
-        className={styles.imageTextPreview}
-        aria-hidden="true"
-      >
-        <g transform="rotate(-4 56 20)">
-          <text
-            x="56"
-            y="22"
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontFamily='"Bangers", "Comic Relief", sans-serif'
-            fontSize="26"
-            letterSpacing="1.2"
-            fill="none"
-            stroke="#ffffff"
-            strokeWidth="7"
-            strokeLinejoin="round"
-          >
-            {sample}
-          </text>
-          <text
-            x="56"
-            y="22"
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontFamily='"Bangers", "Comic Relief", sans-serif'
-            fontSize="26"
-            letterSpacing="1.2"
-            fill="#ef4444"
-            stroke="#18181b"
-            strokeWidth="2.5"
-            paintOrder="stroke fill"
-            strokeLinejoin="round"
-          >
-            {sample}
-          </text>
-        </g>
-      </svg>
-    );
-  }
-
-  if (kind === "image-text-hand") {
-    return (
-      <svg
-        viewBox="0 0 112 40"
-        className={styles.imageTextPreview}
-        aria-hidden="true"
-      >
-        <rect
-          x="4"
-          y="6"
-          width="104"
-          height="28"
-          rx="6"
-          fill="#e4e4e7"
-          opacity="0.55"
-        />
-        <text
-          x="56"
-          y="21"
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontFamily='"Shantell Sans Variable", "Patrick Hand", cursive'
-          fontSize="16"
-          fontWeight="700"
-          fill="#18181b"
-          stroke="#ffffff"
-          strokeWidth="5"
-          paintOrder="stroke fill"
-          strokeLinejoin="round"
-        >
-          {sample}
-        </text>
-      </svg>
-    );
-  }
-
-  return (
-    <svg
-      viewBox="0 0 112 40"
-      className={styles.imageTextPreview}
-      aria-hidden="true"
-    >
-      <g transform="rotate(-4 56 20)">
-        <rect
-          x="8"
-          y="5"
-          width="96"
-          height="30"
-          rx="6"
-          fill="#ffffff"
-          stroke="#dc2626"
-          strokeWidth="2.5"
-        />
-        <rect
-          x="11.5"
-          y="8.5"
-          width="89"
-          height="23"
-          rx="3.5"
-          fill="none"
-          stroke="#dc2626"
-          strokeOpacity="0.75"
-          strokeWidth="1.1"
-          strokeDasharray="3.5 2"
-        />
-        <text
-          x="56"
-          y="20.5"
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontFamily='"Nunito Variable", sans-serif'
-          fontSize="12"
-          fontWeight="800"
-          letterSpacing="1"
-          fill="#dc2626"
-        >
-          {sample}
-        </text>
-      </g>
-    </svg>
-  );
 }
 
 export const ShapesStickersPopover: React.FC<ShapesStickersPopoverProps> = memo(
@@ -322,11 +143,6 @@ export const ShapesStickersPopover: React.FC<ShapesStickersPopoverProps> = memo(
       () => EDUCATIONAL_STICKERS.filter((item) => item.category === "shape"),
       [],
     );
-    const imageTextItems = useMemo(
-      () =>
-        EDUCATIONAL_STICKERS.filter((item) => item.category === "image-text"),
-      [],
-    );
     const stampItems = useMemo(
       () =>
         EDUCATIONAL_STICKERS.filter(
@@ -339,7 +155,6 @@ export const ShapesStickersPopover: React.FC<ShapesStickersPopoverProps> = memo(
     const tabItems = useMemo<InkTabItem[]>(
       () => [
         { key: "shapes", label: copy.tabs.shapes },
-        { key: "image-text", label: copy.tabs["image-text"] },
         { key: "stamps", label: copy.tabs.stamps },
       ],
       [copy.tabs],
@@ -493,9 +308,6 @@ export const ShapesStickersPopover: React.FC<ShapesStickersPopoverProps> = memo(
                     .join(" ")}
                   onClick={() => handleSelect(item.kind)}
                 >
-                  {isActive ? (
-                    <span className={styles.activeDot} aria-hidden="true" />
-                  ) : null}
                   <svg
                     viewBox="0 0 64 64"
                     className={styles.artIcon}
@@ -504,43 +316,6 @@ export const ShapesStickersPopover: React.FC<ShapesStickersPopoverProps> = memo(
                     {renderStickerGraphic(item.kind, item.defaultColor)}
                   </svg>
                   <span className={styles.tileLabel}>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : activeTab === "image-text" ? (
-          <div
-            className={styles.gridImageText}
-            role="group"
-            aria-label={copy.tabs["image-text"]}
-          >
-            {imageTextItems.map((item) => {
-              const kind = item.kind as ImageTextStickerKind;
-              const isActive = normalizedActive === kind;
-              const label = getStickerLabel(kind, LL, effectiveLocale);
-              const hint = copy.imageTextHints[kind];
-              const sample = copy.imageTextSamples[kind];
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  disabled={disabled}
-                  aria-pressed={isActive}
-                  data-sticker-option={kind}
-                  className={[
-                    styles.tile,
-                    styles.imageTextTile,
-                    isActive ? styles.tileActive : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  onClick={() => handleSelect(kind)}
-                >
-                  {renderWideImageTextPreview(kind, sample)}
-                  <span className={styles.imageTextMeta}>
-                    <span className={styles.imageTextTitle}>{label}</span>
-                    <span className={styles.imageTextHint}>{hint}</span>
-                  </span>
                 </button>
               );
             })}
@@ -560,18 +335,12 @@ export const ShapesStickersPopover: React.FC<ShapesStickersPopoverProps> = memo(
                   type="button"
                   disabled={disabled}
                   aria-pressed={isActive}
-                  aria-label={label}
-                  data-tooltip={label}
-                  data-tooltip-placement="top"
                   data-sticker-option={item.kind}
                   className={[styles.tile, isActive ? styles.tileActive : ""]
                     .filter(Boolean)
                     .join(" ")}
                   onClick={() => handleSelect(item.kind)}
                 >
-                  {isActive ? (
-                    <span className={styles.activeDot} aria-hidden="true" />
-                  ) : null}
                   <svg
                     viewBox="0 0 64 64"
                     className={styles.stampIcon}

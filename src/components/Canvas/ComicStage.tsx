@@ -481,10 +481,48 @@ export const ComicStage: React.FC<ComicStageProps> = ({
     dispatchCommandRef.current = dispatchCommand;
   }, [activePage, dispatchCommand]);
 
-  // Clear any active snap guides when page or tool changes
+  const [hoveredUploadPanelId, setHoveredUploadPanelId] = useState<
+    string | null
+  >(null);
+  const pendingUploadTriggerRef = useRef<{
+    button: HTMLButtonElement;
+    startClientX: number;
+    startClientY: number;
+  } | null>(null);
+
+  // Clear any active snap guides and upload hover when page or tool changes
   useEffect(() => {
     setAlignmentGuides((prev) => (prev.length === 0 ? prev : []));
+    setHoveredUploadPanelId(null);
+    pendingUploadTriggerRef.current = null;
   }, [activePage?.id, activeTool]);
+
+  const findPanelUploadButtonAtPoint = useCallback(
+    (clientX: number, clientY: number): HTMLButtonElement | null => {
+      const viewport = viewportRef.current;
+      if (!viewport || typeof globalThis.document?.elementsFromPoint !== "function") {
+        return null;
+      }
+      const stack = globalThis.document.elementsFromPoint(clientX, clientY);
+      for (let i = 0; i < stack.length; i++) {
+        const el = stack[i];
+        if (!viewport.contains(el)) continue;
+        // If an existing bubble or sticker visually covers the upload button, do not pierce through it.
+        if (
+          el.closest?.("[data-bubble-id], [data-sticker-id]") &&
+          !el.closest?.("[data-fumetto-panel-upload]")
+        ) {
+          return null;
+        }
+        const btn = el.closest?.("button[data-fumetto-panel-upload]");
+        if (btn instanceof HTMLButtonElement && !btn.disabled) {
+          return btn;
+        }
+      }
+      return null;
+    },
+    [],
+  );
 
   const formatSpec = useMemo(
     () => getPageFormat(document.format),
@@ -550,6 +588,13 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       sortReadingOrder: true,
     });
   }, [activePage, pageWidth, pageHeight]);
+
+  const hasEmptyPanel = useMemo(() => {
+    if (!activePage) return false;
+    return resolvedPanels.some(
+      (geometry) => !activePage.panels[geometry.panelId]?.imageUrl,
+    );
+  }, [activePage, resolvedPanels]);
 
   const unbledPanels = useMemo(() => {
     if (!activePage || activeTool !== "knife") return undefined;
@@ -992,7 +1037,25 @@ export const ComicStage: React.FC<ComicStageProps> = ({
         return;
       }
 
-      if (e.button !== 0 || activeTool !== "select") {
+      if (e.button !== 0) {
+        return;
+      }
+
+      // Allow empty-panel Upload buttons to work reliably even when a placement/draw/knife overlay is active.
+      if (!readOnly && activeTool !== "select" && activeTool !== "pan" && hasEmptyPanel) {
+        const uploadBtn = findPanelUploadButtonAtPoint(e.clientX, e.clientY);
+        if (uploadBtn) {
+          pendingUploadTriggerRef.current = {
+            button: uploadBtn,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+          };
+          e.stopPropagation();
+          return;
+        }
+      }
+
+      if (activeTool !== "select") {
         return;
       }
 
@@ -1070,8 +1133,31 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       imagePanMode,
       isSheetOverflowing,
       readOnly,
+      hasEmptyPanel,
+      findPanelUploadButtonAtPoint,
     ],
   );
+
+  const handleViewportClickCapture = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const pending = pendingUploadTriggerRef.current;
+      if (!pending) return;
+      pendingUploadTriggerRef.current = null;
+      e.stopPropagation();
+      const moved = Math.hypot(
+        e.clientX - pending.startClientX,
+        e.clientY - pending.startClientY,
+      );
+      if (moved <= 10 && pending.button.isConnected && !pending.button.disabled) {
+        pending.button.click();
+      }
+    },
+    [],
+  );
+
+  const handleViewportPointerLeave = useCallback(() => {
+    setHoveredUploadPanelId(null);
+  }, []);
 
   // Bubble-phase backdrop click clears selection in non-select tools (select mode clears on <3px pointerup)
   const handleViewportPointerDown = useCallback(
@@ -1113,7 +1199,25 @@ export const ComicStage: React.FC<ComicStageProps> = ({
   const handleViewportPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       const drag = panDragRef.current;
-      if (!drag || drag.pointerId !== e.pointerId) return;
+      if (!drag || drag.pointerId !== e.pointerId) {
+        // Mirror hover state onto empty-panel Upload buttons underneath full-canvas tool overlays
+        if (
+          !readOnly &&
+          !spacePanActive &&
+          !isPanning &&
+          activeTool !== "select" &&
+          activeTool !== "pan" &&
+          hasEmptyPanel &&
+          e.buttons === 0
+        ) {
+          const uploadBtn = findPanelUploadButtonAtPoint(e.clientX, e.clientY);
+          const nextId = uploadBtn?.getAttribute("data-fumetto-panel-upload") ?? null;
+          setHoveredUploadPanelId((prev) => (prev === nextId ? prev : nextId));
+        } else if (hoveredUploadPanelId !== null) {
+          setHoveredUploadPanelId(null);
+        }
+        return;
+      }
 
       // Clean up orphaned non-captured pending drags if mouse button was released outside viewport
       if (drag.mode === "pending" && e.buttons === 0) {
@@ -1155,7 +1259,19 @@ export const ComicStage: React.FC<ComicStageProps> = ({
       );
       setViewport(clamped);
     },
-    [uiStore, pageWidth, pageHeight, setViewport],
+    [
+      uiStore,
+      pageWidth,
+      pageHeight,
+      setViewport,
+      readOnly,
+      spacePanActive,
+      isPanning,
+      activeTool,
+      hasEmptyPanel,
+      findPanelUploadButtonAtPoint,
+      hoveredUploadPanelId,
+    ],
   );
 
   const finishViewportPan = useCallback(
@@ -1678,9 +1794,12 @@ export const ComicStage: React.FC<ComicStageProps> = ({
         activeTool === "select" && isSheetOverflowing ? "true" : undefined
       }
       data-panning={isPanning ? "true" : undefined}
+      data-hovering-upload={hoveredUploadPanelId ? "true" : undefined}
       onPointerDownCapture={handleViewportPointerDownCapture}
+      onClickCapture={handleViewportClickCapture}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
+      onPointerLeave={handleViewportPointerLeave}
       onPointerUp={finishViewportPan}
       onPointerCancel={cancelViewportPan}
       onLostPointerCapture={cancelViewportPan}
@@ -1724,6 +1843,7 @@ export const ComicStage: React.FC<ComicStageProps> = ({
                   activeTool={activeTool}
                   isSelected={selectedPanelId === geometry.panelId}
                   isHovered={hoveredPanelId === geometry.panelId}
+                  isUploadHovered={hoveredUploadPanelId === geometry.panelId}
                   readOnly={readOnly}
                   imagePanMode={imagePanMode}
                   showReadingOrderBadge={showReadingOrderBadges}

@@ -34,6 +34,11 @@ import {
 import {
   buildExtendedStickerSvgMarkup,
   drawExtendedStickerOnCanvas,
+  IMAGE_TEXT_PRESET_MAP,
+  IMAGE_TEXT_PRESET_SPECS,
+  isImageTextKind,
+  MONOSPACE_TYPEWRITER_STACK,
+  type ImageTextStickerKind,
 } from "@/utils/stickerArtwork";
 import type {
   FumettoDocument,
@@ -237,7 +242,6 @@ function buildRoughPolygonStrokePaths(
       bowing: 1.05,
       stroke: strokeColor,
       strokeWidth,
-      fill: "none",
     },
   );
   const infos = generator.toPaths(drawable);
@@ -494,20 +498,15 @@ function collectPageFontSpecs(
 
   for (const sticker of page.stickers) {
     const canonical = resolveCanonicalStickerKind(sticker.kind);
-    if (canonical === "image-text-impact") {
-      specs.push({ family: "Bangers", weight: 400, text: sticker.label || "BOOM!" });
-    } else if (canonical === "image-text-hand") {
-      specs.push({
-        family: "Shantell Sans Variable",
-        weight: 700,
-        text: sticker.label || "Meanwhile...",
-      });
-    } else if (canonical === "image-text-stamp") {
-      specs.push({
-        family: "Nunito Variable",
-        weight: 800,
-        text: sticker.label || "TOP SECRET",
-      });
+    if (isImageTextKind(canonical)) {
+      const preset = IMAGE_TEXT_PRESET_MAP[canonical];
+      if (preset.fontFamily !== MONOSPACE_TYPEWRITER_STACK) {
+        specs.push({
+          family: preset.fontFamily,
+          weight: preset.fontWeight,
+          text: sticker.label || preset.samples.en,
+        });
+      }
     } else if (sticker.label?.trim()) {
       specs.push({ family: "Nunito Variable", weight: 700, text: sticker.label });
     }
@@ -1039,9 +1038,7 @@ type CanonicalStickerKind =
   | "shape-highlight"
   | "shape-ring"
   | "shape-line"
-  | "image-text-impact"
-  | "image-text-hand"
-  | "image-text-stamp"
+  | ImageTextStickerKind
   | "custom";
 
 const STICKER_ALIAS_MAP: Readonly<Record<string, CanonicalStickerKind>> = {
@@ -1110,18 +1107,12 @@ const STICKER_ALIAS_MAP: Readonly<Record<string, CanonicalStickerKind>> = {
   line: "shape-line",
   divider: "shape-line",
   rule: "shape-line",
-  "image-text-impact": "image-text-impact",
-  "comic-title": "image-text-impact",
-  "impact-text": "image-text-impact",
-  "display-text": "image-text-impact",
-  "image-text-hand": "image-text-hand",
-  "hand-caption": "image-text-hand",
-  "floating-text": "image-text-hand",
-  "image-caption": "image-text-hand",
-  "image-text-stamp": "image-text-stamp",
-  "stamp-text": "image-text-stamp",
-  "comic-stamp": "image-text-stamp",
-  "badge-text": "image-text-stamp",
+  ...(Object.fromEntries(
+    IMAGE_TEXT_PRESET_SPECS.flatMap((spec) => [
+      [spec.kind, spec.kind] as const,
+      ...spec.aliases.map((alias) => [alias, spec.kind] as const),
+    ]),
+  ) as Record<string, CanonicalStickerKind>),
 };
 
 const STICKER_DEFAULT_COLORS: Readonly<Record<CanonicalStickerKind, string>> = {
@@ -1145,9 +1136,9 @@ const STICKER_DEFAULT_COLORS: Readonly<Record<CanonicalStickerKind, string>> = {
   "shape-highlight": "#fde047",
   "shape-ring": "#dc2626",
   "shape-line": "#18181b",
-  "image-text-impact": "#ef4444",
-  "image-text-hand": "#18181b",
-  "image-text-stamp": "#dc2626",
+  ...(Object.fromEntries(
+    IMAGE_TEXT_PRESET_SPECS.map((spec) => [spec.kind, spec.defaultColor]),
+  ) as Record<ImageTextStickerKind, string>),
   custom: "#facc15",
 };
 

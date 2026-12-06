@@ -157,6 +157,7 @@ export interface ComicCommandPayloadMap {
     gutter?: number;
     backgroundColor?: string;
     insertAt?: number;
+    atIndex?: number;
   } | undefined;
   "pages.delete": {
     pageId: string;
@@ -1070,6 +1071,9 @@ function applyCommandToDraft(
       if (payload.insertAt !== undefined) {
         assertFiniteNumber(payload.insertAt, "insertAt");
       }
+      if (payload.atIndex !== undefined) {
+        assertFiniteNumber(payload.atIndex, "atIndex");
+      }
       const page = createBlankPage({
         id: payload.id,
         title: payload.title,
@@ -1081,9 +1085,10 @@ function applyCommandToDraft(
       if (payload.backgroundColor !== undefined) {
         page.backgroundColor = payload.backgroundColor;
       }
+      const requestedIndex = payload.atIndex ?? payload.insertAt;
       const insertAt =
-        payload.insertAt !== undefined && Number.isFinite(payload.insertAt)
-          ? clamp(Math.floor(payload.insertAt), 0, draft.pages.length)
+        requestedIndex !== undefined && Number.isFinite(requestedIndex)
+          ? clamp(Math.floor(requestedIndex), 0, draft.pages.length)
           : draft.pages.length;
 
       draft.pages.splice(insertAt, 0, page);

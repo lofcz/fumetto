@@ -10,6 +10,10 @@ import type {
 } from "@/store/commands";
 import { MIN_ZOOM } from "@/store/uiStore";
 import type { FumettoLocale } from "@/types/comic";
+import {
+  IMAGE_TEXT_PRESET_MAP,
+  isImageTextKind,
+} from "@/utils/stickerArtwork";
 
 export const STAGE_FIT_PADDING_PX = 48;
 export const RIGHT_OVERLAY_BREAKPOINT_PX = 1120;
@@ -154,6 +158,10 @@ export function getStickerLabel(
     return LL.stickers[key]();
   }
   const effectiveLocale = locale ?? inferLocaleFromLL(LL);
+  if (isImageTextKind(kind)) {
+    const preset = IMAGE_TEXT_PRESET_MAP[kind];
+    return preset.labels[effectiveLocale] ?? preset.labels.en;
+  }
   return (
     EXTENDED_STICKER_LABELS[effectiveLocale]?.[kind] ??
     EXTENDED_STICKER_LABELS.en[kind] ??

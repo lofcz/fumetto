@@ -1,4 +1,4 @@
-// Fumetto Shapes, Image Text & Stamps Popover — Fika ShapePool Ink Gallery
+// Fumetto Shapes & Stamps Popover — Exact Fika ShapePool Ink Gallery
 // variables.scss and mixins.scss are auto-injected via rsbuild.shared.ts.
 
 @keyframes shapesPoolEnter {
@@ -49,21 +49,16 @@
 .gridShapes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .gridStamps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+  gap: 6px;
 }
 
-.gridImageText {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
+// Exact Fika .draw-tool hover & active styling (ShapePool.module.scss)
 .tile {
   position: relative;
   display: flex;
@@ -73,40 +68,33 @@
   gap: 5px;
   min-width: 0;
   padding: 8px 6px 7px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 10px;
   background: $surface;
-  color: $textColor;
+  color: $ink;
   font-family: $uiFont;
   cursor: pointer;
   user-select: none;
-  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.07);
   transition:
-    background-color $transitionDelayFast $inkEase,
-    box-shadow $transitionDelayFast $inkEase,
-    transform $transitionDelayFast $inkEase,
-    color $transitionDelayFast $inkEase;
-  @include ink-focus-ring;
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 
   &:hover:not(:disabled):not(.tileActive) {
-    background: $paper;
-    color: $ink;
-    transform: translateY(-1px);
-    box-shadow:
-      inset 0 0 0 1px rgba(24, 24, 27, 0.18),
-      0 2px 6px rgba(24, 24, 27, 0.06);
+    background: #fff;
+    border-color: $ring;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
   }
 
-  &:active:not(:disabled) {
-    transform: translateY(0);
+  &:focus-visible {
+    outline: 2px solid $ink;
+    outline-offset: 1px;
   }
 
   &.tileActive {
-    background: $paper;
-    color: $ink;
-    box-shadow:
-      0 0 0 2px #fff,
-      0 0 0 3.5px $ink;
+    background: #fff;
+    border-color: $ink;
+    box-shadow: 0 0 0 1px $ink;
   }
 
   &:disabled {
@@ -114,57 +102,6 @@
     cursor: not-allowed;
     pointer-events: none;
   }
-}
-
-.imageTextTile {
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  text-align: left;
-}
-
-.imageTextPreview {
-  width: 112px;
-  height: 40px;
-  display: block;
-  flex-shrink: 0;
-  pointer-events: none;
-  overflow: visible;
-}
-
-.imageTextMeta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.imageTextTitle {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: $ink;
-}
-
-.imageTextHint {
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.3;
-  color: $inkMuted;
-}
-
-.activeDot {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: $ink;
-  pointer-events: none;
 }
 
 .artIcon {
@@ -194,7 +131,7 @@
   line-height: 1.2;
   color: $inkMuted;
   text-align: center;
-  transition: color $transitionDelayFast $inkEase;
+  transition: color 0.15s ease;
 }
 
 .tile:hover:not(:disabled) .tileLabel,

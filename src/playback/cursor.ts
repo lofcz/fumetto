@@ -52,6 +52,7 @@ export function drawPlaybackCursor(
   color: string,
   alpha: number,
   scale = 1,
+  liftHeight = 0,
 ): void {
   if (
     !Number.isFinite(x) ||
@@ -66,16 +67,59 @@ export function drawPlaybackCursor(
   const safeAlpha = clamp(alpha, 0, 1);
   const safeScale = clamp(scale, 0.4, 3);
   const safeColor = color && color.trim().length > 0 ? color : "#18181b";
+  const z = clamp(liftHeight, 0, 1);
 
   // Align tool tip at local (0, 0) with barrel trailing smoothly behind the stroke tangent.
-  // Adding a gentle ergonomic tilt avoids flipping vertically on right-to-left strokes.
   const trailingAngle = tangentAngle + Math.PI;
 
+  // Keep cursor crisp during lifts instead of ghosting dimly
+  const liftOpacity = 0.9 + 0.1 * (1 - z);
+
+  // Fixed world-space top-left light offset (never rotates with stroke tangent!)
+  const shadowOffsetX = (3 + 10 * z) * safeScale;
+  const shadowOffsetY = (4.5 + 13 * z) * safeScale;
+
   ctx.save();
-  ctx.globalAlpha *= safeAlpha;
-  ctx.translate(x, y);
+  ctx.globalAlpha *= safeAlpha * liftOpacity;
+
+  // 1. Two-layer zero-shadowBlur soft penumbra cast onto the paper plane
+  const outerAlpha = (tool === "pen" ? 0.055 : 0.048) * (1 - 0.45 * z);
+  const innerAlpha = (tool === "pen" ? 0.13 : 0.115) * (1 - 0.42 * z);
+
+  ctx.save();
+  ctx.translate(x + shadowOffsetX * 1.18, y + shadowOffsetY * 1.18);
   ctx.rotate(trailingAngle);
-  ctx.scale(safeScale, safeScale);
+  const outerShadowScale = safeScale * (1.07 + 0.14 * z);
+  ctx.scale(outerShadowScale, outerShadowScale);
+  ctx.fillStyle = `rgba(24, 24, 27, ${outerAlpha.toFixed(4)})`;
+  if (tool === "pen") {
+    traceFountainPenShadowPath(ctx);
+  } else {
+    traceWatercolorBrushShadowPath(ctx);
+  }
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(x + shadowOffsetX, y + shadowOffsetY);
+  ctx.rotate(trailingAngle);
+  const innerShadowScale = safeScale * (1 + 0.04 * z);
+  ctx.scale(innerShadowScale, innerShadowScale);
+  ctx.fillStyle = `rgba(24, 24, 27, ${innerAlpha.toFixed(4)})`;
+  if (tool === "pen") {
+    traceFountainPenShadowPath(ctx);
+  } else {
+    traceWatercolorBrushShadowPath(ctx);
+  }
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Lifted tool body elevated in 2.5D perspective above paper plane
+  const bodyScale = safeScale * (1 + 0.14 * z);
+  ctx.save();
+  ctx.translate(x, y - 9 * z * safeScale);
+  ctx.rotate(trailingAngle);
+  ctx.scale(bodyScale, bodyScale);
 
   if (tool === "pen") {
     drawFountainPenNib(ctx, safeColor);
@@ -84,13 +128,10 @@ export function drawPlaybackCursor(
   }
 
   ctx.restore();
+  ctx.restore();
 }
 
-function drawFountainPenNib(ctx: Canvas2DLike, inkColor: string): void {
-  // Subtle contact shadow cast onto the comic paper
-  ctx.save();
-  ctx.translate(3, 4.5);
-  ctx.fillStyle = "rgba(24, 24, 27, 0.14)";
+function traceFountainPenShadowPath(ctx: Canvas2DLike): void {
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.quadraticCurveTo(10, -5.5, 22, -4.5);
@@ -99,9 +140,20 @@ function drawFountainPenNib(ctx: Canvas2DLike, inkColor: string): void {
   ctx.lineTo(22, 4.5);
   ctx.quadraticCurveTo(10, 5.5, 0, 0);
   ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+}
 
+function traceWatercolorBrushShadowPath(ctx: Canvas2DLike): void {
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(8, -6.8, 19, -5.2);
+  ctx.lineTo(48, -5.5);
+  ctx.lineTo(48, 5.5);
+  ctx.lineTo(19, 5.2);
+  ctx.quadraticCurveTo(8, 6.8, 0, 0);
+  ctx.closePath();
+}
+
+function drawFountainPenNib(ctx: Canvas2DLike, inkColor: string): void {
   // Tapered Ink barrel behind the collar
   ctx.beginPath();
   ctx.moveTo(24, -4.8);
@@ -175,21 +227,6 @@ function drawFountainPenNib(ctx: Canvas2DLike, inkColor: string): void {
 }
 
 function drawWatercolorBrushTip(ctx: Canvas2DLike, washColor: string): void {
-  // Soft paper contact shadow
-  ctx.save();
-  ctx.translate(3, 4.5);
-  ctx.fillStyle = "rgba(24, 24, 27, 0.12)";
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(8, -6.8, 19, -5.2);
-  ctx.lineTo(48, -5.5);
-  ctx.lineTo(48, 5.5);
-  ctx.lineTo(19, 5.2);
-  ctx.quadraticCurveTo(8, 6.8, 0, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
   // Tapered Ink wooden handle
   ctx.beginPath();
   ctx.moveTo(28, -4.8);

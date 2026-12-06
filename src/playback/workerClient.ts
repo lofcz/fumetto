@@ -65,6 +65,12 @@ interface BlobWorkerResponse {
   gradientMag?: ArrayBuffer;
   edgeStrength?: ArrayBuffer;
   nms?: ArrayBuffer;
+  junctionScore?: ArrayBuffer;
+  tx2?: ArrayBuffer;
+  ty2?: ArrayBuffer;
+  nms2?: ArrayBuffer;
+  structGate?: ArrayBuffer;
+  texDensity?: ArrayBuffer;
   tHigh?: number;
   tLow?: number;
   error?: string;
@@ -193,9 +199,59 @@ function canUseBlobWorkers(): boolean {
  */
 const INLINE_PREPROCESS_WORKER_SOURCE = `"use strict";
 const DEFAULT_SENSITIVITY = 0.5;
+const JUNCTION_THRESHOLD = 0.22;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const denom = edge1 - edge0;
+  if (Math.abs(denom) < 1e-8) return x >= edge1 ? 1 : 0;
+  const t = clamp((x - edge0) / denom, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function boxBlur1Pass(src, dst, tmp, w, h, radius, cols) {
+  const r = Math.max(1, Math.floor(radius));
+  const win = 2 * r + 1;
+  const invWin = 1 / win;
+  const maxX = w - 1;
+  const maxY = h - 1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sum = src[row] * (r + 1);
+    for (let k = 1; k <= r; k++) sum += src[row + (k < maxX ? k : maxX)];
+    tmp[row] = sum * invWin;
+    for (let x = 1; x < w; x++) {
+      const addX = x + r <= maxX ? x + r : maxX;
+      const remX = x - r - 1 >= 0 ? x - r - 1 : 0;
+      sum += src[row + addX] - src[row + remX];
+      tmp[row + x] = sum * invWin;
+    }
+  }
+  for (let x = 0; x < w; x++) cols[x] = tmp[x] * (r + 1);
+  for (let k = 1; k <= r; k++) {
+    const rowOff = (k < maxY ? k : maxY) * w;
+    for (let x = 0; x < w; x++) cols[x] += tmp[rowOff + x];
+  }
+  for (let x = 0; x < w; x++) dst[x] = cols[x] * invWin;
+  for (let y = 1; y < h; y++) {
+    const addOff = (y + r <= maxY ? y + r : maxY) * w;
+    const remOff = (y - r - 1 >= 0 ? y - r - 1 : 0) * w;
+    const dstOff = y * w;
+    for (let x = 0; x < w; x++) {
+      const v = cols[x] + tmp[addOff + x] - tmp[remOff + x];
+      cols[x] = v;
+      dst[dstOff + x] = v * invWin;
+    }
+  }
+}
+
+function boxBlur2PassReusable(src, dst, pass1, tmp, w, h, r1, r2) {
+  const cols = new Float32Array(w);
+  boxBlur1Pass(src, pass1, tmp, w, h, r1, cols);
+  boxBlur1Pass(pass1, dst, tmp, w, h, r2 == null ? r1 : r2, cols);
 }
 
 function sampleBilinear(data, width, height, x, y) {
@@ -541,6 +597,183 @@ function computeOpponentChromaScharr(rgba, width, height, tx, ty, nx, ny, cohere
   return chromaGrad;
 }
 
+function computeHalfResStructureGate(smooth, rawEdge, chromaGrad, gradientMag, coherence, alphaRidgeArr, w, h) {
+  const count = w * h;
+  const structGate = new Float32Array(count);
+  const texDensity = new Float32Array(count);
+  if (w < 8 || h < 8) {
+    structGate.fill(1);
+    return { structGate, texDensity };
+  }
+  const hw = Math.max(4, w >> 1);
+  const hh = Math.max(4, h >> 1);
+  const hCount = hw * hh;
+  const grayHalf = new Float32Array(hCount);
+  const edgeHalf = new Float32Array(hCount);
+  for (let hy = 0; hy < hh; hy++) {
+    const sy0 = Math.floor((hy * h) / hh);
+    const sy1 = Math.max(sy0 + 1, Math.floor(((hy + 1) * h) / hh));
+    const hRow = hy * hw;
+    for (let hx = 0; hx < hw; hx++) {
+      const sx0 = Math.floor((hx * w) / hw);
+      const sx1 = Math.max(sx0 + 1, Math.floor(((hx + 1) * w) / hw));
+      let sg = 0, se = 0, n = 0;
+      for (let sy = sy0; sy < sy1; sy++) {
+        const sRow = sy * w;
+        for (let sx = sx0; sx < sx1; sx++) {
+          const idx = sRow + sx;
+          sg += smooth[idx]; se += rawEdge[idx]; n++;
+        }
+      }
+      const inv = n > 0 ? 1 / n : 0;
+      grayHalf[hRow + hx] = sg * inv;
+      edgeHalf[hRow + hx] = se * inv;
+    }
+  }
+  const gxH = new Float32Array(hCount), gyH = new Float32Array(hCount), gMagH = new Float32Array(hCount);
+  const eH = new Float32Array(hCount), fH = new Float32Array(hCount), gH = new Float32Array(hCount);
+  const inv16 = 1 / 16;
+  for (let y = 1; y < hh - 1; y++) {
+    const r0 = y * hw, rM = r0 - hw, rP = r0 + hw;
+    for (let x = 1; x < hw - 1; x++) {
+      const tl = grayHalf[rM + x - 1], tc = grayHalf[rM + x], tr = grayHalf[rM + x + 1];
+      const ml = grayHalf[r0 + x - 1], mr = grayHalf[r0 + x + 1];
+      const bl = grayHalf[rP + x - 1], bc = grayHalf[rP + x], br = grayHalf[rP + x + 1];
+      const gx = (3 * (tr - tl + br - bl) + 10 * (mr - ml)) * inv16;
+      const gy = (3 * (bl - tl + br - tr) + 10 * (bc - tc)) * inv16;
+      const idx = r0 + x;
+      gxH[idx] = gx; gyH[idx] = gy;
+      const e = gx * gx, g = gy * gy;
+      eH[idx] = e; fH[idx] = gx * gy; gH[idx] = g;
+      gMagH[idx] = Math.sqrt(e + g);
+    }
+  }
+  const hPass1 = new Float32Array(hCount), hTmp = new Float32Array(hCount);
+  const blurGx = new Float32Array(hCount), blurGy = new Float32Array(hCount), blurGMag = new Float32Array(hCount);
+  const blurE = new Float32Array(hCount), blurF = new Float32Array(hCount), blurG = new Float32Array(hCount);
+  const rhoTexHalf = new Float32Array(hCount);
+  boxBlur2PassReusable(gxH, blurGx, hPass1, hTmp, hw, hh, 2, 2);
+  boxBlur2PassReusable(gyH, blurGy, hPass1, hTmp, hw, hh, 2, 2);
+  boxBlur2PassReusable(gMagH, blurGMag, hPass1, hTmp, hw, hh, 2, 2);
+  boxBlur2PassReusable(eH, blurE, hPass1, hTmp, hw, hh, 2, 2);
+  boxBlur2PassReusable(fH, blurF, hPass1, hTmp, hw, hh, 2, 2);
+  boxBlur2PassReusable(gH, blurG, hPass1, hTmp, hw, hh, 2, 2);
+  boxBlur2PassReusable(edgeHalf, rhoTexHalf, hPass1, hTmp, hw, hh, 2, 3);
+  const sStepHalf = new Float32Array(hCount);
+  const cMacroHalf = new Float32Array(hCount);
+  for (let i = 0; i < hCount; i++) {
+    const L = Math.hypot(blurGx[i], blurGy[i]);
+    sStepHalf[i] = clamp(L / (blurGMag[i] + 0.015), 0, 1);
+    const e = blurE[i], f = blurF[i], g = blurG[i];
+    const trace = e + g;
+    if (trace > 1e-7) {
+      const diff = e - g;
+      cMacroHalf[i] = clamp(Math.sqrt(diff * diff + 4 * f * f) / trace, 0, 1);
+    }
+  }
+  const scaleX = hw / w, scaleY = hh / h;
+  for (let y = 0; y < h; y++) {
+    const hy = clamp((y + 0.5) * scaleY - 0.5, 0, hh - 1);
+    const y0 = Math.floor(hy), y1 = y0 + 1 < hh ? y0 + 1 : y0, fy = hy - y0;
+    const hRow0 = y0 * hw, hRow1 = y1 * hw, dstRow = y * w;
+    for (let x = 0; x < w; x++) {
+      const hx = clamp((x + 0.5) * scaleX - 0.5, 0, hw - 1);
+      const x0 = Math.floor(hx), x1 = x0 + 1 < hw ? x0 + 1 : x0, fx = hx - x0;
+      const i00 = hRow0 + x0, i10 = hRow0 + x1, i01 = hRow1 + x0, i11 = hRow1 + x1;
+      const sStep = (sStepHalf[i00] + (sStepHalf[i10] - sStepHalf[i00]) * fx) * (1 - fy) + (sStepHalf[i01] + (sStepHalf[i11] - sStepHalf[i01]) * fx) * fy;
+      const cMacro = (cMacroHalf[i00] + (cMacroHalf[i10] - cMacroHalf[i00]) * fx) * (1 - fy) + (cMacroHalf[i01] + (cMacroHalf[i11] - cMacroHalf[i01]) * fx) * fy;
+      const rhoTex = (rhoTexHalf[i00] + (rhoTexHalf[i10] - rhoTexHalf[i00]) * fx) * (1 - fy) + (rhoTexHalf[i01] + (rhoTexHalf[i11] - rhoTexHalf[i01]) * fx) * fy;
+      const idx = dstRow + x;
+      texDensity[idx] = rhoTex;
+      const dInk = smoothstep(0.52, 0.24, smooth[idx]);
+      const inkSupport = dInk * (0.45 + 0.55 * cMacro);
+      const stepCoh = 0.42 * sStep + 0.58 * cMacro;
+      let structCore = sStep > stepCoh ? sStep : stepCoh;
+      if (inkSupport > structCore) structCore = inkSupport;
+      const chroma = chromaGrad[idx] * 0.65;
+      if (chroma > gradientMag[idx] * (0.4 + 0.6 * coherence[idx]) && chroma > 0.05) {
+        if (coherence[idx] > structCore) structCore = coherence[idx];
+      }
+      if (alphaRidgeArr && alphaRidgeArr[idx] > 0.06) structCore = 1.0;
+      const clutterMask = smoothstep(0.12, 0.3, rhoTex);
+      const clutterGate = 1 - 0.82 * clutterMask * (1 - 0.55 * dInk * cMacro);
+      structGate[idx] = clamp(0.16 + 0.84 * structCore * clutterGate, 0.16, 1.0);
+    }
+  }
+  return { structGate, texDensity };
+}
+
+function computePolyVectorFrameField(tx, ty, nx, ny, coherence, edgeStrength, w, h) {
+  const count = w * h;
+  const junctionScore = new Float32Array(count);
+  const tx2 = new Float32Array(count);
+  const ty2 = new Float32Array(count);
+  if (w < 4 || h < 4) return { junctionScore, tx2, ty2 };
+  const wc2 = new Float32Array(count), ws2 = new Float32Array(count);
+  const wc4 = new Float32Array(count), ws4 = new Float32Array(count), wt = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const e = edgeStrength[i];
+    if (e <= 0.045) continue;
+    const coh = coherence[i];
+    if (coh <= 0.15) continue;
+    const wgt = e * e * coh;
+    const txi = tx[i], tyi = ty[i];
+    const c2 = txi * txi - tyi * tyi, s2 = 2 * txi * tyi;
+    const c4 = c2 * c2 - s2 * s2, s4 = 2 * c2 * s2;
+    wc2[i] = wgt * c2; ws2[i] = wgt * s2;
+    wc4[i] = wgt * c4; ws4[i] = wgt * s4; wt[i] = wgt;
+  }
+  const pPass1 = new Float32Array(count), pTmp = new Float32Array(count);
+  const sc2 = new Float32Array(count), ss2 = new Float32Array(count);
+  const sc4 = new Float32Array(count), ss4 = new Float32Array(count), sw = new Float32Array(count);
+  boxBlur2PassReusable(wc2, sc2, pPass1, pTmp, w, h, 2, 1);
+  boxBlur2PassReusable(ws2, ss2, pPass1, pTmp, w, h, 2, 1);
+  boxBlur2PassReusable(wc4, sc4, pPass1, pTmp, w, h, 2, 1);
+  boxBlur2PassReusable(ws4, ss4, pPass1, pTmp, w, h, 2, 1);
+  boxBlur2PassReusable(wt, sw, pPass1, pTmp, w, h, 2, 1);
+  for (let i = 0; i < count; i++) {
+    if (edgeStrength[i] <= 0.045) continue;
+    const wSum = sw[i];
+    if (wSum <= 1e-4) continue;
+    const invW = 1 / wSum;
+    const m2x = sc2[i] * invW, m2y = ss2[i] * invW;
+    const m4x = sc4[i] * invW, m4y = ss4[i] * invW;
+    const dx = m4x - (m2x * m2x - m2y * m2y);
+    const dy = m4y - 2 * m2x * m2y;
+    const diffMag = Math.hypot(dx, dy);
+    const J = clamp(Math.sqrt(diffMag), 0, 1);
+    junctionScore[i] = J;
+    if (J > JUNCTION_THRESHOLD && diffMag > 1e-6) {
+      const halfPhi = 0.5 * Math.atan2(dy, dx);
+      const dirX = Math.cos(halfPhi), dirY = Math.sin(halfPhi);
+      const m2Sq = m2x * m2x + m2y * m2y;
+      const bProj = m2x * dirX + m2y * dirY;
+      const cVal = m2Sq < 1 ? m2Sq - 1 : 0;
+      const disc = Math.sqrt(Math.max(0, bProj * bProj - cVal));
+      const sPlus = -bProj + disc, sMinus = -bProj - disc;
+      const u2x = m2x + sPlus * dirX, u2y = m2y + sPlus * dirY;
+      const v2x = m2x + sMinus * dirX, v2y = m2y + sMinus * dirY;
+      const angU = 0.5 * Math.atan2(u2y, u2x), angV = 0.5 * Math.atan2(v2y, v2x);
+      const ux = Math.cos(angU), uy = Math.sin(angU);
+      const vx = Math.cos(angV), vy = Math.sin(angV);
+      if (Math.abs(ux * vx + uy * vy) > 0.85) {
+        junctionScore[i] = 0;
+        continue;
+      }
+      const dotU = Math.abs(ux * tx[i] + uy * ty[i]);
+      const dotV = Math.abs(vx * tx[i] + vy * ty[i]);
+      if (dotU >= dotV) {
+        tx[i] = ux; ty[i] = uy; nx[i] = -uy; ny[i] = ux;
+        tx2[i] = vx; ty2[i] = vy;
+      } else {
+        tx[i] = vx; ty[i] = vy; nx[i] = -vy; ny[i] = vx;
+        tx2[i] = ux; ty2[i] = uy;
+      }
+    }
+  }
+  return { junctionScore, tx2, ty2 };
+}
+
 self.onmessage = function (event) {
   const req = event.data;
   if (!req || typeof req.requestId !== "string") return;
@@ -561,34 +794,45 @@ self.onmessage = function (event) {
       if (a >= 32) hasO = true;
       if (hasT && hasO) break;
     }
-    let aSmooth = null, aWide = null;
+    let aSmooth = null, aWide = null, alphaRidgeArr = null;
     if (hasT && hasO) {
       const alphaF = new Float32Array(count);
       for (let i = 0; i < count; i++) alphaF[i] = scaled.rgba[i * 4 + 3] / 255;
       aSmooth = gaussianBlur(alphaF, w, h, 0.85);
       aWide = gaussianBlur(alphaF, w, h, 1.6);
       const alphaSt = computeStructureTensor(aSmooth, w, h, 1.5);
+      alphaRidgeArr = new Float32Array(count);
       for (let i = 0; i < count; i++) {
         if (alphaSt.gradientMag[i] > gradientMag[i]) {
           tx[i] = alphaSt.tx[i]; ty[i] = alphaSt.ty[i];
           nx[i] = alphaSt.nx[i]; ny[i] = alphaSt.ny[i];
           coherence[i] = alphaSt.coherence[i]; gradientMag[i] = alphaSt.gradientMag[i];
         }
+        if (scaled.rgba[i * 4 + 3] >= 32) {
+          alphaRidgeArr[i] = Math.max(0, aSmooth[i] - aWide[i]) * 2.2;
+        }
       }
     }
     const chromaGrad = computeOpponentChromaScharr(scaled.rgba, w, h, tx, ty, nx, ny, coherence, gradientMag);
-    const edgeStrength = new Float32Array(count);
+    const rawEdge = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       const darkRidge = Math.max(0, gWide[i] - smooth[i]) * 2.2;
       const grad = gradientMag[i] * (0.4 + 0.6 * coherence[i]);
       const chroma = chromaGrad[i] * 0.65;
-      const alphaRidge = aSmooth && aWide && scaled.rgba[i * 4 + 3] >= 32 ? Math.max(0, aSmooth[i] - aWide[i]) * 2.2 : 0;
+      const alphaRidge = alphaRidgeArr ? alphaRidgeArr[i] : 0;
       let s = darkRidge > grad ? darkRidge : grad;
       if (chroma > s) s = chroma;
       if (alphaRidge > s) s = alphaRidge;
-      edgeStrength[i] = s;
+      rawEdge[i] = s;
     }
+    const gateRes = computeHalfResStructureGate(smooth, rawEdge, chromaGrad, gradientMag, coherence, alphaRidgeArr, w, h);
+    const structGate = gateRes.structGate, texDensity = gateRes.texDensity;
+    const edgeStrength = new Float32Array(count);
+    for (let i = 0; i < count; i++) edgeStrength[i] = rawEdge[i] * structGate[i];
+    const polyRes = computePolyVectorFrameField(tx, ty, nx, ny, coherence, edgeStrength, w, h);
+    const junctionScore = polyRes.junctionScore, tx2 = polyRes.tx2, ty2 = polyRes.ty2;
     const nms = new Float32Array(count);
+    const nms2 = new Float32Array(count);
     const hist = new Int32Array(256);
     let nonZeroCount = 0;
     for (let y = 1; y < h - 1; y++) {
@@ -597,13 +841,37 @@ self.onmessage = function (event) {
         const idx = row + x;
         const s = edgeStrength[idx];
         if (s <= 1e-4) continue;
-        const sPlus = sampleBilinear(edgeStrength, w, h, x + nx[idx], y + ny[idx]);
-        const sMinus = sampleBilinear(edgeStrength, w, h, x - nx[idx], y - ny[idx]);
-        if (s >= sPlus && s > sMinus) {
-          nms[idx] = s;
-          if (s > 0.01) {
-            hist[Math.min(255, Math.floor(clamp(s, 0, 1) * 255))]++;
+        const isJunc = junctionScore[idx] > JUNCTION_THRESHOLD && (tx2[idx] !== 0 || ty2[idx] !== 0);
+        if (isJunc) {
+          const n1x = -ty[idx], n1y = tx[idx], n2x = -ty2[idx], n2y = tx2[idx];
+          const s1Plus = sampleBilinear(edgeStrength, w, h, x + n1x, y + n1y);
+          const s1Minus = sampleBilinear(edgeStrength, w, h, x - n1x, y - n1y);
+          const max1 = s >= s1Plus * 0.96 && s > s1Minus * 0.96;
+          const s2Plus = sampleBilinear(edgeStrength, w, h, x + n2x, y + n2y);
+          const s2Minus = sampleBilinear(edgeStrength, w, h, x - n2x, y - n2y);
+          const max2 = s >= s2Plus * 0.96 && s > s2Minus * 0.96;
+          if (max1 && max2) { nms[idx] = s; nms2[idx] = s; }
+          else if (max1) { nms[idx] = s; }
+          else if (max2) {
+            const ox = tx[idx], oy = ty[idx];
+            tx[idx] = tx2[idx]; ty[idx] = ty2[idx];
+            nx[idx] = -ty[idx]; ny[idx] = tx[idx];
+            tx2[idx] = ox; ty2[idx] = oy;
+            nms[idx] = s; nms2[idx] = s;
+          }
+          if (nms[idx] > 0.01) {
+            hist[Math.min(255, Math.floor(clamp(nms[idx], 0, 1) * 255))]++;
             nonZeroCount++;
+          }
+        } else {
+          const sPlus = sampleBilinear(edgeStrength, w, h, x + nx[idx], y + ny[idx]);
+          const sMinus = sampleBilinear(edgeStrength, w, h, x - nx[idx], y - ny[idx]);
+          if (s >= sPlus && s > sMinus) {
+            nms[idx] = s;
+            if (s > 0.01) {
+              hist[Math.min(255, Math.floor(clamp(s, 0, 1) * 255))]++;
+              nonZeroCount++;
+            }
           }
         }
       }
@@ -638,6 +906,12 @@ self.onmessage = function (event) {
         gradientMag: gradientMag.buffer,
         edgeStrength: edgeStrength.buffer,
         nms: nms.buffer,
+        junctionScore: junctionScore.buffer,
+        tx2: tx2.buffer,
+        ty2: ty2.buffer,
+        nms2: nms2.buffer,
+        structGate: structGate.buffer,
+        texDensity: texDensity.buffer,
         tHigh,
         tLow,
       },
@@ -652,6 +926,12 @@ self.onmessage = function (event) {
         gradientMag.buffer,
         edgeStrength.buffer,
         nms.buffer,
+        junctionScore.buffer,
+        tx2.buffer,
+        ty2.buffer,
+        nms2.buffer,
+        structGate.buffer,
+        texDensity.buffer,
       ]
     );
   } catch (err) {
@@ -1042,6 +1322,18 @@ export class TraceWorkerClient {
                   gradientMag: new Float32Array(res.gradientMag),
                   edgeStrength: new Float32Array(res.edgeStrength),
                   nms: new Float32Array(res.nms),
+                  ...(res.junctionScore
+                    ? { junctionScore: new Float32Array(res.junctionScore) }
+                    : {}),
+                  ...(res.tx2 ? { tx2: new Float32Array(res.tx2) } : {}),
+                  ...(res.ty2 ? { ty2: new Float32Array(res.ty2) } : {}),
+                  ...(res.nms2 ? { nms2: new Float32Array(res.nms2) } : {}),
+                  ...(res.structGate
+                    ? { structGate: new Float32Array(res.structGate) }
+                    : {}),
+                  ...(res.texDensity
+                    ? { texDensity: new Float32Array(res.texDensity) }
+                    : {}),
                   tHigh: res.tHigh,
                   tLow: res.tLow,
                 };

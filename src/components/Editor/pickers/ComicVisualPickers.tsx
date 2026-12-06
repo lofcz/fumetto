@@ -744,8 +744,6 @@ export const BubbleTypePicker: React.FC<BubbleTypePickerProps> = ({
             aria-label={label}
             tabIndex={disabled ? -1 : selected ? 0 : -1}
             disabled={disabled}
-            data-tooltip={label}
-            data-tooltip-placement="top"
             className={[
               styles.visualTile,
               selected ? styles.visualTileSelected : "",
@@ -903,8 +901,6 @@ export const TailStylePicker: React.FC<TailStylePickerProps> = ({
             aria-label={label}
             tabIndex={disabled ? -1 : selected ? 0 : -1}
             disabled={disabled}
-            data-tooltip={label}
-            data-tooltip-placement="top"
             className={[
               styles.compactTile,
               selected ? styles.compactTileSelected : "",
@@ -1093,8 +1089,6 @@ export const BorderStylePicker: React.FC<BorderStylePickerProps> = ({
             aria-label={label}
             tabIndex={disabled ? -1 : selected ? 0 : -1}
             disabled={disabled}
-            data-tooltip={label}
-            data-tooltip-placement="top"
             className={[
               styles.compactTile,
               selected ? styles.compactTileSelected : "",
@@ -1188,8 +1182,6 @@ export const InkStylePicker: React.FC<InkStylePickerProps> = ({
             aria-label={label}
             tabIndex={disabled ? -1 : selected ? 0 : -1}
             disabled={disabled}
-            data-tooltip={label}
-            data-tooltip-placement="top"
             className={[
               styles.inkStyleCard,
               selected ? styles.inkStyleCardSelected : "",

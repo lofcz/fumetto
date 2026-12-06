@@ -630,14 +630,18 @@ export interface LayoutPickerPopoverProps {
   open: boolean;
   onClose: () => void;
   anchorEl: HTMLElement | null;
-  page: ComicPage | undefined;
+  page?: ComicPage | undefined;
   format: PageFormatId;
   locale: FumettoLocale;
   readOnly?: boolean;
-  onExecuteCommand: <T extends ComicCommandType>(
+  /** `"apply"` updates the current page; `"add-page"` creates a new page using the chosen layout. */
+  mode?: "apply" | "add-page";
+  /** Invoked in `"add-page"` mode when the teacher picks a layout preset. */
+  onAddPageWithLayout?: (item: EducationalLayoutItem) => void;
+  onExecuteCommand?: <T extends ComicCommandType>(
     command: ComicCommandEnvelope<T>,
   ) => { ok?: boolean; data?: unknown } | unknown;
-  onExecuteBatch: (
+  onExecuteBatch?: (
     commands: readonly ComicCommandEnvelope[],
     options?: ComicBatchOptions,
   ) => unknown;
@@ -651,6 +655,8 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
   format,
   locale,
   readOnly = false,
+  mode = "apply",
+  onAddPageWithLayout,
   onExecuteCommand,
   onExecuteBatch,
 }) => {
@@ -736,7 +742,15 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
 
   const handleSelectLayout = useCallback(
     (item: EducationalLayoutItem) => {
-      if (!page || readOnly) return;
+      if (readOnly) return;
+
+      if (mode === "add-page") {
+        onAddPageWithLayout?.(item);
+        onClose();
+        return;
+      }
+
+      if (!page || !onExecuteCommand || !onExecuteBatch) return;
 
       if (item.canonicalPresetId && !item.buildExtendedCommands) {
         onExecuteCommand({
@@ -858,7 +872,17 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
         onClose();
       }
     },
-    [page, readOnly, preserveContent, format, onExecuteCommand, onExecuteBatch, onClose],
+    [
+      mode,
+      onAddPageWithLayout,
+      page,
+      readOnly,
+      preserveContent,
+      format,
+      onExecuteCommand,
+      onExecuteBatch,
+      onClose,
+    ],
   );
 
   if (!open || !portalTarget) {
@@ -873,12 +897,15 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
     { key: "worksheet", label: LL.layouts.categoryWorksheet() },
   ];
 
+  const popoverTitle =
+    mode === "add-page" ? LL.pages.addPageWithLayout() : LL.layouts.title();
+
   return createPortal(
     <div
       ref={popoverRef}
       className={styles.popover}
       role="dialog"
-      aria-label={LL.layouts.title()}
+      aria-label={popoverTitle}
       style={{
         top: position.top,
         left: position.left,
@@ -890,7 +917,7 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
           <span className={styles.titleIcon} aria-hidden="true">
             <LayoutGrid size={13} strokeWidth={2} />
           </span>
-          <span className={styles.title}>{LL.layouts.title()}</span>
+          <span className={styles.title}>{popoverTitle}</span>
         </div>
         <button
           type="button"
@@ -918,7 +945,7 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
         viewportClassName={styles.layoutGrid}
       >
         {filteredLayouts.map((item) => {
-          const isCurrent = page?.layoutId === item.id;
+          const isCurrent = mode !== "add-page" && page?.layoutId === item.id;
           const label = item.labels[locale] ?? item.labels.en;
           return (
             <button
@@ -947,15 +974,17 @@ export const LayoutPickerPopover: React.FC<LayoutPickerPopoverProps> = ({
         })}
       </InkScrollArea>
 
-      <div className={styles.footer}>
-        <InkCheckbox
-          checked={preserveContent}
-          disabled={readOnly}
-          onChange={setPreserveContent}
-        >
-          {LL.layouts.preserveContent()}
-        </InkCheckbox>
-      </div>
+      {mode !== "add-page" && (
+        <div className={styles.footer}>
+          <InkCheckbox
+            checked={preserveContent}
+            disabled={readOnly}
+            onChange={setPreserveContent}
+          >
+            {LL.layouts.preserveContent()}
+          </InkCheckbox>
+        </div>
+      )}
     </div>,
     portalTarget,
   );

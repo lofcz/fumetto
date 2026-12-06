@@ -12,6 +12,7 @@ import type {
   PlaybackOptions,
   PlaybackTimeline,
 } from "@/types/playback";
+import { compileInkSchedule } from "./kinematics";
 
 export const DEFAULT_PLAYBACK_OPTIONS: Readonly<PlaybackOptions> = Object.freeze({
   teacherDiscussionMode: false,
@@ -250,12 +251,8 @@ function computeInkDurationMs(
     return clamp(Math.round(plan.inkDurationMs), 800, 3600);
   }
 
-  let totalLength = 0;
-  for (let i = 0; i < strokeCount; i++) {
-    totalLength += plan.inkStrokes[i].totalLength;
-  }
-
-  return clamp(Math.round(650 + totalLength * 0.85 + strokeCount * 10), 900, 3400);
+  const schedule = compileInkSchedule(plan.inkStrokes);
+  return clamp(Math.round(650 + schedule.totalWeight * 0.68), 900, 3400);
 }
 
 function computeColorDurationMs(

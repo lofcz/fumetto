@@ -1,4 +1,8 @@
 import type { StoreApi } from "zustand";
+import {
+  setFumettoAiPageInsert,
+  type FumettoAiPageInsertConfig,
+} from "@/configs/aiPageInsert";
 import { exportPagePng, exportPageSvg } from "@/export/exportImage";
 import {
   exportComicPdf,
@@ -42,6 +46,8 @@ export interface CreateFumettoControllerOptions {
   initialLocale?: FumettoLocale;
   /** Initial read-only flag for direct teacher UI editing. */
   initialReadOnly?: boolean;
+  /** Optional initial AI page insertion config for page rail gap triggers. */
+  initialAiPageInsert?: FumettoAiPageInsertConfig | null;
   /** Comic Zustand store (defaults to shared `useComicStore`). */
   comicStore?: StoreApi<ComicStore>;
   /** UI Zustand store (defaults to shared `useUiStore`). */
@@ -172,6 +178,9 @@ export function createFumettoController(
     syncUiActivePageForDoc(initialDoc);
     uiStore.getState().setReadOnly(initialReadOnly);
     applyEmbedLocale(initialLocale, { uiStore });
+    if (options.initialAiPageInsert !== undefined) {
+      setFumettoAiPageInsert(options.initialAiPageInsert);
+    }
   } finally {
     suppressEchoDepth -= 1;
   }
@@ -344,6 +353,11 @@ export function createFumettoController(
     return uiStore.getState().readOnly;
   }
 
+  function setAiPageInsert(config?: FumettoAiPageInsertConfig | null): void {
+    if (destroyed) return;
+    setFumettoAiPageInsert(config);
+  }
+
   async function renderPageImage(
     pageRef?: FumettoPageRef,
     renderOptions?: FumettoRenderPageImageOptions,
@@ -394,6 +408,7 @@ export function createFumettoController(
     destroyed = true;
     clearPendingOnChange();
     unsubscribeComicStore();
+    setFumettoAiPageInsert(null);
     agentApi.destroy();
     try {
       options.onDestroy?.();
@@ -409,6 +424,7 @@ export function createFumettoController(
     setLocale,
     setReadOnly,
     isReadOnly,
+    setAiPageInsert,
     renderPageImage,
     renderPagePng: renderPageImage,
     exportPdf,

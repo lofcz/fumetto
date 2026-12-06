@@ -73,9 +73,12 @@ export function assemblePanelPlaybackPlan(
  * Pure deterministic panel-tracing pipeline shared by the Web Worker `onmessage`
  * handler, main-thread fallback, and automated unit tests. Zero DOM or network deps.
  *
- * Stage 1: Downscale to 384px -> Direct ETF -> Bilinear Normal-NMS -> Adaptive Hysteresis
- *          -> Bidirectional ETF-Coherent Calligraphic Chaining + normal-axis width scan.
- * Stage 2: Reuse Stage 1 ETF at 160px -> 3-Pass Hertzmann ETF-Aligned Painterly Reveal.
+ * Stage 1: Downscale to 384px -> Direct ETF -> Half-Res Structure-vs-Texture Gate W_struct
+ *          -> Closed-Form 2-Direction PolyVector Frame Field -> 2-Direction Normal-NMS
+ *          -> 2-Slot Directional Chaining + Elastica Gap Bridging + Hero Micro-Detail Rescue
+ *          -> Fu/Van Sommers Semantic Object-First Ordering.
+ * Stage 2: Reuse Stage 1 ETF at 160px -> Ink-Barrier BFS Semantic Painterly Choreography
+ *          (Pass 0 hake washes -> Pass 1 ETF contours -> Pass 2 sable focal climax -> Pass 3 crevice seal).
  * CORS-tainted / empty RGBA fallback: emits 12 procedural broad diagonal painterly sweeps.
  */
 export function tracePanelRgba(

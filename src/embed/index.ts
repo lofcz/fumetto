@@ -21,6 +21,21 @@ export {
 } from "./EmbedRoot";
 
 export {
+  buildPageGapAnchor,
+  createAiGapRequestId,
+  getFumettoAiPageInsert,
+  isFumettoAiPageInsertEnabled,
+  resolvePageGapInsertIndex,
+  setFumettoAiPageInsert,
+  type FumettoAiPageInsertAnchor,
+  type FumettoAiPageInsertCancelDetail,
+  type FumettoAiPageInsertConfig,
+  type FumettoAiPageInsertLabels,
+  type FumettoPageGapPosition,
+  type FumettoPageInsertAnchorInput,
+} from "@/configs/aiPageInsert";
+
+export {
   createAgenticApi,
   type FumettoExportAdapter,
   type FumettoPlaybackAdapter,
@@ -176,6 +191,8 @@ export type {
   FumettoAgentRecipesApi,
   FumettoAgentStickersApi,
   FumettoAgentViewApi,
+  FumettoAiPageInsertCancelledEvent,
+  FumettoAiPageInsertRequestedEvent,
   FumettoBatchOptions,
   FumettoBridgeEvent,
   FumettoBridgeEventType,

@@ -325,14 +325,6 @@
   flex-shrink: 0;
 }
 
-.toolGroupDivider {
-  width: 1px;
-  height: 16px;
-  background-color: $borderColor;
-  margin: 0 2px;
-  flex-shrink: 0;
-}
-
 .popoverAnchor {
   position: relative;
   display: inline-flex;
@@ -390,10 +382,6 @@
   padding: 0 11px;
   font-size: 12px;
   font-weight: 600;
-}
-
-.formatSelect {
-  max-width: 154px;
 }
 
 .localeSelect {
@@ -635,39 +623,83 @@
 }
 
 // ============================================================================
-// Left Page Thumbnail Rail
+// Left Page Thumbnail Rail (1:1 Fika Top Add-Page Split Header & PageGapBar)
 // ============================================================================
 
-.railHeader {
+.addPageHeader {
+  height: auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-shrink: 0;
   gap: 6px;
-  padding: 10px 10px 8px 12px;
-  border-bottom: 1px solid $borderColor;
+  padding: 10px 10px 8px;
+}
+
+.addPagePrimaryBtn {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: $borderRadius;
+  background-color: $surface;
+  color: $ink;
+  font-family: $uiFont;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: $surfaceHover;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.addPageIcon {
   flex-shrink: 0;
 }
 
-.railTitle {
-  font-size: 12px;
-  font-weight: 600;
-  color: $ink;
-  letter-spacing: -0.01em;
+.addPageLabel {
+  @include ellipsis-oneline;
 }
 
-.railCount {
-  display: inline-flex;
-  align-items: center;
+.addPageLayoutBtn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: flex;
   justify-content: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: $borderRadius;
   background-color: $surface;
   color: $inkMuted;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    color $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled),
+  &[data-overlay-open] {
+    background-color: $surfaceHover;
+    color: $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 }
 
 .railScroll {
@@ -685,9 +717,23 @@
 }
 
 .railVirtualWrap {
-  padding-top: 8px;
+  padding-top: 12px;
+  padding-bottom: 18px;
   width: 100%;
   box-sizing: border-box;
+
+  &[data-dragging="true"] {
+    .gapBar {
+      opacity: 0 !important;
+      pointer-events: none !important;
+
+      &::before,
+      .gapActions {
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+    }
+  }
 }
 
 .railVirtualList {
@@ -700,8 +746,158 @@
   top: 0;
   left: 0;
   width: 100%;
-  padding: 0 8px 8px;
+  padding: 0 8px 10px;
   box-sizing: border-box;
+
+  &:hover,
+  &:focus-within {
+    z-index: 10;
+  }
+}
+
+.pageRowContainer {
+  position: relative;
+}
+
+.gapBar {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+
+  &.gapBeforeFirst {
+    top: -13px;
+  }
+
+  &.gapBetween {
+    bottom: -15px;
+  }
+
+  &.gapAfterLast {
+    bottom: -16px;
+  }
+
+  &:hover,
+  &:focus-within {
+    z-index: 12;
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 0;
+    border-top: 1px dashed $ring;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 0.15s ease,
+      border-color 0.15s ease;
+  }
+
+  &:hover::before,
+  &:focus-within::before {
+    opacity: 1;
+    border-top-color: $inkMuted;
+  }
+
+  .gapActions {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: var(--fumetto-rail-bg, $paper);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  &:hover .gapActions,
+  &:focus-within .gapActions {
+    opacity: 1;
+  }
+
+  &.gapStandalone {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    height: 28px;
+    margin: 8px 10px 0;
+
+    &::before,
+    .gapActions {
+      opacity: 1;
+    }
+  }
+}
+
+.gapBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid $borderColor;
+  background: $surface;
+  color: $inkMuted;
+  font-size: 10px;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: $surfaceHover;
+    border-color: $ring;
+    color: $ink;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $ring;
+    outline-offset: 2px;
+    opacity: 1;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &.gapAiBtn {
+    color: $ink;
+  }
+
+  &.gapBlankBtn {
+    width: 20px;
+    padding: 0;
+  }
+}
+
+.gapIcon {
+  flex-shrink: 0;
+}
+
+.gapBtnLabel {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pageCard {
@@ -853,20 +1049,6 @@
     background-color: $dangerSurface;
     color: $danger;
   }
-}
-
-.railFooter {
-  padding: 8px;
-  border-top: 1px solid $borderColor;
-  flex-shrink: 0;
-}
-
-.addPageBtn {
-  @include ink-button("secondary");
-  width: 100%;
-  min-height: 32px;
-  font-size: 12px;
-  font-weight: 600;
 }
 
 // ============================================================================
@@ -1726,10 +1908,6 @@
     justify-content: center;
   }
 
-  .formatSelect {
-    max-width: 132px;
-  }
-
   .titleWrap {
     max-width: 164px;
   }
@@ -1751,10 +1929,6 @@
 
   .titleWrap {
     max-width: 136px;
-  }
-
-  .formatSelect {
-    max-width: 118px;
   }
 
   .localeSelect {
@@ -1815,10 +1989,6 @@
     }
   }
 
-  .toolGroupDivider {
-    margin: 0 1px;
-  }
-
   .chipBtn {
     height: 28px;
     min-width: 28px;
@@ -1830,10 +2000,6 @@
     height: 28px;
     padding: 0 6px;
     gap: 3px;
-  }
-
-  .formatSelect {
-    max-width: 104px;
   }
 
   .localeSelect {
@@ -1882,10 +2048,6 @@
     padding-top: 6px;
     border-top: 1px solid $borderColor;
   }
-
-  .formatSelect {
-    max-width: 132px;
-  }
 }
 
 @container (width <= 620px) {
@@ -1900,10 +2062,6 @@
   .toolBtn {
     width: 26px;
     height: 26px;
-  }
-
-  .formatSelect {
-    max-width: 112px;
   }
 }
 

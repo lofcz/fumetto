@@ -1,6 +1,12 @@
 import type { Point2D, Rect2D } from "@/types/comic";
-import type { ColorWashStroke } from "@/types/playback";
+import type { ColorWashBrushKind, ColorWashStroke } from "@/types/playback";
 import { computeStructureTensor, gaussianBlur } from "./xdog";
+
+export type SemanticRegionRole =
+  | "sky_wash"
+  | "ground_backdrop"
+  | "form_contour"
+  | "focal_face";
 
 export interface Stage1EtfInput {
   width: number;
@@ -57,22 +63,50 @@ interface LabCluster {
   color: string;
 }
 
-interface PassConfig {
-  pass: 0 | 1 | 2;
-  radiusRatio: number;
-  spacingMul: number;
+interface SemanticColorRegion {
+  regionGroupId: number;
+  clusterId: number;
+  role: SemanticRegionRole;
+  area: number;
+  normalizedArea: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  cx: number;
+  cy: number;
+  widthRatio: number;
+  heightRatio: number;
+  borderTouchRatio: number;
+  topTouchRatio: number;
+  bgScore: number;
+  skinFocalScore: number;
+  meanL: number;
+  meanA: number;
+  meanB: number;
+  meanGrad: number;
+  pcaTx: number;
+  pcaTy: number;
+  color: string;
+}
+
+interface StreamlineTraceSpec {
   maxSteps: number;
   maxDeltaE: number;
-  opacity: number;
-  maxPassStrokes: number;
   useInkBarrier: boolean;
-  detailPass: boolean;
+  guideMode: "horizontal" | "pca" | "etf";
+  guideTx: number;
+  guideTy: number;
+  forbidFocalFace: boolean;
+  allowRegionBleed: boolean;
 }
 
 const ANALYSIS_MAX_SIDE = 160;
 const KMEANS_MAX_ITERATIONS = 10;
 const KMEANS_CONVERGENCE_SQ = 0.5;
 const MIN_SEED_DELTA_E_SQ = 100; // ΔE >= 10
+const INK_BARRIER_WALL_THRESH = 0.24;
+const CREVICE_TARGET_COVERAGE = 0.985;
 const FALLBACK_ANGLE = (-28 * Math.PI) / 180;
 const FALLBACK_TX = Math.cos(FALLBACK_ANGLE);
 const FALLBACK_TY = Math.sin(FALLBACK_ANGLE);
@@ -715,27 +749,550 @@ function sampleHertzmannFlow(
 }
 
 /**
- * Traces a single curved ETF-aligned painterly streamline bidirectionally from `(seedX, seedY)`.
+ * Ink-Barrier BFS Region Splitting + Semantic Region Role Classification:
+ * 1. Uses dark ink contours (`inkBarrier >= 0.24`) as hard flood-fill walls so skin, hair,
+ *    clothing, and sky NEVER bleed across *ligne claire* outlines.
+ * 2. Computes per-region area, bounding box, border/top contact, PCA major axis, and
+ *    warm skin/focal heuristic (`skinFocalScore`).
+ * 3. Classifies every connected region into `sky_wash`, `ground_backdrop`, `form_contour`,
+ *    or `focal_face` (excluded from Pass 0 and saved for the Pass 2 sable climax).
+ */
+function segmentAndClassifySemanticRegions(
+  grid: LabGrid,
+  labels: Int16Array,
+  clusters: LabCluster[],
+): {
+  regionIds: Int32Array;
+  regions: SemanticColorRegion[];
+  isFocalPixel: Uint8Array;
+} {
+  const { aw, ah, r, g, b, L, a, bLab, opaque, opaqueCount, grad, inkBarrier } = grid;
+  const total = aw * ah;
+  const regionIds = new Int32Array(total).fill(-1);
+  const isFocalPixel = new Uint8Array(total);
+
+  if (opaqueCount === 0 || clusters.length === 0) {
+    return { regionIds, regions: [], isFocalPixel };
+  }
+
+  // Hard ink barrier mask for BFS flood-fill
+  const isWall = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    if (opaque[i] !== 0 && inkBarrier[i] >= INK_BARRIER_WALL_THRESH) {
+      isWall[i] = 1;
+    }
+  }
+
+  const queue = new Int32Array(total);
+  const rawAreas: number[] = [];
+  const rawClusterIds: number[] = [];
+  let nextRid = 0;
+
+  // 4-connected Ink-Barrier BFS over non-wall opaque pixels
+  for (let start = 0; start < total; start++) {
+    if (opaque[start] === 0 || isWall[start] !== 0 || regionIds[start] !== -1) {
+      continue;
+    }
+    const cid = labels[start];
+    if (cid < 0) continue;
+
+    const rid = nextRid++;
+    regionIds[start] = rid;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = start;
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % aw;
+      const cy = (cur - cx) / aw;
+
+      if (cx > 0) {
+        const nb = cur - 1;
+        if (
+          opaque[nb] !== 0 &&
+          isWall[nb] === 0 &&
+          regionIds[nb] === -1 &&
+          labels[nb] === cid
+        ) {
+          regionIds[nb] = rid;
+          queue[tail++] = nb;
+        }
+      }
+      if (cx + 1 < aw) {
+        const nb = cur + 1;
+        if (
+          opaque[nb] !== 0 &&
+          isWall[nb] === 0 &&
+          regionIds[nb] === -1 &&
+          labels[nb] === cid
+        ) {
+          regionIds[nb] = rid;
+          queue[tail++] = nb;
+        }
+      }
+      if (cy > 0) {
+        const nb = cur - aw;
+        if (
+          opaque[nb] !== 0 &&
+          isWall[nb] === 0 &&
+          regionIds[nb] === -1 &&
+          labels[nb] === cid
+        ) {
+          regionIds[nb] = rid;
+          queue[tail++] = nb;
+        }
+      }
+      if (cy + 1 < ah) {
+        const nb = cur + aw;
+        if (
+          opaque[nb] !== 0 &&
+          isWall[nb] === 0 &&
+          regionIds[nb] === -1 &&
+          labels[nb] === cid
+        ) {
+          regionIds[nb] = rid;
+          queue[tail++] = nb;
+        }
+      }
+    }
+
+    rawAreas.push(tail);
+    rawClusterIds.push(cid);
+  }
+
+  // Fallback if every opaque pixel happened to be a wall pixel
+  if (nextRid === 0) {
+    const clusterToRid = new Map<number, number>();
+    for (let i = 0; i < total; i++) {
+      if (opaque[i] === 0 || labels[i] < 0) continue;
+      let rid = clusterToRid.get(labels[i]);
+      if (rid === undefined) {
+        rid = nextRid++;
+        clusterToRid.set(labels[i], rid);
+        rawAreas.push(0);
+        rawClusterIds.push(labels[i]);
+      }
+      regionIds[i] = rid;
+      rawAreas[rid]++;
+    }
+  } else {
+    // Assign ink-wall pixels to nearest adjacent non-wall region (2 passes of dilation)
+    const wallAssign = new Int32Array(regionIds);
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = false;
+      for (let y = 0; y < ah; y++) {
+        const row = y * aw;
+        for (let x = 0; x < aw; x++) {
+          const idx = row + x;
+          if (opaque[idx] === 0 || regionIds[idx] !== -1) continue;
+          let bestRid = -1;
+          let bestDeltaSq = Infinity;
+          const pL = L[idx];
+          const pA = a[idx];
+          const pB = bLab[idx];
+
+          const tryNb = (nb: number) => {
+            const nRid = regionIds[nb];
+            if (nRid < 0) return;
+            const dL = L[nb] - pL;
+            const dA = a[nb] - pA;
+            const dB = bLab[nb] - pB;
+            const d2 = dL * dL + dA * dA + dB * dB;
+            if (d2 < bestDeltaSq) {
+              bestDeltaSq = d2;
+              bestRid = nRid;
+            }
+          };
+          if (x > 0) tryNb(idx - 1);
+          if (x + 1 < aw) tryNb(idx + 1);
+          if (y > 0) tryNb(idx - aw);
+          if (y + 1 < ah) tryNb(idx + aw);
+
+          if (bestRid >= 0) {
+            wallAssign[idx] = bestRid;
+            changed = true;
+          }
+        }
+      }
+      regionIds.set(wallAssign);
+      if (!changed) break;
+    }
+
+    // Any still-unassigned isolated wall pocket falls back to cluster-based region
+    const fallbackByCluster = new Map<number, number>();
+    for (let rid = 0; rid < nextRid; rid++) {
+      const cid = rawClusterIds[rid];
+      const existing = fallbackByCluster.get(cid);
+      if (existing === undefined || rawAreas[rid] > rawAreas[existing]) {
+        fallbackByCluster.set(cid, rid);
+      }
+    }
+    for (let i = 0; i < total; i++) {
+      if (opaque[i] !== 0 && regionIds[i] === -1 && labels[i] >= 0) {
+        let rid = fallbackByCluster.get(labels[i]);
+        if (rid === undefined) {
+          rid = nextRid++;
+          fallbackByCluster.set(labels[i], rid);
+          rawAreas.push(0);
+          rawClusterIds.push(labels[i]);
+        }
+        regionIds[i] = rid;
+      }
+    }
+  }
+
+  // Merge tiny noise slivers (< max(5, opaqueCount * 0.0018)) into color-closest adjacent region
+  const minSliverArea = Math.max(5, Math.floor(opaqueCount * 0.0018));
+  const remap = new Int32Array(nextRid);
+  for (let i = 0; i < nextRid; i++) remap[i] = i;
+
+  // Quick recompute of areas after wall assignment
+  const areaAfterWall = new Int32Array(nextRid);
+  for (let i = 0; i < total; i++) {
+    const rid = regionIds[i];
+    if (rid >= 0) areaAfterWall[rid]++;
+  }
+
+  const bestNeighbor = new Int32Array(nextRid).fill(-1);
+  const bestNeighborArea = new Int32Array(nextRid).fill(0);
+  for (let y = 0; y < ah; y++) {
+    const row = y * aw;
+    for (let x = 0; x < aw; x++) {
+      const idx = row + x;
+      const rid = regionIds[idx];
+      if (rid < 0 || areaAfterWall[rid] >= minSliverArea) continue;
+
+      const checkNb = (nb: number) => {
+        const nRid = regionIds[nb];
+        if (nRid < 0 || nRid === rid) return;
+        // Prefer same cluster or largest adjacent region
+        const bonus = rawClusterIds[nRid] === rawClusterIds[rid] ? 100_000 : 0;
+        const score = areaAfterWall[nRid] + bonus;
+        if (score > bestNeighborArea[rid]) {
+          bestNeighborArea[rid] = score;
+          bestNeighbor[rid] = nRid;
+        }
+      };
+      if (x > 0) checkNb(idx - 1);
+      if (x + 1 < aw) checkNb(idx + 1);
+      if (y > 0) checkNb(idx - aw);
+      if (y + 1 < ah) checkNb(idx + aw);
+    }
+  }
+
+  for (let rid = 0; rid < nextRid; rid++) {
+    if (areaAfterWall[rid] < minSliverArea && bestNeighbor[rid] >= 0) {
+      let target = bestNeighbor[rid];
+      let guard = 0;
+      while (remap[target] !== target && guard++ < 8) {
+        target = remap[target];
+      }
+      if (target !== rid) {
+        remap[rid] = target;
+      }
+    }
+  }
+
+  // Compact surviving region IDs to sequential 0..R-1
+  const compactMap = new Int32Array(nextRid).fill(-1);
+  let numRegions = 0;
+  for (let i = 0; i < total; i++) {
+    let rid = regionIds[i];
+    if (rid < 0) continue;
+    let guard = 0;
+    while (remap[rid] !== rid && guard++ < 8) {
+      rid = remap[rid];
+    }
+    let cid = compactMap[rid];
+    if (cid === -1) {
+      cid = numRegions++;
+      compactMap[rid] = cid;
+    }
+    regionIds[i] = cid;
+  }
+
+  // Accumulate region geometry, color, border contact, and PCA central moments
+  const area = new Int32Array(numRegions);
+  const minX = new Int32Array(numRegions).fill(aw);
+  const maxX = new Int32Array(numRegions).fill(0);
+  const minY = new Int32Array(numRegions).fill(ah);
+  const maxY = new Int32Array(numRegions).fill(0);
+  const sumX = new Float64Array(numRegions);
+  const sumY = new Float64Array(numRegions);
+  const sumXX = new Float64Array(numRegions);
+  const sumXY = new Float64Array(numRegions);
+  const sumYY = new Float64Array(numRegions);
+  const sumR = new Float64Array(numRegions);
+  const sumG = new Float64Array(numRegions);
+  const sumB = new Float64Array(numRegions);
+  const sumL = new Float64Array(numRegions);
+  const sumA = new Float64Array(numRegions);
+  const sumBLab = new Float64Array(numRegions);
+  const sumGrad = new Float64Array(numRegions);
+  const borderHits = new Int32Array(numRegions);
+  const topHits = new Int32Array(numRegions);
+  const regCluster = new Int32Array(numRegions).fill(0);
+
+  const borderMargin = Math.max(1, Math.min(2, Math.floor(Math.min(aw, ah) * 0.02)));
+  let totalBorderPixels = 0;
+  let totalTopPixels = 0;
+
+  for (let y = 0; y < ah; y++) {
+    const isTopY = y < borderMargin + 1;
+    const isBorderY = y < borderMargin || y >= ah - borderMargin;
+    const row = y * aw;
+    for (let x = 0; x < aw; x++) {
+      const idx = row + x;
+      const rid = regionIds[idx];
+      if (rid < 0) continue;
+
+      area[rid]++;
+      if (x < minX[rid]) minX[rid] = x;
+      if (x > maxX[rid]) maxX[rid] = x;
+      if (y < minY[rid]) minY[rid] = y;
+      if (y > maxY[rid]) maxY[rid] = y;
+      sumX[rid] += x;
+      sumY[rid] += y;
+      sumXX[rid] += x * x;
+      sumXY[rid] += x * y;
+      sumYY[rid] += y * y;
+      sumR[rid] += r[idx];
+      sumG[rid] += g[idx];
+      sumB[rid] += b[idx];
+      sumL[rid] += L[idx];
+      sumA[rid] += a[idx];
+      sumBLab[rid] += bLab[idx];
+      sumGrad[rid] += grad[idx];
+      if (labels[idx] >= 0) regCluster[rid] = labels[idx];
+
+      if (isTopY) {
+        topHits[rid]++;
+        totalTopPixels++;
+      }
+      if (isBorderY || x < borderMargin || x >= aw - borderMargin) {
+        borderHits[rid]++;
+        totalBorderPixels++;
+      }
+    }
+  }
+
+  const regions: SemanticColorRegion[] = [];
+  let hasPass0Role = false;
+
+  for (let rid = 0; rid < numRegions; rid++) {
+    const cnt = area[rid];
+    if (cnt <= 0) continue;
+
+    const invCnt = 1 / cnt;
+    const cx = sumX[rid] * invCnt;
+    const cy = sumY[rid] * invCnt;
+    const meanL = sumL[rid] * invCnt;
+    const meanA = sumA[rid] * invCnt;
+    const meanB = sumBLab[rid] * invCnt;
+    const meanGrad = sumGrad[rid] * invCnt;
+    const normalizedArea = cnt / opaqueCount;
+    const widthRatio = (maxX[rid] - minX[rid] + 1) / aw;
+    const heightRatio = (maxY[rid] - minY[rid] + 1) / ah;
+    const borderTouchRatio =
+      totalBorderPixels > 0 ? borderHits[rid] / totalBorderPixels : 0;
+    const topTouchRatio =
+      totalTopPixels > 0 ? topHits[rid] / totalTopPixels : 0;
+    const bgScore = 0.55 * borderTouchRatio + 0.45 * normalizedArea;
+
+    // Region PCA major axis from second central moments
+    const mu20 = Math.max(0, sumXX[rid] * invCnt - cx * cx);
+    const mu02 = Math.max(0, sumYY[rid] * invCnt - cy * cy);
+    const mu11 = sumXY[rid] * invCnt - cx * cy;
+    let pcaTx = FALLBACK_TX;
+    let pcaTy = FALLBACK_TY;
+    const diffMu = mu20 - mu02;
+    const discMu = Math.hypot(diffMu, 2 * mu11);
+    if (discMu > 1e-4) {
+      const angle = 0.5 * Math.atan2(2 * mu11, diffMu);
+      pcaTx = Math.cos(angle);
+      pcaTy = Math.sin(angle);
+    }
+
+    // Skin/focal face heuristic: warm peach/tan/ochre CIE Lab hue in upper-central hero zone
+    const hueRad = Math.atan2(meanB, meanA);
+    const chroma = Math.hypot(meanA, meanB);
+    const inSkinL = meanL >= 40 && meanL <= 89;
+    const inSkinHue =
+      meanA >= 3.5 &&
+      meanA <= 28 &&
+      meanB >= 7 &&
+      meanB <= 38 &&
+      meanB >= meanA * 0.45 &&
+      hueRad >= 0.32 &&
+      hueRad <= 1.35 &&
+      chroma >= 9 &&
+      chroma <= 44;
+    const nx = cx / aw;
+    const ny = cy / ah;
+    const inFaceZone =
+      ny >= 0.08 && ny <= 0.74 && nx >= 0.08 && nx <= 0.92;
+    const compactEnough =
+      normalizedArea >= 0.0025 &&
+      normalizedArea <= 0.16 &&
+      borderTouchRatio < 0.1;
+
+    let skinFocalScore = 0;
+    if (inSkinL && inSkinHue && inFaceZone && compactEnough) {
+      const lScore = 1 - Math.abs(meanL - 70) / 36;
+      const hueCenterScore = 1 - Math.abs(hueRad - 0.85) / 0.6;
+      const zoneScore =
+        Math.exp(-(((nx - 0.5) / 0.42) ** 2 + ((ny - 0.36) / 0.36) ** 2));
+      const borderPenalty = 1 - clamp(borderTouchRatio / 0.1, 0, 1);
+      skinFocalScore = clamp(
+        0.35 * clamp(lScore, 0, 1) +
+          0.3 * clamp(hueCenterScore, 0, 1) +
+          0.2 * zoneScore +
+          0.15 * borderPenalty,
+        0,
+        1,
+      );
+    }
+
+    let role: SemanticRegionRole;
+    if (skinFocalScore >= 0.52) {
+      role = "focal_face";
+    } else if (
+      ny < 0.48 &&
+      (topTouchRatio >= 0.08 || minY[rid] <= 2) &&
+      (widthRatio >= 0.34 || normalizedArea >= 0.1) &&
+      meanL >= 50 &&
+      meanGrad < 0.18
+    ) {
+      role = "sky_wash";
+      hasPass0Role = true;
+    } else if (
+      borderTouchRatio >= 0.055 ||
+      normalizedArea >= 0.12 ||
+      (widthRatio >= 0.5 && normalizedArea >= 0.06)
+    ) {
+      role = "ground_backdrop";
+      hasPass0Role = true;
+    } else {
+      role = "form_contour";
+    }
+
+    regions.push({
+      regionGroupId: rid,
+      clusterId: regCluster[rid],
+      role,
+      area: cnt,
+      normalizedArea,
+      minX: minX[rid],
+      maxX: maxX[rid],
+      minY: minY[rid],
+      maxY: maxY[rid],
+      cx,
+      cy,
+      widthRatio,
+      heightRatio,
+      borderTouchRatio,
+      topTouchRatio,
+      bgScore,
+      skinFocalScore,
+      meanL,
+      meanA,
+      meanB,
+      meanGrad,
+      pcaTx,
+      pcaTy,
+      color: rgbToHex(sumR[rid] * invCnt, sumG[rid] * invCnt, sumB[rid] * invCnt),
+    });
+  }
+
+  // Guarantee Pass 0 has at least one atmospheric backdrop region on multi-color panels
+  if (!hasPass0Role && regions.length > 0) {
+    let bestBgIdx = -1;
+    let bestBgScore = -1;
+    for (let i = 0; i < regions.length; i++) {
+      if (regions[i].role === "focal_face") continue;
+      if (regions[i].bgScore > bestBgScore) {
+        bestBgScore = regions[i].bgScore;
+        bestBgIdx = i;
+      }
+    }
+    if (bestBgIdx < 0) bestBgIdx = 0;
+    regions[bestBgIdx].role = "ground_backdrop";
+  }
+
+  // Build quick focal-face pixel protection lookup so Pass 0/1 never smear over faces
+  const focalIdSet = new Uint8Array(numRegions);
+  for (let i = 0; i < regions.length; i++) {
+    if (regions[i].role === "focal_face") {
+      focalIdSet[regions[i].regionGroupId] = 1;
+    }
+  }
+  for (let i = 0; i < total; i++) {
+    const rid = regionIds[i];
+    if (rid >= 0 && focalIdSet[rid] !== 0) {
+      isFocalPixel[i] = 1;
+    }
+  }
+
+  return { regionIds, regions, isFocalPixel };
+}
+
+/**
+ * Traces a single curved painterly streamline bidirectionally from `(seedX, seedY)`,
+ * guided either horizontally (`sky_wash`), along region PCA axis (`ground_backdrop`),
+ * or along Hertzmann-smoothed ETF flow (`form_contour` / `focal_face`).
  */
 function tracePainterlyStreamline(
   grid: LabGrid,
-  labels: Int16Array,
+  regionIds: Int32Array,
+  isFocalPixel: Uint8Array,
   passMask: Float32Array,
   seedX: number,
   seedY: number,
-  seedCluster: number,
+  seedRegionId: number,
   radius: number,
-  cfg: PassConfig,
+  spec: StreamlineTraceSpec,
 ): Point2D[] {
   const { aw, ah, L, a, bLab, opaque, inkBarrier } = grid;
   const seedIdx = seedY * aw + seedX;
   const sL = L[seedIdx];
   const sA = a[seedIdx];
   const sB = bLab[seedIdx];
-  const maxDeltaESq = cfg.maxDeltaE * cfg.maxDeltaE;
+  const maxDeltaESq = spec.maxDeltaE * spec.maxDeltaE;
   const stepLen = Math.max(1.5, 0.65 * radius);
 
-  const initFlow = sampleHertzmannFlow(grid, seedX, seedY, FALLBACK_TX, FALLBACK_TY, true);
+  const sampleGuidedDir = (
+    x: number,
+    y: number,
+    prevVx: number,
+    prevVy: number,
+    isInit: boolean,
+  ): { vx: number; vy: number } => {
+    const etf = sampleHertzmannFlow(grid, x, y, prevVx, prevVy, isInit);
+    if (spec.guideMode === "etf") {
+      return etf;
+    }
+
+    let gx = spec.guideMode === "horizontal" ? 1 : spec.guideTx;
+    let gy = spec.guideMode === "horizontal" ? 0 : spec.guideTy;
+    if (!isInit && gx * prevVx + gy * prevVy < 0) {
+      gx = -gx;
+      gy = -gy;
+    }
+    const gWeight = spec.guideMode === "horizontal" ? 0.86 : 0.72;
+    let ex = etf.vx;
+    let ey = etf.vy;
+    if (ex * gx + ey * gy < 0) {
+      ex = -ex;
+      ey = -ey;
+    }
+    const mx = gWeight * gx + (1 - gWeight) * ex;
+    const my = gWeight * gy + (1 - gWeight) * ey;
+    const len = Math.hypot(mx, my);
+    return len > 1e-6 ? { vx: mx / len, vy: my / len } : { vx: gx, vy: gy };
+  };
+
+  const initFlow = sampleGuidedDir(seedX, seedY, spec.guideTx, spec.guideTy, true);
 
   const walkHalf = (dirSign: 1 | -1, maxHalfSteps: number): Point2D[] => {
     const pts: Point2D[] = [];
@@ -754,20 +1311,21 @@ function tracePainterlyStreamline(
       const nIdx = iy * aw + ix;
       if (opaque[nIdx] === 0) break;
 
+      // Never let Pass 0/1 washes smear over hero faces!
+      if (spec.forbidFocalFace && isFocalPixel[nIdx] !== 0) break;
+
       const dL = L[nIdx] - sL;
       const da = a[nIdx] - sA;
       const db = bLab[nIdx] - sB;
       const deltaESq = dL * dL + da * da + db * db;
       if (deltaESq > maxDeltaESq) break;
 
-      // Stop cleanly at strong Stage 1 ink contours separating distinct color regions
-      if (
-        cfg.useInkBarrier &&
-        inkBarrier[nIdx] >= 0.22 &&
-        labels[nIdx] !== seedCluster &&
-        deltaESq > 196 // ΔE > 14
-      ) {
-        break;
+      // Respect Ink-Barrier BFS region walls strictly on contour & focal passes
+      const diffRegion = regionIds[nIdx] !== seedRegionId;
+      if (spec.useInkBarrier && diffRegion) {
+        if (inkBarrier[nIdx] >= 0.2 || !spec.allowRegionBleed || deltaESq > 169) {
+          break;
+        }
       }
 
       // Avoid piling long strokes over regions already thoroughly painted in this same pass
@@ -775,7 +1333,7 @@ function tracePainterlyStreamline(
         break;
       }
 
-      const nextFlow = sampleHertzmannFlow(grid, nx, ny, vx, vy, false);
+      const nextFlow = sampleGuidedDir(nx, ny, vx, vy, false);
       if (nextFlow.vx * vx + nextFlow.vy * vy < 0.2) {
         break;
       }
@@ -790,8 +1348,8 @@ function tracePainterlyStreamline(
     return pts;
   };
 
-  const fwdMax = Math.ceil(cfg.maxSteps * 0.6);
-  const bwdMax = Math.floor(cfg.maxSteps * 0.4);
+  const fwdMax = Math.ceil(spec.maxSteps * 0.6);
+  const bwdMax = Math.floor(spec.maxSteps * 0.4);
   const fwd = walkHalf(1, fwdMax);
   const bwd = walkHalf(-1, bwdMax);
 
@@ -1005,6 +1563,9 @@ export function createProceduralPainterlyRevealStrokes(
       opacity,
       regionArea,
       pass: 0,
+      brushKind: "hake_broad",
+      regionGroupId: 0,
+      tempoScale: 0.72,
     });
   }
 
@@ -1050,7 +1611,7 @@ function runExtractColorWashStrokes(
     return [];
   }
 
-  // Uniform / solid-color panel fast path: 4–6 clean broad diagonal Pass 1 washes
+  // Uniform / solid-color panel fast path: 4–6 clean broad diagonal Pass 0 washes
   if (clusters.length === 1 && meanDeltaEFromCluster < 6) {
     return createProceduralPainterlyRevealStrokes(
       panelId,
@@ -1061,7 +1622,18 @@ function runExtractColorWashStrokes(
     );
   }
 
-  const { aw, ah, r, g, b, opaque, grad } = grid;
+  // Ink-Barrier BFS region splitting + Semantic role classification
+  const { regionIds, regions, isFocalPixel } = segmentAndClassifySemanticRegions(
+    grid,
+    labels,
+    clusters,
+  );
+  if (regions.length === 0) {
+    return [];
+  }
+
+  const { aw, ah, r, g, b, opaque, opaqueCount, grad } = grid;
+  const totalPixels = aw * ah;
   const minGridDim = Math.min(aw, ah);
   const avgScale = 0.5 * (bounds.width / aw + bounds.height / ah);
   const minBoundDim = Math.min(bounds.width, bounds.height);
@@ -1090,69 +1662,89 @@ function runExtractColorWashStrokes(
     return n > 0 ? rgbToHex(sr / n, sg / n, sb / n) : fallbackHex;
   };
 
-  // Scale per-pass budgets proportionally if caller passed a custom maxStrokes
-  const budgetScale = maxStrokes / 125;
-  const passConfigs: PassConfig[] = [
-    {
-      pass: 0,
-      radiusRatio: 0.14,
-      spacingMul: 1.15,
-      maxSteps: 10,
-      maxDeltaE: 36,
-      opacity: 0.55,
-      maxPassStrokes: Math.max(4, Math.round(28 * budgetScale)),
-      useInkBarrier: false,
-      detailPass: false,
-    },
-    {
-      pass: 1,
-      radiusRatio: 0.08,
-      spacingMul: 1.05,
-      maxSteps: 12,
-      maxDeltaE: 22,
-      opacity: 0.85,
-      maxPassStrokes: Math.max(8, Math.round(55 * budgetScale)),
-      useInkBarrier: true,
-      detailPass: false,
-    },
-    {
-      pass: 2,
-      radiusRatio: 0.045,
-      spacingMul: 0.95,
-      maxSteps: 10,
-      maxDeltaE: 16,
-      opacity: 1.0,
-      maxPassStrokes: Math.max(6, Math.round(45 * budgetScale)),
-      useInkBarrier: true,
-      detailPass: true,
-    },
-  ];
+  // Partition semantic regions by role & natural painterly order
+  const skyRegions = regions
+    .filter((reg) => reg.role === "sky_wash")
+    .sort((aReg, bReg) => aReg.cy - bReg.cy || bReg.area - aReg.area);
+  const groundRegions = regions
+    .filter((reg) => reg.role === "ground_backdrop")
+    .sort((aReg, bReg) => bReg.bgScore - aReg.bgScore || bReg.area - aReg.area);
+  const formRegions = regions
+    .filter((reg) => reg.role === "form_contour")
+    .sort((aReg, bReg) => bReg.area - aReg.area || aReg.cx - bReg.cx);
+  const focalRegions = regions
+    .filter((reg) => reg.role === "focal_face")
+    .sort((aReg, bReg) => aReg.cx - bReg.cx || aReg.cy - bReg.cy);
 
-  const coveredMask = new Float32Array(aw * ah);
-  const passMask = new Float32Array(aw * ah);
+  const pass0Regions = [...skyRegions, ...groundRegions];
+  // Pass 1 paints all form_contour regions + secondary texture/modeling on backdrop regions
+  const pass1Regions =
+    formRegions.length > 0
+      ? [...formRegions, ...groundRegions]
+      : [...groundRegions, ...skyRegions];
+  // Pass 2 paints fine form details first, then culminates in focal_face sable climax LAST
+  const pass2FormRegions = formRegions.length > 0 ? formRegions : groundRegions;
+
+  const coveredMask = new Float32Array(totalPixels);
+  const passMask = new Float32Array(totalPixels);
   const allStrokes: ColorWashStroke[] = [];
   let brushAnchor: Point2D = { x: bounds.x, y: bounds.y };
 
-  for (let pIdx = 0; pIdx < passConfigs.length; pIdx++) {
-    const cfg = passConfigs[pIdx];
-    const remainingTotal = maxStrokes - allStrokes.length;
-    if (remainingTotal <= 0) break;
+  // Reserve room for Pass 3 organic crevice closure within maxStrokes
+  const budgetScale = maxStrokes / 125;
+  const pass3Reserve = Math.min(Math.max(4, Math.round(16 * budgetScale)), Math.floor(maxStrokes * 0.2));
+  const pass0Budget = Math.max(4, Math.round(26 * budgetScale));
+  const pass1Budget = Math.max(8, Math.round(48 * budgetScale));
+  const pass2Budget = Math.max(
+    6,
+    Math.min(Math.round(35 * budgetScale), Math.max(6, maxStrokes - pass3Reserve - pass0Budget - pass1Budget + 8)),
+  );
 
-    const passBudget = Math.min(cfg.maxPassStrokes, remainingTotal);
-    const radius = Math.max(cfg.pass === 0 ? 3.2 : cfg.pass === 1 ? 2.2 : 1.6, cfg.radiusRatio * minGridDim);
-    const spacing = Math.max(2, cfg.spacingMul * radius);
+  /**
+   * Emits painterly strokes for a curated list of semantic regions in a given pass.
+   */
+  const runRegionPass = (
+    targetRegions: SemanticColorRegion[],
+    pass: 0 | 1 | 2,
+    passBudget: number,
+    radiusRatio: number,
+    spacingMul: number,
+    maxSteps: number,
+    maxDeltaE: number,
+    opacity: number,
+    defaultBrushKind: ColorWashBrushKind,
+    defaultTempoScale: number,
+    optsPass: {
+      useInkBarrier: boolean;
+      forbidFocalFace: boolean;
+      allowRegionBleed: boolean;
+      detailOnly: boolean;
+      resetPassMask: boolean;
+    },
+  ): void => {
+    const remainingTotal = maxStrokes - allStrokes.length;
+    const budget = Math.min(passBudget, remainingTotal);
+    if (budget <= 0 || targetRegions.length === 0) return;
+
+    const minRad = pass === 0 ? 3.2 : pass === 1 ? 2.2 : 1.5;
+    const radius = Math.max(minRad, radiusRatio * minGridDim);
+    const spacing = Math.max(2, spacingMul * radius);
     const brushWidth = clamp(
       2.15 * radius * avgScale,
       Math.max(4, minBoundDim * 0.03),
       minBoundDim * 0.42,
     );
 
-    passMask.fill(0);
+    if (optsPass.resetPassMask) {
+      passMask.fill(0);
+    }
 
-    // Collect staggered grid candidate seeds grouped by cluster (background-to-foreground order)
-    const seedsByCluster = new Map<number, Array<{ x: number; y: number; priority: number }>>();
-    for (let c = 0; c < clusters.length; c++) {
-      seedsByCluster.set(clusters[c].id, []);
+    const allowedSet = new Set<number>();
+    const seedsByRegion = new Map<number, Array<{ x: number; y: number; priority: number }>>();
+    for (let i = 0; i < targetRegions.length; i++) {
+      const rid = targetRegions[i].regionGroupId;
+      allowedSet.add(rid);
+      seedsByRegion.set(rid, []);
     }
 
     let rowIdx = 0;
@@ -1164,123 +1756,370 @@ function runExtractColorWashStrokes(
         const ix = clamp(Math.floor(x), 0, aw - 1);
         const idx = iy * aw + ix;
         if (opaque[idx] === 0) continue;
-        const cid = labels[idx];
-        if (cid < 0) continue;
+        if (optsPass.forbidFocalFace && isFocalPixel[idx] !== 0) continue;
+        const rid = regionIds[idx];
+        if (!allowedSet.has(rid)) continue;
 
-        if (cfg.detailPass) {
-          const cov = coveredMask[idx];
-          const gVal = grad[idx];
-          if (cov >= 0.92 && gVal < 0.06) continue;
-          // Prioritize uncovered gaps first, then crisp high-gradient facial/detail contours
-          const priority = (cov < 0.92 ? 2.0 - cov : 0) + gVal * 1.4;
-          seedsByCluster.get(cid)?.push({ x: ix, y: iy, priority });
+        const cov = coveredMask[idx];
+        const gVal = grad[idx];
+        if (optsPass.detailOnly && cov >= 0.9 && gVal < 0.06) continue;
+
+        const priority = optsPass.detailOnly
+          ? (cov < 0.9 ? 2.0 - cov : 0) + gVal * 1.4
+          : 1.0 - cov + gVal * 0.25;
+        seedsByRegion.get(rid)?.push({ x: ix, y: iy, priority });
+      }
+    }
+
+    // Ensure compact focal/form regions always get at least their centroid seed
+    for (let i = 0; i < targetRegions.length; i++) {
+      const reg = targetRegions[i];
+      const bucket = seedsByRegion.get(reg.regionGroupId);
+      if (bucket && bucket.length === 0) {
+        const sx = clamp(Math.round(reg.cx), 0, aw - 1);
+        const sy = clamp(Math.round(reg.cy), 0, ah - 1);
+        const sIdx = sy * aw + sx;
+        if (opaque[sIdx] !== 0 && regionIds[sIdx] === reg.regionGroupId) {
+          bucket.push({ x: sx, y: sy, priority: 2.0 });
         } else {
-          const cov = coveredMask[idx];
-          const priority = 1.0 - cov + grad[idx] * 0.25;
-          seedsByCluster.get(cid)?.push({ x: ix, y: iy, priority });
+          // Scan bounding box for first pixel inside region
+          outer: for (let yy = reg.minY; yy <= reg.maxY; yy++) {
+            const row = yy * aw;
+            for (let xx = reg.minX; xx <= reg.maxX; xx++) {
+              if (regionIds[row + xx] === reg.regionGroupId && opaque[row + xx] !== 0) {
+                bucket.push({ x: xx, y: yy, priority: 2.0 });
+                break outer;
+              }
+            }
+          }
         }
       }
     }
 
-    // For Pass 3 (gap seal), also scan fine stride for any remaining uncovered pockets (< 0.92)
-    if (cfg.detailPass) {
-      const fineStep = Math.max(2, Math.floor(spacing * 0.85));
-      for (let iy = fineStep >> 1; iy < ah; iy += fineStep) {
-        const row = iy * aw;
-        for (let ix = fineStep >> 1; ix < aw; ix += fineStep) {
-          const idx = row + ix;
-          if (opaque[idx] === 0 || coveredMask[idx] >= 0.92) continue;
-          const cid = labels[idx];
-          if (cid < 0) continue;
-          seedsByCluster.get(cid)?.push({
-            x: ix,
-            y: iy,
-            priority: 2.5 - coveredMask[idx],
-          });
-        }
-      }
+    let totalEligible = 0;
+    for (let i = 0; i < targetRegions.length; i++) {
+      totalEligible += seedsByRegion.get(targetRegions[i].regionGroupId)?.length ?? 0;
     }
 
     let emittedInPass = 0;
+    for (let rIdx = 0; rIdx < targetRegions.length && emittedInPass < budget; rIdx++) {
+      const reg = targetRegions[rIdx];
+      const regSeeds = seedsByRegion.get(reg.regionGroupId);
+      if (!regSeeds || regSeeds.length === 0) continue;
 
-    // Proportional per-cluster quota so background clusters don't starve foreground accents
-    const totalEligible = clusters.reduce(
-      (acc, cl) => acc + (seedsByCluster.get(cl.id)?.length ?? 0),
-      0,
-    );
+      regSeeds.sort((aSeed, bSeed) => bSeed.priority - aSeed.priority);
 
-    for (let cIdx = 0; cIdx < clusters.length && emittedInPass < passBudget; cIdx++) {
-      const cluster = clusters[cIdx];
-      const clusterSeeds = seedsByCluster.get(cluster.id);
-      if (!clusterSeeds || clusterSeeds.length === 0) continue;
-
-      clusterSeeds.sort((aSeed, bSeed) => bSeed.priority - aSeed.priority);
-
-      const remainingPass = passBudget - emittedInPass;
-      const clustersLeft = clusters.length - cIdx;
+      const remainingPass = budget - emittedInPass;
+      const regsLeft = targetRegions.length - rIdx;
       const fairShare =
-        clustersLeft === 1
+        regsLeft === 1
           ? remainingPass
           : Math.max(
               1,
               Math.min(
                 remainingPass,
                 Math.ceil(
-                  (clusterSeeds.length / Math.max(1, totalEligible)) * passBudget * 1.35,
+                  (regSeeds.length / Math.max(1, totalEligible)) * budget * 1.4,
                 ),
               ),
             );
 
-      const clusterStrokes: ColorWashStroke[] = [];
+      const guideMode: "horizontal" | "pca" | "etf" =
+        pass === 0 && reg.role === "sky_wash"
+          ? "horizontal"
+          : pass === 0 && reg.role === "ground_backdrop"
+            ? "pca"
+            : "etf";
+      const brushKind: ColorWashBrushKind =
+        reg.role === "focal_face"
+          ? "sable_focal"
+          : pass === 0 && (reg.role === "sky_wash" || reg.role === "ground_backdrop")
+            ? "hake_broad"
+            : defaultBrushKind;
+      const tempoScale =
+        reg.role === "sky_wash" && pass === 0
+          ? 0.65
+          : reg.role === "ground_backdrop" && pass === 0
+            ? 0.78
+            : reg.role === "focal_face"
+              ? 1.35
+              : defaultTempoScale;
 
+      const traceSpec: StreamlineTraceSpec = {
+        maxSteps,
+        maxDeltaE,
+        useInkBarrier: optsPass.useInkBarrier,
+        guideMode,
+        guideTx: guideMode === "horizontal" ? 1 : reg.pcaTx,
+        guideTy: guideMode === "horizontal" ? 0 : reg.pcaTy,
+        forbidFocalFace: optsPass.forbidFocalFace,
+        allowRegionBleed: optsPass.allowRegionBleed,
+      };
+
+      const regStrokes: ColorWashStroke[] = [];
       for (
         let sIdx = 0;
-        sIdx < clusterSeeds.length && clusterStrokes.length < fairShare;
+        sIdx < regSeeds.length && regStrokes.length < fairShare;
         sIdx++
       ) {
-        const seed = clusterSeeds[sIdx];
+        const seed = regSeeds[sIdx];
         const idx = seed.y * aw + seed.x;
-        // Skip seed if this pass already stamped right over it
         if (passMask[idx] >= 0.55) continue;
-        // On detail pass, re-check live coveredMask after previous detail strokes
-        if (cfg.detailPass && coveredMask[idx] >= 0.92 && grad[idx] < 0.06) continue;
+        if (optsPass.detailOnly && coveredMask[idx] >= 0.9 && grad[idx] < 0.06) continue;
 
         const gridPts = tracePainterlyStreamline(
           grid,
-          labels,
+          regionIds,
+          isFocalPixel,
           passMask,
           seed.x,
           seed.y,
-          cluster.id,
+          reg.regionGroupId,
           radius,
-          cfg,
+          traceSpec,
         );
 
-        stampPolylineCoverage(passMask, aw, ah, gridPts, radius * 0.9, 0.85);
-        stampPolylineCoverage(coveredMask, aw, ah, gridPts, radius, cfg.opacity);
+        stampPolylineCoverage(passMask, aw, ah, gridPts, radius * 0.88, 0.85);
+        stampPolylineCoverage(coveredMask, aw, ah, gridPts, radius, opacity);
 
         const pagePts = gridPts.map(mapGridPoint);
-        const color = sampleStrokeHex(gridPts, cluster.color);
+        const color = sampleStrokeHex(gridPts, reg.color);
 
-        clusterStrokes.push({
+        regStrokes.push({
           id: `${panelId}-wash-tmp`,
           panelId,
           color,
           points: pagePts,
           brushWidth,
-          opacity: cfg.opacity,
-          regionArea: cluster.normalizedArea * boundsArea,
-          pass: cfg.pass,
+          opacity,
+          regionArea: reg.normalizedArea * boundsArea,
+          pass,
+          brushKind,
+          regionGroupId: reg.regionGroupId,
+          tempoScale,
         });
         emittedInPass++;
       }
 
-      if (clusterStrokes.length > 0) {
-        const walked = orderColorStrokesSpatial(clusterStrokes, brushAnchor);
+      if (regStrokes.length > 0) {
+        const walked = orderColorStrokesSpatial(regStrokes, brushAnchor);
         brushAnchor = walked.endAnchor;
         for (let i = 0; i < walked.ordered.length; i++) {
           allStrokes.push(walked.ordered[i]);
         }
+      }
+    }
+  };
+
+  // PASS 0: Atmospheric broad underwash (sky_wash horizontal sweeps -> ground_backdrop PCA sweeps)
+  // Strictly EXCLUDES focal_face regions!
+  runRegionPass(
+    pass0Regions,
+    0,
+    pass0Budget,
+    0.138,
+    1.15,
+    10,
+    36,
+    0.58,
+    "hake_broad",
+    0.78,
+    {
+      useInkBarrier: false,
+      forbidFocalFace: true,
+      allowRegionBleed: true,
+      detailOnly: false,
+      resetPassMask: true,
+    },
+  );
+
+  // PASS 1: Form contour modeling (clothing, hair, foliage, props, architecture) with ETF flow & Ink Barrier
+  runRegionPass(
+    pass1Regions,
+    1,
+    pass1Budget,
+    0.078,
+    1.04,
+    12,
+    22,
+    0.86,
+    "filbert_contour",
+    1.0,
+    {
+      useInkBarrier: true,
+      forbidFocalFace: true,
+      allowRegionBleed: false,
+      detailOnly: false,
+      resetPassMask: true,
+    },
+  );
+
+  // PASS 2A: Fine form detail accents (before focal face climax)
+  const focalShare =
+    focalRegions.length > 0
+      ? Math.min(
+          Math.max(4, focalRegions.length * 3),
+          Math.max(4, Math.floor(pass2Budget * 0.45)),
+        )
+      : 0;
+  const pass2FormBudget = Math.max(0, pass2Budget - focalShare);
+
+  if (pass2FormBudget > 0) {
+    runRegionPass(
+      pass2FormRegions,
+      2,
+      pass2FormBudget,
+      0.048,
+      0.95,
+      10,
+      17,
+      0.96,
+      "filbert_contour",
+      1.05,
+      {
+        useInkBarrier: true,
+        forbidFocalFace: true,
+        allowRegionBleed: false,
+        detailOnly: true,
+        resetPassMask: true,
+      },
+    );
+  }
+
+  // PASS 2B: Intimate delicate climax — Hero faces / skin / focal details painted LAST with sable_focal!
+  if (focalRegions.length > 0 && focalShare > 0) {
+    runRegionPass(
+      focalRegions,
+      2,
+      focalShare,
+      0.042,
+      0.85,
+      8,
+      16,
+      0.98,
+      "sable_focal",
+      1.35,
+      {
+        useInkBarrier: true,
+        forbidFocalFace: false,
+        allowRegionBleed: false,
+        detailOnly: false,
+        resetPassMask: true,
+      },
+    );
+  }
+
+  // PASS 3: Organic Crevice Closure — check raster coverage on working grid; if < 98.5% covered,
+  // emit gentle organic fill dabs (pass: 3, filbert_contour) targeted specifically at uncovered crevices
+  const computeCoveredRatio = (): number => {
+    let covCount = 0;
+    for (let i = 0; i < totalPixels; i++) {
+      if (opaque[i] !== 0 && coveredMask[i] >= 0.8) {
+        covCount++;
+      }
+    }
+    return covCount / Math.max(1, opaqueCount);
+  };
+
+  let coveredRatio = computeCoveredRatio();
+  const creviceBudget = Math.max(0, maxStrokes - allStrokes.length);
+
+  if (coveredRatio < CREVICE_TARGET_COVERAGE && creviceBudget > 0) {
+    const creviceRadius = Math.max(2.0, 0.056 * minGridDim);
+    const creviceBrushWidth = clamp(
+      2.15 * creviceRadius * avgScale,
+      Math.max(4, minBoundDim * 0.035),
+      minBoundDim * 0.24,
+    );
+    const regionLookup = new Map<number, SemanticColorRegion>();
+    for (let i = 0; i < regions.length; i++) {
+      regionLookup.set(regions[i].regionGroupId, regions[i]);
+    }
+
+    // Scan uncovered pockets at fine stride and greedily seal lowest-coverage crevices first
+    const fineStep = Math.max(2, Math.floor(creviceRadius * 0.9));
+    const pockets: Array<{ x: number; y: number; deficit: number; rid: number }> = [];
+    for (let iy = fineStep >> 1; iy < ah; iy += fineStep) {
+      const row = iy * aw;
+      for (let ix = fineStep >> 1; ix < aw; ix += fineStep) {
+        const idx = row + ix;
+        if (opaque[idx] === 0 || coveredMask[idx] >= 0.8) continue;
+        pockets.push({
+          x: ix,
+          y: iy,
+          deficit: 1 - coveredMask[idx],
+          rid: regionIds[idx],
+        });
+      }
+    }
+
+    pockets.sort((pA, pB) => pB.deficit - pA.deficit);
+    const creviceStrokes: ColorWashStroke[] = [];
+    passMask.fill(0);
+
+    for (
+      let pIdx = 0;
+      pIdx < pockets.length && creviceStrokes.length < creviceBudget;
+      pIdx++
+    ) {
+      const pocket = pockets[pIdx];
+      const idx = pocket.y * aw + pocket.x;
+      if (coveredMask[idx] >= 0.8) continue;
+
+      const reg = regionLookup.get(pocket.rid);
+      const traceSpec: StreamlineTraceSpec = {
+        maxSteps: 6,
+        maxDeltaE: 20,
+        useInkBarrier: true,
+        guideMode: "etf",
+        guideTx: reg ? reg.pcaTx : FALLBACK_TX,
+        guideTy: reg ? reg.pcaTy : FALLBACK_TY,
+        forbidFocalFace: false,
+        allowRegionBleed: false,
+      };
+
+      const gridPts = tracePainterlyStreamline(
+        grid,
+        regionIds,
+        isFocalPixel,
+        passMask,
+        pocket.x,
+        pocket.y,
+        pocket.rid,
+        creviceRadius,
+        traceSpec,
+      );
+
+      stampPolylineCoverage(passMask, aw, ah, gridPts, creviceRadius * 0.85, 0.85);
+      stampPolylineCoverage(coveredMask, aw, ah, gridPts, creviceRadius * 1.05, 0.96);
+
+      const pagePts = gridPts.map(mapGridPoint);
+      const color = sampleStrokeHex(gridPts, reg ? reg.color : clusters[0].color);
+
+      creviceStrokes.push({
+        id: `${panelId}-wash-tmp`,
+        panelId,
+        color,
+        points: pagePts,
+        brushWidth: creviceBrushWidth,
+        opacity: 0.96,
+        regionArea: (reg ? reg.normalizedArea : 0.02) * boundsArea,
+        pass: 3,
+        brushKind: "filbert_contour",
+        regionGroupId: pocket.rid >= 0 ? pocket.rid : 0,
+        tempoScale: 0.85,
+      });
+
+      if ((creviceStrokes.length & 3) === 0) {
+        coveredRatio = computeCoveredRatio();
+        if (coveredRatio >= CREVICE_TARGET_COVERAGE) break;
+      }
+    }
+
+    if (creviceStrokes.length > 0) {
+      const walked = orderColorStrokesSpatial(creviceStrokes, brushAnchor);
+      for (let i = 0; i < walked.ordered.length; i++) {
+        allStrokes.push(walked.ordered[i]);
       }
     }
   }
@@ -1292,11 +2131,13 @@ function runExtractColorWashStrokes(
 }
 
 /**
- * SOTA 3-Pass Hertzmann ETF-Aligned Feathered Brush-Stroke Reveal generator:
+ * SOTA Semantic Painterly Region Choreography generator:
  * - Reuses Stage 1 ETF downsampled to 160px + 160px CIE Lab RGBA
  * - Skips pure B&W / line-art panels (`meanChroma < 4 && pctNonPaper < 0.08`)
- * - Deterministic area-weighted k-means++ (K = 8) with background-to-foreground ordering
- * - Emits 3-pass multi-scale curved ETF-aligned brush strokes ordered via NN + 2-opt
+ * - Deterministic area-weighted k-means++ (K = 8) + Ink-Barrier BFS region splitting
+ * - Classifies regions into `sky_wash`, `ground_backdrop`, `form_contour`, and `focal_face`
+ * - Emits 4-pass choreography: Pass 0 broad washes (excluding faces) -> Pass 1 ETF contours ->
+ *   Pass 2 fine details + focal_face sable climax -> Pass 3 organic crevice closure (>=98.5%)
  */
 export function extractColorWashStrokes(
   rgba: Uint8ClampedArray | Uint8Array,
@@ -1344,3 +2185,6 @@ export function extractColorWashStrokes(
     arg5 as ColorRegionOptions,
   );
 }
+
+/** Convenience alias for the Stage 2 semantic painterly region planner. */
+export const extractColorWashPlan = extractColorWashStrokes;

@@ -18,6 +18,7 @@ import { useStore, type StoreApi, type UseBoundStore } from "zustand";
 import {
   EDUCATIONAL_STICKERS,
   normalizeStickerKind,
+  renderImageTextArtwork,
   renderStickerGraphic,
 } from "@/components/Canvas/StickerLayer";
 import {
@@ -67,7 +68,9 @@ import {
   wrapSelectionAsFimBlank,
 } from "@/utils/bubbleMathFim";
 import {
+  computeImageTextLayout,
   getDefaultImageTextLabel,
+  IMAGE_TEXT_PRESET_SPECS,
   isImageTextStickerKind,
 } from "@/utils/stickerArtwork";
 import { getStickerLabel } from "./editorHelpers";
@@ -2662,61 +2665,146 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </PanelSection>
             )}
 
-            <PanelSection label={LL.inspector.stickerKind()}>
-              <div className={styles.stickerGrid}>
-                {EDUCATIONAL_STICKERS.map((spec) => {
-                  const active = selectedSticker.kind === spec.kind;
-                  const stickerLabel = getStickerLabel(
-                    spec.kind,
-                    LL,
-                    effectiveLocale,
-                  );
-                  return (
-                    <button
-                      key={spec.kind}
-                      type="button"
-                      disabled={readOnly}
-                      aria-pressed={active}
-                      data-tooltip={stickerLabel}
-                      data-tooltip-placement="top"
-                      aria-label={stickerLabel}
-                      className={[
-                        styles.stickerTile,
-                        active ? styles.stickerTileSelected : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      onClick={() =>
-                        dispatchCommand({
-                          type: "stickers.update",
-                          payload: {
-                            pageId: activePage.id,
-                            stickerId: selectedSticker.id,
-                            patch: { kind: spec.kind },
-                          },
-                          meta: {
-                            source: "ui",
-                            label: "Change sticker",
-                            commit: true,
-                          },
-                        })
-                      }
-                    >
-                      <svg
-                        viewBox="0 0 64 64"
-                        width={28}
-                        height={28}
-                        aria-hidden="true"
+            <PanelSection
+              label={
+                isImageTextStickerKind(selectedSticker.kind)
+                  ? LL.tools.text()
+                  : LL.inspector.stickerKind()
+              }
+            >
+              {isImageTextStickerKind(selectedSticker.kind) ? (
+                <div className={styles.imageTextStyleGrid}>
+                  {IMAGE_TEXT_PRESET_SPECS.map((spec) => {
+                    const active =
+                      normalizeStickerKind(selectedSticker.kind) === spec.kind;
+                    const labelText = spec.labels[effectiveLocale] ?? spec.labels.en;
+                    const sample =
+                      spec.samples[effectiveLocale] ?? spec.samples.en;
+                    const previewW = 148;
+                    const previewH =
+                      spec.kind === "image-text-burst" ||
+                      spec.kind === "image-text-arched"
+                        ? 64
+                        : 54;
+                    const previewLayout = computeImageTextLayout(
+                      spec.kind,
+                      previewW,
+                      previewH,
+                      spec.defaultColor,
+                      sample,
+                      false,
+                    );
+                    return (
+                      <button
+                        key={spec.kind}
+                        type="button"
+                        disabled={readOnly}
+                        aria-pressed={active}
+                        aria-label={labelText}
+                        className={[
+                          styles.imageTextStyleTile,
+                          active ? styles.stickerTileSelected : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onClick={() =>
+                          dispatchCommand({
+                            type: "stickers.update",
+                            payload: {
+                              pageId: activePage.id,
+                              stickerId: selectedSticker.id,
+                              patch: {
+                                kind: spec.kind,
+                                color: spec.defaultColor,
+                              },
+                            },
+                            meta: {
+                              source: "ui",
+                              label: "Change text style",
+                              commit: true,
+                            },
+                          })
+                        }
                       >
-                        {renderStickerGraphic(
-                          spec.kind,
-                          selectedSticker.color ?? spec.defaultColor,
-                        )}
-                      </svg>
-                    </button>
-                  );
-                })}
-              </div>
+                        <svg
+                          viewBox={`0 0 ${previewW} ${previewH}`}
+                          className={styles.imageTextPreviewSvg}
+                          aria-hidden="true"
+                        >
+                          {renderImageTextArtwork(
+                            previewLayout,
+                            previewW,
+                            previewH,
+                            {
+                              uniqueId: `insp-text-${spec.kind}`,
+                            },
+                          )}
+                        </svg>
+                        <span className={styles.imageTextStyleLabel}>
+                          {labelText}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className={styles.stickerGrid}>
+                  {EDUCATIONAL_STICKERS.filter(
+                    (spec) => !isImageTextStickerKind(spec.kind),
+                  ).map((spec) => {
+                    const active = selectedSticker.kind === spec.kind;
+                    const stickerLabel = getStickerLabel(
+                      spec.kind,
+                      LL,
+                      effectiveLocale,
+                    );
+                    return (
+                      <button
+                        key={spec.kind}
+                        type="button"
+                        disabled={readOnly}
+                        aria-pressed={active}
+                        data-tooltip={stickerLabel}
+                        data-tooltip-placement="top"
+                        aria-label={stickerLabel}
+                        className={[
+                          styles.stickerTile,
+                          active ? styles.stickerTileSelected : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onClick={() =>
+                          dispatchCommand({
+                            type: "stickers.update",
+                            payload: {
+                              pageId: activePage.id,
+                              stickerId: selectedSticker.id,
+                              patch: { kind: spec.kind },
+                            },
+                            meta: {
+                              source: "ui",
+                              label: "Change sticker",
+                              commit: true,
+                            },
+                          })
+                        }
+                      >
+                        <svg
+                          viewBox="0 0 64 64"
+                          width={28}
+                          height={28}
+                          aria-hidden="true"
+                        >
+                          {renderStickerGraphic(
+                            spec.kind,
+                            selectedSticker.color ?? spec.defaultColor,
+                          )}
+                        </svg>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </PanelSection>
 
             <PanelSection label={LL.inspector.sectionAppearance()}>

@@ -15,6 +15,7 @@ import {
   Redo2,
   Scissors,
   Shapes,
+  Type,
   Undo2,
   Upload,
   Users,
@@ -40,7 +41,6 @@ import {
 import { getLL } from "@/i18n/getLL";
 import { FUMETTO_LOCALES } from "@/i18n/locale";
 import { useI18nContext } from "@/i18n/useI18n";
-import { PAGE_FORMAT_IDS } from "@/model/pageFormats";
 import { useComicStore, type ComicStore } from "@/store/comicStore";
 import type {
   ComicBatchOptions,
@@ -54,9 +54,9 @@ import type {
   EditorTool,
   FumettoLocale,
   InkBrushMode,
-  PageFormatId,
 } from "@/types/comic";
 import { resolveFumettoPortalTarget } from "@/utils/portal";
+import { isImageTextKind } from "@/utils/stickerArtwork";
 import { BubblePoolPopover } from "./BubblePoolPopover";
 import {
   applyTopBarLocaleChange,
@@ -66,8 +66,8 @@ import {
 import { HistoryPopover } from "./HistoryPopover";
 import { InkBrushPopover } from "./InkBrushPopover";
 import { LayoutPickerPopover } from "./LayoutPickerPopover";
-import { PageFormatIcon } from "./pickers/ComicVisualPickers";
 import { ShapesStickersPopover } from "./ShapesStickersPopover";
+import { TextPoolPopover } from "./TextPoolPopover";
 import styles from "./EditorShell.module.scss";
 
 export {
@@ -118,7 +118,7 @@ interface FileMenuCopy {
   historyTooltip: string;
   bubblesTool: string;
   drawTool: string;
-  shapesTextTool: string;
+  shapesStampsTool: string;
 }
 
 const FILE_MENU_COPY: Readonly<Record<FumettoLocale, FileMenuCopy>> = {
@@ -131,7 +131,7 @@ const FILE_MENU_COPY: Readonly<Record<FumettoLocale, FileMenuCopy>> = {
     historyTooltip: "History",
     bubblesTool: "Bubbles",
     drawTool: "Draw",
-    shapesTextTool: "Shapes & Text",
+    shapesStampsTool: "Shapes & Stamps",
   },
   cs: {
     tooltip: "Soubor a ukázky",
@@ -142,7 +142,7 @@ const FILE_MENU_COPY: Readonly<Record<FumettoLocale, FileMenuCopy>> = {
     historyTooltip: "Historie",
     bubblesTool: "Bubliny",
     drawTool: "Kreslení",
-    shapesTextTool: "Tvary a text",
+    shapesStampsTool: "Tvary a razítka",
   },
   sk: {
     tooltip: "Súbor a ukážky",
@@ -153,7 +153,7 @@ const FILE_MENU_COPY: Readonly<Record<FumettoLocale, FileMenuCopy>> = {
     historyTooltip: "História",
     bubblesTool: "Bubliny",
     drawTool: "Kreslenie",
-    shapesTextTool: "Tvary a text",
+    shapesStampsTool: "Tvary a pečiatky",
   },
   pl: {
     tooltip: "Plik i przykłady",
@@ -164,40 +164,22 @@ const FILE_MENU_COPY: Readonly<Record<FumettoLocale, FileMenuCopy>> = {
     historyTooltip: "Historia",
     bubblesTool: "Dymki",
     drawTool: "Rysowanie",
-    shapesTextTool: "Kształty i tekst",
+    shapesStampsTool: "Kształty i pieczątki",
   },
-};
-
-const FORMAT_I18N_KEY: Record<
-  PageFormatId,
-  | "a4Portrait"
-  | "a4Landscape"
-  | "letterPortrait"
-  | "classroom16x9"
-  | "classroom4x3"
-  | "squareStrip"
-> = {
-  "a4-portrait": "a4Portrait",
-  "a4-landscape": "a4Landscape",
-  "letter-portrait": "letterPortrait",
-  "classroom-16x9": "classroom16x9",
-  "classroom-4x3": "classroom4x3",
-  "square-strip": "squareStrip",
 };
 
 interface ToolSpec {
   id: EditorTool;
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
-  group: "nav" | "bubble" | "draw";
   hasPopover?: boolean;
 }
 
 export const TOOL_SPECS: readonly ToolSpec[] = [
-  { id: "select", icon: MousePointer2, group: "nav" },
-  { id: "bubble", icon: MessageCircle, group: "bubble", hasPopover: true },
-  { id: "knife", icon: Scissors, group: "draw" },
-  { id: "ink", icon: PenTool, group: "draw", hasPopover: true },
-  { id: "sticker", icon: Shapes, group: "draw", hasPopover: true },
+  { id: "select", icon: MousePointer2 },
+  { id: "bubble", icon: MessageCircle, hasPopover: true },
+  { id: "sticker", icon: Shapes, hasPopover: true },
+  { id: "ink", icon: PenTool, hasPopover: true },
+  { id: "knife", icon: Scissors },
 ];
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -292,6 +274,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [bubblePoolAnchorEl, setBubblePoolAnchorEl] =
     useState<HTMLButtonElement | null>(null);
 
+  const [textPoolOpen, setTextPoolOpen] = useState(false);
+  const [textPoolAnchorEl, setTextPoolAnchorEl] =
+    useState<HTMLButtonElement | null>(null);
+
   const [inkBrushOpen, setInkBrushOpen] = useState(false);
   const [inkBrushAnchorEl, setInkBrushAnchorEl] =
     useState<HTMLButtonElement | null>(null);
@@ -321,6 +307,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     setFileMenuOpen(false);
     setHistoryOpen(false);
     setBubblePoolOpen(false);
+    setTextPoolOpen(false);
     setInkBrushOpen(false);
     setShapesMenuOpen(false);
     setLayoutOpen(false);
@@ -503,18 +490,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     [readOnly, onJumpToHistory, comicStore],
   );
 
-  const handleFormatChange = useCallback(
-    (nextFormat: PageFormatId) => {
-      if (readOnly) return;
-      dispatchCommand({
-        type: "comic.setFormat",
-        payload: { format: nextFormat },
-        meta: { source: "ui", label: "Change format", commit: true },
-      });
-    },
-    [readOnly, dispatchCommand],
-  );
-
   const handleLocaleChange = useCallback(
     (nextLocale: FumettoLocale) => {
       applyTopBarLocaleChange({
@@ -568,16 +543,6 @@ export const TopBar: React.FC<TopBarProps> = ({
     });
   }, [readOnly, activePage, onClearPageInk, dispatchCommand]);
 
-  const formatOptions = useMemo<ReadonlyArray<InkSelectOption<PageFormatId>>>(
-    () =>
-      PAGE_FORMAT_IDS.map((formatId) => ({
-        value: formatId,
-        label: LL.formats[FORMAT_I18N_KEY[formatId]](),
-        icon: <PageFormatIcon formatId={formatId} size={15} />,
-      })),
-    [LL],
-  );
-
   const localeOptions = useMemo<ReadonlyArray<InkSelectOption<FumettoLocale>>>(
     () =>
       FUMETTO_LOCALES.map((loc) => ({
@@ -587,35 +552,13 @@ export const TopBar: React.FC<TopBarProps> = ({
     [],
   );
 
-  const getToolLabel = useCallback(
-    (tool: EditorTool): string => {
-      switch (tool) {
-        case "select":
-          return LL.tools.select();
-        case "bubble":
-          return fileMenuCopy.bubblesTool;
-        case "knife":
-          return LL.tools.knife();
-        case "ink":
-          return fileMenuCopy.drawTool;
-        case "sticker":
-          return fileMenuCopy.shapesTextTool;
-        case "pan":
-          return LL.tools.pan();
-        case "thought":
-          return LL.tools.thought();
-        case "shout":
-          return LL.tools.shout();
-        case "caption":
-          return LL.tools.caption();
-        case "sfx":
-          return LL.tools.sfx();
-        case "blank-fill":
-          return LL.tools.blankFill();
-      }
-    },
-    [LL, fileMenuCopy],
-  );
+  const isImageTextSticker = isImageTextKind(activeStickerKind);
+  const isSelectActive = activeTool === "select";
+  const isBubbleActive = isBubblePlacementTool(activeTool);
+  const isTextActive = activeTool === "sticker" && isImageTextSticker;
+  const isShapesActive = activeTool === "sticker" && !isImageTextSticker;
+  const isDrawActive = activeTool === "ink";
+  const isKnifeActive = activeTool === "knife";
 
   const { coloringMode, wordlessMode, worksheetBlankBubbles } = doc.styleOptions;
   const activeBubblesMode: "show" | "worksheet" | "wordless" = wordlessMode
@@ -901,144 +844,215 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
         </div>
 
-        {/* Center: Thoughtful 5-Tool Ink Rail + Layout Picker + Format InkSelect */}
+        {/* Center: Unified Divider-Free Ink Tool Rail */}
         <div className={styles.topBarCenter}>
           <div
             className={styles.toolRail}
             role="group"
             aria-label={LL.tools.select()}
           >
-            {TOOL_SPECS.map((tool, index) => {
-              const Icon = tool.icon;
-              const isActive =
-                tool.id === "bubble"
-                  ? isBubblePlacementTool(activeTool)
-                  : activeTool === tool.id;
-              const label = getToolLabel(tool.id);
-              const prevGroup =
-                index > 0 ? TOOL_SPECS[index - 1]?.group : tool.group;
-              const disabled = readOnly && tool.id !== "select";
+            {/* 1. Select */}
+            <button
+              type="button"
+              className={[
+                styles.toolBtn,
+                isSelectActive ? styles.toolBtnActive : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-pressed={isSelectActive}
+              data-tooltip={LL.tools.select()}
+              data-tooltip-placement="bottom"
+              aria-label={LL.tools.select()}
+              onClick={() => {
+                closeAllPopovers();
+                setActiveTool("select");
+              }}
+            >
+              <MousePointer2 size={15} strokeWidth={2} />
+            </button>
 
-              const isPopoverOpen =
-                (tool.id === "bubble" && bubblePoolOpen) ||
-                (tool.id === "ink" && inkBrushOpen) ||
-                (tool.id === "sticker" && shapesMenuOpen);
+            {/* 2. Bubbles ▾ */}
+            <button
+              ref={setBubblePoolAnchorEl}
+              type="button"
+              className={[
+                styles.toolBtn,
+                styles.toolBtnDropdown,
+                isBubbleActive ? styles.toolBtnActive : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              disabled={readOnly}
+              aria-pressed={isBubbleActive}
+              aria-haspopup="dialog"
+              aria-expanded={bubblePoolOpen}
+              data-overlay-open={bubblePoolOpen ? "" : undefined}
+              data-tooltip={fileMenuCopy.bubblesTool}
+              data-tooltip-placement="bottom"
+              aria-label={fileMenuCopy.bubblesTool}
+              onClick={() => {
+                const next = !bubblePoolOpen;
+                closeAllPopovers();
+                setBubblePoolOpen(next);
+              }}
+            >
+              <MessageCircle size={15} strokeWidth={2} />
+              <ChevronDown
+                size={10}
+                strokeWidth={2.4}
+                className={styles.toolChevron}
+                aria-hidden="true"
+              />
+            </button>
 
-              const setAnchorRef =
-                tool.id === "bubble"
-                  ? setBubblePoolAnchorEl
-                  : tool.id === "ink"
-                    ? setInkBrushAnchorEl
-                    : tool.id === "sticker"
-                      ? setShapesAnchorEl
-                      : undefined;
+            {/* 3. Text ▾ */}
+            <button
+              ref={setTextPoolAnchorEl}
+              type="button"
+              className={[
+                styles.toolBtn,
+                styles.toolBtnDropdown,
+                isTextActive ? styles.toolBtnActive : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              disabled={readOnly}
+              aria-pressed={isTextActive}
+              aria-haspopup="dialog"
+              aria-expanded={textPoolOpen}
+              data-overlay-open={textPoolOpen ? "" : undefined}
+              data-tooltip={LL.tools.text()}
+              data-tooltip-placement="bottom"
+              aria-label={LL.tools.text()}
+              onClick={() => {
+                const next = !textPoolOpen;
+                closeAllPopovers();
+                setTextPoolOpen(next);
+              }}
+            >
+              <Type size={15} strokeWidth={2} />
+              <ChevronDown
+                size={10}
+                strokeWidth={2.4}
+                className={styles.toolChevron}
+                aria-hidden="true"
+              />
+            </button>
 
-              return (
-                <span
-                  key={tool.id}
-                  style={{ display: "inline-flex", alignItems: "center" }}
-                >
-                  {index > 0 && prevGroup !== tool.group && (
-                    <span
-                      className={styles.toolGroupDivider}
-                      aria-hidden="true"
-                    />
-                  )}
-                  <button
-                    ref={setAnchorRef}
-                    type="button"
-                    className={[
-                      styles.toolBtn,
-                      tool.hasPopover ? styles.toolBtnDropdown : "",
-                      isActive ? styles.toolBtnActive : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    disabled={disabled}
-                    aria-pressed={isActive}
-                    aria-haspopup={tool.hasPopover ? "dialog" : undefined}
-                    aria-expanded={tool.hasPopover ? isPopoverOpen : undefined}
-                    data-overlay-open={isPopoverOpen ? "" : undefined}
-                    data-tooltip={label}
-                    data-tooltip-placement="bottom"
-                    aria-label={label}
-                    onClick={() => {
-                      if (tool.id === "bubble") {
-                        const next = !bubblePoolOpen;
-                        closeAllPopovers();
-                        setBubblePoolOpen(next);
-                        return;
-                      }
-                      if (tool.id === "ink") {
-                        const wasInk = activeTool === "ink";
-                        const nextOpen = wasInk ? !inkBrushOpen : true;
-                        closeAllPopovers();
-                        setActiveTool("ink");
-                        setInkBrushOpen(nextOpen);
-                        return;
-                      }
-                      if (tool.id === "sticker") {
-                        const next = !shapesMenuOpen;
-                        closeAllPopovers();
-                        setShapesMenuOpen(next);
-                        return;
-                      }
-                      closeAllPopovers();
-                      setActiveTool(tool.id);
-                    }}
-                  >
-                    <Icon size={15} strokeWidth={2} />
-                    {tool.hasPopover && (
-                      <ChevronDown
-                        size={10}
-                        strokeWidth={2.4}
-                        className={styles.toolChevron}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                </span>
-              );
-            })}
+            {/* 4. Shapes & Stamps ▾ */}
+            <button
+              ref={setShapesAnchorEl}
+              type="button"
+              className={[
+                styles.toolBtn,
+                styles.toolBtnDropdown,
+                isShapesActive ? styles.toolBtnActive : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              disabled={readOnly}
+              aria-pressed={isShapesActive}
+              aria-haspopup="dialog"
+              aria-expanded={shapesMenuOpen}
+              data-overlay-open={shapesMenuOpen ? "" : undefined}
+              data-tooltip={fileMenuCopy.shapesStampsTool}
+              data-tooltip-placement="bottom"
+              aria-label={fileMenuCopy.shapesStampsTool}
+              onClick={() => {
+                const next = !shapesMenuOpen;
+                closeAllPopovers();
+                setShapesMenuOpen(next);
+              }}
+            >
+              <Shapes size={15} strokeWidth={2} />
+              <ChevronDown
+                size={10}
+                strokeWidth={2.4}
+                className={styles.toolChevron}
+                aria-hidden="true"
+              />
+            </button>
+
+            {/* 5. Draw ▾ */}
+            <button
+              ref={setInkBrushAnchorEl}
+              type="button"
+              className={[
+                styles.toolBtn,
+                styles.toolBtnDropdown,
+                isDrawActive ? styles.toolBtnActive : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              disabled={readOnly}
+              aria-pressed={isDrawActive}
+              aria-haspopup="dialog"
+              aria-expanded={inkBrushOpen}
+              data-overlay-open={inkBrushOpen ? "" : undefined}
+              data-tooltip={fileMenuCopy.drawTool}
+              data-tooltip-placement="bottom"
+              aria-label={fileMenuCopy.drawTool}
+              onClick={() => {
+                const wasInk = activeTool === "ink";
+                const nextOpen = wasInk ? !inkBrushOpen : true;
+                closeAllPopovers();
+                setActiveTool("ink");
+                setInkBrushOpen(nextOpen);
+              }}
+            >
+              <PenTool size={15} strokeWidth={2} />
+              <ChevronDown
+                size={10}
+                strokeWidth={2.4}
+                className={styles.toolChevron}
+                aria-hidden="true"
+              />
+            </button>
+
+            {/* 6. Knife */}
+            <button
+              type="button"
+              className={[
+                styles.toolBtn,
+                isKnifeActive ? styles.toolBtnActive : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              disabled={readOnly}
+              aria-pressed={isKnifeActive}
+              data-tooltip={LL.tools.knife()}
+              data-tooltip-placement="bottom"
+              aria-label={LL.tools.knife()}
+              onClick={() => {
+                closeAllPopovers();
+                setActiveTool("knife");
+              }}
+            >
+              <Scissors size={15} strokeWidth={2} />
+            </button>
+
+            {/* 7. Layout */}
+            <button
+              ref={setLayoutAnchorEl}
+              type="button"
+              className={styles.toolBtn}
+              disabled={readOnly}
+              data-overlay-open={layoutOpen ? "" : undefined}
+              aria-haspopup="dialog"
+              aria-expanded={layoutOpen}
+              aria-label={LL.topBar.layout()}
+              data-tooltip={LL.layouts.title()}
+              data-tooltip-placement="bottom"
+              onClick={() => {
+                const next = !layoutOpen;
+                closeAllPopovers();
+                setLayoutOpen(next);
+              }}
+            >
+              <LayoutGrid size={15} strokeWidth={2} />
+            </button>
           </div>
-
-          <div className={styles.topBarDivider} />
-
-          {/* Layout Picker Trigger & Format InkSelect */}
-          <button
-            ref={setLayoutAnchorEl}
-            type="button"
-            className={styles.chipBtn}
-            disabled={readOnly}
-            data-overlay-open={layoutOpen ? "" : undefined}
-            aria-expanded={layoutOpen}
-            aria-label={LL.topBar.layout()}
-            data-tooltip={LL.layouts.title()}
-            data-tooltip-placement="bottom"
-            onClick={() => {
-              const next = !layoutOpen;
-              closeAllPopovers();
-              setLayoutOpen(next);
-            }}
-          >
-            <LayoutGrid size={14} strokeWidth={2} />
-            <span className={`${styles.chipLabel} ${styles.chipLabelOptional}`}>
-              {LL.topBar.layout()}
-            </span>
-          </button>
-
-          <InkSelect
-            variant="outline"
-            size="sm"
-            className={styles.formatSelect}
-            value={doc.format}
-            options={formatOptions}
-            disabled={readOnly}
-            ariaLabel={LL.topBar.format()}
-            tooltip={LL.topBar.format()}
-            tooltipPlacement="bottom"
-            onChange={handleFormatChange}
-          />
         </div>
 
         {/* Right: Quick Teacher Toggles, Playback, Characters, Export, Locale */}
@@ -1187,6 +1201,20 @@ export const TopBar: React.FC<TopBarProps> = ({
         disabled={readOnly}
         onSelectVariant={handleSelectBubbleVariant}
         onClose={() => setBubblePoolOpen(false)}
+      />
+
+      {/* Portaled Standalone Text Pool Popover (14 lettering & display presets) */}
+      <TextPoolPopover
+        open={textPoolOpen}
+        anchorEl={textPoolAnchorEl}
+        activeKind={isTextActive ? activeStickerKind : null}
+        locale={effectiveLocale}
+        disabled={readOnly}
+        onSelectKind={(kind) => {
+          onSelectStickerKind?.(kind);
+          setActiveTool("sticker");
+        }}
+        onClose={() => setTextPoolOpen(false)}
       />
 
       {/* Portaled Ink Brush Popover */}

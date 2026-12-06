@@ -33,8 +33,12 @@ import {
 } from "@/utils/panelEffects";
 import {
   computeImageTextLayout,
+  drawExtendedStickerOnCanvas,
   GEOMETRIC_SHAPE_KINDS,
+  getDefaultImageTextLabel,
   IMAGE_TEXT_KINDS,
+  IMAGE_TEXT_PRESET_SPECS,
+  isImageTextKind,
 } from "@/utils/stickerArtwork";
 
 loadAllLocales();
@@ -267,20 +271,28 @@ describe("Comic Screentone & Action Effects on Panels", () => {
   });
 });
 
-describe("Shapes + Comic Outlined Image Text Stickers", () => {
-  it("registers all 7 geometric shapes and 3 image-text kinds in EDUCATIONAL_STICKERS with localized labels", () => {
+describe("Shapes + 14 Comic Display & Lettering Image-Text Presets", () => {
+  it("registers all 7 geometric shapes and all 14 image-text presets with localized labels and samples", () => {
+    expect(IMAGE_TEXT_KINDS).toHaveLength(14);
+    expect(IMAGE_TEXT_PRESET_SPECS).toHaveLength(14);
+
     const catalogKinds = new Set(EDUCATIONAL_STICKERS.map((item) => item.kind));
 
     for (const kind of GEOMETRIC_SHAPE_KINDS) {
       expect(catalogKinds.has(kind)).toBe(true);
       expect(normalizeStickerKind(kind)).toBe(kind);
+      expect(isImageTextKind(kind)).toBe(false);
     }
+
     for (const kind of IMAGE_TEXT_KINDS) {
       expect(catalogKinds.has(kind)).toBe(true);
       expect(normalizeStickerKind(kind)).toBe(kind);
+      expect(isImageTextKind(kind)).toBe(true);
       const defaults = createStickerDefaults(kind);
       expect(defaults.label && defaults.label.length > 0).toBe(true);
     }
+
+    expect(isImageTextKind("star")).toBe(false);
 
     for (const locale of ["en", "cs", "sk", "pl"] as const) {
       const LL = getLL(locale);
@@ -289,10 +301,16 @@ describe("Shapes + Comic Outlined Image Text Stickers", () => {
         expect(label.length).toBeGreaterThan(0);
         expect(label).not.toBe(kind);
       }
+      for (const kind of IMAGE_TEXT_KINDS) {
+        const sample = getDefaultImageTextLabel(kind, locale);
+        expect(sample.length).toBeGreaterThan(0);
+        const localized = createStickerDefaults(kind, undefined, locale);
+        expect(localized.label).toBe(sample);
+      }
     }
   });
 
-  it("computes outlined image-text layout and exports all shapes and image-text kinds to SVG", async () => {
+  it("computes rich layout specs and exports all 7 shapes and all 14 image-text presets to SVG and Canvas2D", async () => {
     const impact = computeImageTextLayout(
       "image-text-impact",
       220,
@@ -303,6 +321,33 @@ describe("Shapes + Comic Outlined Image Text Stickers", () => {
     expect(impact.lines).toEqual(["KAPOW!"]);
     expect(impact.outerHaloColor).toBe("#ffffff");
     expect(impact.innerStrokeColor).toBe("#18181b");
+    expect(impact.dropShadow).toBeDefined();
+
+    const whoosh = computeImageTextLayout("image-text-whoosh", 240, 72);
+    expect(whoosh.skewXDeg).toBeLessThan(0);
+    expect(whoosh.speedStreaks?.length).toBeGreaterThanOrEqual(3);
+
+    const pop3d = computeImageTextLayout("image-text-pop3d", 232, 78);
+    expect(pop3d.extrusion?.steps).toBeGreaterThanOrEqual(4);
+
+    const halftone = computeImageTextLayout("image-text-halftone", 232, 78);
+    expect(halftone.halftone?.dots.length).toBeGreaterThan(10);
+
+    const burst = computeImageTextLayout("image-text-burst", 236, 112);
+    expect(burst.burst?.outerPoints.length).toBeGreaterThanOrEqual(16);
+
+    const chapter = computeImageTextLayout("image-text-chapter", 228, 62);
+    expect(chapter.chapterFrame?.cornerDots).toHaveLength(4);
+
+    const arched = computeImageTextLayout("image-text-arched", 248, 88);
+    expect(arched.arched?.pathD).toContain("Q ");
+
+    const typewriter = computeImageTextLayout("image-text-typewriter", 224, 52);
+    expect(typewriter.typewriterCard).toBeDefined();
+
+    const chalk = computeImageTextLayout("image-text-chalk", 224, 66);
+    expect(chalk.chalkCard).toBeDefined();
+    expect(chalk.fillColor).toBe("#f8fafc");
 
     const stamp = computeImageTextLayout(
       "image-text-stamp",
@@ -313,50 +358,119 @@ describe("Shapes + Comic Outlined Image Text Stickers", () => {
     );
     expect(stamp.stampFrame).toBeDefined();
 
+    const marker = computeImageTextLayout("image-text-marker", 196, 54);
+    expect(marker.markerSweep?.polygonPoints).toHaveLength(4);
+
+    const ribbon = computeImageTextLayout("image-text-ribbon", 224, 60);
+    expect(ribbon.ribbonBanner?.leftTailPoints).toHaveLength(5);
+    expect(ribbon.ribbonBanner?.rightTailPoints).toHaveLength(5);
+
+    const quiz = computeImageTextLayout("image-text-quiz", 184, 50);
+    expect(quiz.quizPill?.dotR).toBeGreaterThan(0);
+
     const doc = createBlankDocument({ locale: "en", layoutId: "single-splash" });
     const page = doc.pages[0];
-    page.stickers = [
-      createStickerDefaults("shape-rect", { id: "s-rect", x: 30, y: 30 }),
-      createStickerDefaults("shape-circle", { id: "s-circle", x: 180, y: 30 }),
-      createStickerDefaults("shape-arrow", { id: "s-arrow", x: 300, y: 30 }),
-      createStickerDefaults("shape-curved-arrow", { id: "s-curved", x: 430, y: 30 }),
-      createStickerDefaults("shape-highlight", { id: "s-hl", x: 30, y: 150 }),
-      createStickerDefaults("shape-ring", { id: "s-ring", x: 220, y: 150 }),
-      createStickerDefaults("shape-line", { id: "s-line", x: 350, y: 150 }),
-      createStickerDefaults("image-text-impact", {
-        id: "t-impact",
-        x: 40,
-        y: 280,
-        label: "ZAP!",
+    const shapeStickers = GEOMETRIC_SHAPE_KINDS.map((kind, idx) =>
+      createStickerDefaults(kind, {
+        id: `s-${idx}-${kind}`,
+        x: 30 + (idx % 4) * 140,
+        y: 30 + Math.floor(idx / 4) * 110,
       }),
-      createStickerDefaults("image-text-hand", {
-        id: "t-hand",
-        x: 280,
-        y: 280,
-        label: "Later that day...",
+    );
+    const textStickers = IMAGE_TEXT_KINDS.map((kind, idx) =>
+      createStickerDefaults(kind, {
+        id: `t-${idx}-${kind}`,
+        x: 30 + (idx % 3) * 230,
+        y: 260 + Math.floor(idx / 3) * 90,
+        label:
+          kind === "image-text-impact"
+            ? "ZAP!"
+            : kind === "image-text-hand"
+              ? "Later that day..."
+              : kind === "image-text-stamp"
+                ? "VERIFIED"
+                : getDefaultImageTextLabel(kind, "en"),
       }),
-      createStickerDefaults("image-text-stamp", {
-        id: "t-stamp",
-        x: 520,
-        y: 280,
-        label: "VERIFIED",
-      }),
-    ];
+    );
 
+    page.stickers = [...shapeStickers, ...textStickers];
+
+    // 1. Standalone SVG export verifies all 7 shapes + all 14 image-text presets
     const svgResult = await exportPageSvg(page, doc);
-    expect(svgResult.svg).toContain('data-sticker-kind="shape-rect"');
-    expect(svgResult.svg).toContain('data-sticker-kind="shape-circle"');
-    expect(svgResult.svg).toContain('data-sticker-kind="shape-arrow"');
-    expect(svgResult.svg).toContain('data-sticker-kind="shape-curved-arrow"');
-    expect(svgResult.svg).toContain('data-sticker-kind="shape-highlight"');
-    expect(svgResult.svg).toContain('data-sticker-kind="shape-ring"');
-    expect(svgResult.svg).toContain('data-sticker-kind="shape-line"');
-    expect(svgResult.svg).toContain('data-sticker-kind="image-text-impact"');
+    for (const kind of GEOMETRIC_SHAPE_KINDS) {
+      expect(svgResult.svg).toContain(`data-sticker-kind="${kind}"`);
+    }
+    for (const kind of IMAGE_TEXT_KINDS) {
+      expect(svgResult.svg).toContain(`data-sticker-kind="${kind}"`);
+    }
     expect(svgResult.svg).toContain("ZAP!");
     expect(svgResult.svg).toContain('paint-order="stroke fill"');
-    expect(svgResult.svg).toContain('data-sticker-kind="image-text-hand"');
     expect(svgResult.svg).toContain("Later that day...");
-    expect(svgResult.svg).toContain('data-sticker-kind="image-text-stamp"');
     expect(svgResult.svg).toContain("VERIFIED");
+    expect(svgResult.svg).toContain("<textPath");
+
+    // 2. Canvas2D export draws all 14 image-text presets cleanly (normal + coloring mode)
+    const noop = () => {};
+    let fillTextCalls = 0;
+    let strokeTextCalls = 0;
+    const mockCtx = {
+      save: noop,
+      restore: noop,
+      translate: noop,
+      rotate: noop,
+      transform: noop,
+      beginPath: noop,
+      closePath: noop,
+      moveTo: noop,
+      lineTo: noop,
+      quadraticCurveTo: noop,
+      arc: noop,
+      ellipse: noop,
+      fill: noop,
+      stroke: noop,
+      setLineDash: noop,
+      measureText: (txt: string) => ({ width: txt.length * 10 }),
+      fillText: () => {
+        fillTextCalls += 1;
+      },
+      strokeText: () => {
+        strokeTextCalls += 1;
+      },
+      fillStyle: "#000000",
+      strokeStyle: "#000000",
+      lineWidth: 1,
+      lineJoin: "round",
+      lineCap: "round",
+      globalAlpha: 1,
+      globalCompositeOperation: "source-over",
+      font: "",
+      textAlign: "center",
+      textBaseline: "middle",
+    } as unknown as CanvasRenderingContext2D;
+
+    for (const sticker of textStickers) {
+      const handledNormal = drawExtendedStickerOnCanvas(
+        mockCtx,
+        sticker,
+        sticker.kind,
+        sticker.color ?? "#18181b",
+        "#18181b",
+        false,
+      );
+      expect(handledNormal).toBe(true);
+
+      const handledColoring = drawExtendedStickerOnCanvas(
+        mockCtx,
+        sticker,
+        sticker.kind,
+        "#ffffff",
+        "#000000",
+        true,
+      );
+      expect(handledColoring).toBe(true);
+    }
+
+    expect(fillTextCalls).toBeGreaterThanOrEqual(IMAGE_TEXT_KINDS.length * 2);
+    expect(strokeTextCalls).toBeGreaterThan(0);
   });
 });

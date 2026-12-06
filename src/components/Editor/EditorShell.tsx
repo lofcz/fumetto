@@ -681,6 +681,7 @@ export const EditorShell: React.FC<EditorShellProps> = ({
               comicStore={comicStore}
               uiStore={uiStore}
               onExecuteCommand={onExecuteCommand}
+              onExecuteBatch={onExecuteBatch}
               paneWidth={leftPaneWidth}
             />
             <div

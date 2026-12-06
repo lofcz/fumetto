@@ -17,7 +17,18 @@ export interface TracedStroke {
   color: string;
   salience: number;
   isBorder?: boolean;
+  /** Semantic object cluster id from Fu/Van Sommers grouping (used for inter-object breath pauses). */
+  clusterId?: number;
+  /** True when endpoints connect into a closed loop (suppresses entry/exit calligraphic taper). */
+  isClosed?: boolean;
+  /** True for rescued delicate focal micro-details (eyes, eyebrows, mouths). */
+  isHeroDetail?: boolean;
 }
+
+export type ColorWashBrushKind =
+  | "hake_broad"
+  | "filbert_contour"
+  | "sable_focal";
 
 export interface ColorWashStroke {
   id: string;
@@ -27,7 +38,10 @@ export interface ColorWashStroke {
   brushWidth: number;
   opacity: number;
   regionArea: number;
-  pass?: 0 | 1 | 2;
+  pass?: 0 | 1 | 2 | 3;
+  brushKind?: ColorWashBrushKind;
+  regionGroupId?: number;
+  tempoScale?: number;
 }
 
 export interface PanelPlaybackPlan {

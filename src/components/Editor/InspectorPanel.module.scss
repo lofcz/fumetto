@@ -669,7 +669,7 @@
 .stickerTile {
   aspect-ratio: 1;
   padding: 4px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 10px;
   background: $surface;
   display: flex;
@@ -678,24 +678,88 @@
   cursor: pointer;
   transition:
     background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase,
     box-shadow $transitionDelayFast $inkEase;
   @include ink-focus-ring;
 
   &:hover:not(:disabled) {
-    background: $surfaceHover;
+    background: $paper;
+    border-color: $ring;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
   }
 
   &.stickerTileSelected {
     background: $paper;
-    box-shadow:
-      0 0 0 1px $paper,
-      0 0 0 2.5px $ink;
+    border-color: $ink;
+    box-shadow: 0 0 0 1px $ink;
   }
 
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;
   }
+}
+
+.imageTextStyleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.imageTextStyleTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: $surface;
+  cursor: pointer;
+  transition:
+    background-color $transitionDelayFast $inkEase,
+    border-color $transitionDelayFast $inkEase,
+    box-shadow $transitionDelayFast $inkEase;
+  @include ink-focus-ring;
+
+  &:hover:not(:disabled) {
+    background: $paper;
+    border-color: $ring;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  }
+
+  &.stickerTileSelected {
+    background: $paper;
+    border-color: $ink;
+    box-shadow: 0 0 0 1px $ink;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.imageTextPreviewSvg {
+  display: block;
+  width: 100%;
+  max-width: 104px;
+  height: 40px;
+  overflow: visible;
+}
+
+.imageTextStyleLabel {
+  font-family: $uiFont;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: $inkMuted;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .fimChipRow {

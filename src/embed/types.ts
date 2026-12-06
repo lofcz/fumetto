@@ -1,3 +1,4 @@
+import type { FumettoAiPageInsertConfig } from "@/configs/aiPageInsert";
 import type { ExportPdfOptions, ExportPdfResult } from "@/export/exportPdf";
 import type {
   ExportWireframeOptions,
@@ -77,6 +78,8 @@ export interface FumettoMountOptions {
   enableKeyboardShortcuts?: boolean;
   /** Optional portal container override for modals/popovers (defaults to `.fumetto-embed-portal`). */
   portalContainer?: HTMLElement | null;
+  /** Optional host configuration for AI page insertion controls at page rail gaps (OFF by default). */
+  aiPageInsert?: FumettoAiPageInsertConfig | null;
 }
 
 export interface FumettoController extends FumettoAgentApi {
@@ -90,6 +93,8 @@ export interface FumettoController extends FumettoAgentApi {
   setReadOnly(readOnly: boolean): void;
   /** Returns whether the editor is currently in read-only mode. */
   isReadOnly(): boolean;
+  /** Configures or disables AI page insertion controls at page rail gaps. */
+  setAiPageInsert(config?: FumettoAiPageInsertConfig | null): void;
   /** Renders a page (default: active page) to PNG/WebP/JPEG Blob + data URL. */
   renderPageImage(
     pageRef?: FumettoPageRef,

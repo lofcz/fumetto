@@ -63,6 +63,10 @@
   &[data-tool="sticker"] {
     cursor: cell;
   }
+
+  &[data-hovering-upload="true"] {
+    cursor: pointer !important;
+  }
 }
 
 .transformContainer {
@@ -287,7 +291,8 @@
   font-size: 12px;
   color: $ink;
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled),
+  &[data-upload-hovered="true"]:not(:disabled) {
     background-color: $ink;
     border-color: $ink;
     color: $paper;

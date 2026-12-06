@@ -62,7 +62,7 @@ const ALL_VARIANTS: readonly BubbleVariant[] = [
 const GRID_COLUMNS = 4;
 const POPOVER_GAP = 8;
 const VIEWPORT_MARGIN = 8;
-const POPOVER_WIDTH = 344;
+const POPOVER_WIDTH = 412;
 const POPOVER_ESTIMATED_HEIGHT = 420;
 
 interface PopoverPosition {
@@ -298,8 +298,6 @@ export const BubblePoolPopover: React.FC<BubblePoolPopoverProps> = memo(
                 disabled={disabled}
                 aria-pressed={isActive}
                 aria-label={label}
-                data-tooltip={label}
-                data-tooltip-placement="top"
                 data-bubble-variant={variant}
                 className={`${styles.tile} ${isActive ? styles.tileActive : ""}`}
                 onClick={() => handleSelect(variant)}

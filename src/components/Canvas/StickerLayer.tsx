@@ -9,8 +9,12 @@ import { useUiStore } from "@/store/uiStore";
 import {
   computeImageTextLayout,
   getDefaultImageTextLabel,
+  IMAGE_TEXT_PRESET_SPECS,
   isBoundsAwareShapeKind,
+  isImageTextKind,
   isImageTextStickerKind,
+  type ImageTextLayoutSpec,
+  type ImageTextStickerKind,
 } from "@/utils/stickerArtwork";
 import {
   buildSnapIndex,
@@ -28,6 +32,7 @@ import type {
   ComicPage,
   ComicSticker,
   EditorTool,
+  FumettoLocale,
   Point2D,
   ResolvedPanelGeometry,
 } from "@/types/comic";
@@ -54,9 +59,7 @@ export type EducationalStickerKind =
   | "shape-highlight"
   | "shape-ring"
   | "shape-line"
-  | "image-text-impact"
-  | "image-text-hand"
-  | "image-text-stamp";
+  | ImageTextStickerKind;
 
 export interface StickerCatalogItem {
   kind: EducationalStickerKind;
@@ -228,34 +231,18 @@ export const EDUCATIONAL_STICKERS: readonly StickerCatalogItem[] = [
     defaultHeight: 28,
     category: "shape",
   },
-  // Stylized Image Text / Comic Lettering (no speech balloon border)
-  {
-    kind: "image-text-impact",
-    aliases: ["comic-title", "impact-text", "display-text"],
-    defaultColor: "#ef4444",
-    defaultWidth: 220,
-    defaultHeight: 76,
-    category: "image-text",
-    defaultLabel: "BOOM!",
-  },
-  {
-    kind: "image-text-hand",
-    aliases: ["hand-caption", "floating-text", "image-caption"],
-    defaultColor: "#18181b",
-    defaultWidth: 210,
-    defaultHeight: 58,
-    category: "image-text",
-    defaultLabel: "Meanwhile...",
-  },
-  {
-    kind: "image-text-stamp",
-    aliases: ["stamp-text", "comic-stamp", "badge-text"],
-    defaultColor: "#dc2626",
-    defaultWidth: 188,
-    defaultHeight: 64,
-    category: "image-text",
-    defaultLabel: "TOP SECRET",
-  },
+  // Stylized Image Text / Comic Lettering (14 procedural presets)
+  ...IMAGE_TEXT_PRESET_SPECS.map(
+    (spec): StickerCatalogItem => ({
+      kind: spec.kind,
+      aliases: spec.aliases,
+      defaultColor: spec.defaultColor,
+      defaultWidth: spec.defaultWidth,
+      defaultHeight: spec.defaultHeight,
+      category: "image-text",
+      defaultLabel: spec.samples.en,
+    }),
+  ),
 ] as const;
 
 export function normalizeStickerKind(kind: string): EducationalStickerKind {
@@ -278,8 +265,13 @@ export function getStickerSpec(kind: string): StickerCatalogItem {
 export function createStickerDefaults(
   kind: string,
   overrides?: Partial<ComicSticker>,
+  locale?: FumettoLocale,
 ): ComicSticker {
   const spec = getStickerSpec(kind);
+  const localizedLabel =
+    locale && isImageTextKind(spec.kind)
+      ? getDefaultImageTextLabel(spec.kind, locale)
+      : spec.defaultLabel;
   return {
     id: overrides?.id ?? nanoid(),
     panelId: overrides?.panelId,
@@ -290,9 +282,584 @@ export function createStickerDefaults(
     height: overrides?.height ?? spec.defaultHeight,
     rotation: overrides?.rotation ?? 0,
     color: overrides?.color ?? spec.defaultColor,
-    label: overrides?.label ?? spec.defaultLabel,
+    label: overrides?.label ?? localizedLabel,
     zIndex: overrides?.zIndex ?? 1,
   };
+}
+
+function formatSvgPoints(points: ReadonlyArray<readonly [number, number]>): string {
+  return points.map(([x, y]) => `${x},${y}`).join(" ");
+}
+
+export interface RenderImageTextArtworkOptions {
+  uniqueId?: string;
+  hideText?: boolean;
+  textClassName?: string;
+}
+
+/**
+ * Renders any of the 14 `image-text-*` lettering presets in local `(0..width, 0..height)`
+ * coordinates with 1:1 visual parity across live canvas, miniature popover cards, and SVG export.
+ */
+export function renderImageTextArtwork(
+  layout: ImageTextLayoutSpec,
+  width: number,
+  height: number,
+  options?: RenderImageTextArtworkOptions,
+): React.JSX.Element {
+  const localCx = width / 2;
+  const localCy = height / 2;
+  const tiltTransform =
+    Math.abs(layout.tiltDeg) > 1e-3
+      ? `rotate(${layout.tiltDeg} ${localCx} ${localCy})`
+      : undefined;
+  const hideText = options?.hideText ?? false;
+  const textClassName = options?.textClassName;
+
+  const textCx = localCx + (layout.textOffsetX ?? 0);
+  const totalH = layout.lines.length * layout.lineHeight;
+  const startY =
+    (height - totalH) / 2 + layout.lineHeight / 2 + (layout.textOffsetY ?? 0);
+
+  const renderTspans = (dx = 0, dy = 0) =>
+    layout.lines.map((line, idx) => (
+      <tspan
+        key={idx}
+        x={textCx + dx}
+        y={startY + idx * layout.lineHeight + dy}
+      >
+        {line}
+      </tspan>
+    ));
+
+  const skewTransform =
+    layout.skewXDeg && Math.abs(layout.skewXDeg) > 1e-3
+      ? `translate(${textCx} ${localCy}) skewX(${layout.skewXDeg}) translate(${-textCx} ${-localCy})`
+      : undefined;
+
+  const safeArcId = `fumetto-arc-${(options?.uniqueId ?? layout.kind).replace(
+    /[^a-zA-Z0-9_-]/g,
+    "_",
+  )}`;
+
+  const renderTextLayers = () => {
+    if (hideText) return null;
+
+    if (layout.arched) {
+      const textContent = layout.lines[0] ?? "";
+      return (
+        <>
+          <defs>
+            <path id={safeArcId} d={layout.arched.pathD} />
+          </defs>
+          {layout.outerHaloColor && layout.outerHaloWidth > 0 ? (
+            <text
+              fontFamily={layout.fontStack}
+              fontSize={layout.fontSize}
+              fontWeight={layout.fontWeight}
+              letterSpacing={layout.letterSpacing || undefined}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fill="none"
+              stroke={layout.outerHaloColor}
+              strokeWidth={layout.outerHaloWidth}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              className={textClassName}
+            >
+              <textPath href={`#${safeArcId}`} startOffset="50%">
+                {textContent}
+              </textPath>
+            </text>
+          ) : null}
+          <text
+            fontFamily={layout.fontStack}
+            fontSize={layout.fontSize}
+            fontWeight={layout.fontWeight}
+            letterSpacing={layout.letterSpacing || undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={layout.fillColor}
+            stroke={layout.innerStrokeColor ?? "#18181b"}
+            strokeWidth={layout.innerStrokeWidth}
+            paintOrder="stroke fill"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className={textClassName}
+          >
+            <textPath href={`#${safeArcId}`} startOffset="50%">
+              {textContent}
+            </textPath>
+          </text>
+        </>
+      );
+    }
+
+    const innerContent = (
+      <>
+        {layout.dropShadow && layout.dropShadow.opacity > 0 ? (
+          <text
+            fontFamily={layout.fontStack}
+            fontSize={layout.fontSize}
+            fontWeight={layout.fontWeight}
+            fontStyle={layout.fontStyle}
+            letterSpacing={layout.letterSpacing || undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={layout.dropShadow.color}
+            fillOpacity={layout.dropShadow.opacity}
+            stroke={layout.dropShadow.color}
+            strokeOpacity={layout.dropShadow.opacity}
+            strokeWidth={Math.max(layout.innerStrokeWidth, 2)}
+            paintOrder="stroke fill"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className={textClassName}
+          >
+            {renderTspans(layout.dropShadow.dx, layout.dropShadow.dy)}
+          </text>
+        ) : null}
+
+        {layout.halftone ? (
+          <text
+            fontFamily={layout.fontStack}
+            fontSize={layout.fontSize}
+            fontWeight={layout.fontWeight}
+            fontStyle={layout.fontStyle}
+            letterSpacing={layout.letterSpacing || undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={layout.halftone.offsetColor}
+            stroke="#18181b"
+            strokeWidth={Math.max(1.5, layout.innerStrokeWidth * 0.7)}
+            paintOrder="stroke fill"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className={textClassName}
+          >
+            {renderTspans(layout.halftone.offsetDx, layout.halftone.offsetDy)}
+          </text>
+        ) : null}
+
+        {layout.outerHaloColor &&
+        layout.outerHaloWidth > 0 &&
+        ((layout.innerStrokeColor && layout.innerStrokeWidth > 0) ||
+          layout.extrusion) ? (
+          <text
+            fontFamily={layout.fontStack}
+            fontSize={layout.fontSize}
+            fontWeight={layout.fontWeight}
+            fontStyle={layout.fontStyle}
+            letterSpacing={layout.letterSpacing || undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="none"
+            stroke={layout.outerHaloColor}
+            strokeWidth={layout.outerHaloWidth}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className={textClassName}
+          >
+            {renderTspans()}
+          </text>
+        ) : null}
+
+        {layout.extrusion
+          ? Array.from(
+              { length: layout.extrusion.steps },
+              (_, i) => layout.extrusion!.steps - i,
+            ).map((step) => (
+              <text
+                key={`ext-${step}`}
+                fontFamily={layout.fontStack}
+                fontSize={layout.fontSize}
+                fontWeight={layout.fontWeight}
+                fontStyle={layout.fontStyle}
+                letterSpacing={layout.letterSpacing || undefined}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill={layout.extrusion!.color}
+                stroke={layout.extrusion!.color}
+                strokeWidth={layout.extrusion!.strokeWidth}
+                paintOrder="stroke fill"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                className={textClassName}
+              >
+                {renderTspans(
+                  step * layout.extrusion!.dxPerStep,
+                  step * layout.extrusion!.dyPerStep,
+                )}
+              </text>
+            ))
+          : null}
+
+        {layout.innerStrokeColor && layout.innerStrokeWidth > 0 ? (
+          <text
+            fontFamily={layout.fontStack}
+            fontSize={layout.fontSize}
+            fontWeight={layout.fontWeight}
+            fontStyle={layout.fontStyle}
+            letterSpacing={layout.letterSpacing || undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={layout.fillColor}
+            stroke={layout.innerStrokeColor}
+            strokeWidth={layout.innerStrokeWidth}
+            paintOrder="stroke fill"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className={textClassName}
+          >
+            {renderTspans()}
+          </text>
+        ) : layout.outerHaloColor && layout.outerHaloWidth > 0 ? (
+          <text
+            fontFamily={layout.fontStack}
+            fontSize={layout.fontSize}
+            fontWeight={layout.fontWeight}
+            fontStyle={layout.fontStyle}
+            letterSpacing={layout.letterSpacing || undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={layout.fillColor}
+            stroke={layout.outerHaloColor}
+            strokeWidth={layout.outerHaloWidth}
+            paintOrder="stroke fill"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            className={textClassName}
+          >
+            {renderTspans()}
+          </text>
+        ) : (
+          <text
+            fontFamily={layout.fontStack}
+            fontSize={layout.fontSize}
+            fontWeight={layout.fontWeight}
+            fontStyle={layout.fontStyle}
+            letterSpacing={layout.letterSpacing || undefined}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={layout.fillColor}
+            className={textClassName}
+          >
+            {renderTspans()}
+          </text>
+        )}
+      </>
+    );
+
+    if (skewTransform) {
+      return <g transform={skewTransform}>{innerContent}</g>;
+    }
+    return innerContent;
+  };
+
+  return (
+    <g transform={tiltTransform}>
+      {layout.speedStreaks ? (
+        <g>
+          {layout.speedStreaks.map((s, idx) => (
+            <line
+              key={idx}
+              x1={s.x1}
+              y1={s.y1}
+              x2={s.x2}
+              y2={s.y2}
+              stroke={s.color}
+              strokeOpacity={s.opacity}
+              strokeWidth={s.width}
+              strokeLinecap="round"
+            />
+          ))}
+        </g>
+      ) : null}
+
+      {layout.halftone ? (
+        <g
+          fill={layout.halftone.dotColor}
+          fillOpacity={layout.halftone.dotOpacity}
+        >
+          {layout.halftone.dots.map((dot, idx) => (
+            <circle key={idx} cx={dot.cx} cy={dot.cy} r={dot.r} />
+          ))}
+        </g>
+      ) : null}
+
+      {layout.burst ? (
+        <g>
+          <polygon
+            points={formatSvgPoints(layout.burst.outerPoints)}
+            fill={layout.burst.outerFill}
+            stroke={layout.burst.strokeColor}
+            strokeWidth={layout.burst.strokeWidth}
+            strokeLinejoin="round"
+          />
+          <polygon
+            points={formatSvgPoints(layout.burst.innerPoints)}
+            fill={layout.burst.innerFill}
+            stroke="none"
+          />
+        </g>
+      ) : null}
+
+      {layout.chapterFrame ? (
+        <g>
+          <rect
+            x={layout.chapterFrame.x}
+            y={layout.chapterFrame.y}
+            width={layout.chapterFrame.width}
+            height={layout.chapterFrame.height}
+            rx={layout.chapterFrame.rx}
+            fill={layout.chapterFrame.bgFill}
+            stroke={layout.chapterFrame.borderColor}
+            strokeWidth={layout.chapterFrame.outerStrokeWidth}
+          />
+          <rect
+            x={layout.chapterFrame.x + layout.chapterFrame.innerInset}
+            y={layout.chapterFrame.y + layout.chapterFrame.innerInset}
+            width={Math.max(
+              4,
+              layout.chapterFrame.width - layout.chapterFrame.innerInset * 2,
+            )}
+            height={Math.max(
+              4,
+              layout.chapterFrame.height - layout.chapterFrame.innerInset * 2,
+            )}
+            rx={Math.max(1, layout.chapterFrame.rx - 1)}
+            fill="none"
+            stroke={layout.chapterFrame.borderColor}
+            strokeWidth={layout.chapterFrame.innerStrokeWidth}
+          />
+          {layout.chapterFrame.cornerDots.map((dot, idx) => (
+            <circle
+              key={idx}
+              cx={dot.cx}
+              cy={dot.cy}
+              r={dot.r}
+              fill={layout.chapterFrame!.borderColor}
+            />
+          ))}
+        </g>
+      ) : null}
+
+      {layout.typewriterCard ? (
+        <g>
+          <rect
+            x={layout.typewriterCard.x}
+            y={layout.typewriterCard.y}
+            width={layout.typewriterCard.width}
+            height={layout.typewriterCard.height}
+            rx={2}
+            fill={layout.typewriterCard.bgFill}
+            stroke={layout.typewriterCard.borderColor}
+            strokeWidth={1.4}
+          />
+          <line
+            x1={layout.typewriterCard.ruleX1}
+            y1={layout.typewriterCard.ruleY}
+            x2={layout.typewriterCard.ruleX2}
+            y2={layout.typewriterCard.ruleY}
+            stroke={layout.typewriterCard.ruleColor}
+            strokeOpacity={0.55}
+            strokeWidth={1.1}
+          />
+          <line
+            x1={layout.typewriterCard.tickXLeft}
+            y1={layout.typewriterCard.y + 6}
+            x2={layout.typewriterCard.tickXLeft}
+            y2={layout.typewriterCard.y + layout.typewriterCard.height - 6}
+            stroke={layout.typewriterCard.ruleColor}
+            strokeOpacity={0.45}
+            strokeWidth={1.1}
+          />
+          <line
+            x1={layout.typewriterCard.tickXRight}
+            y1={layout.typewriterCard.y + 6}
+            x2={layout.typewriterCard.tickXRight}
+            y2={layout.typewriterCard.y + layout.typewriterCard.height - 6}
+            stroke={layout.typewriterCard.ruleColor}
+            strokeOpacity={0.45}
+            strokeWidth={1.1}
+          />
+        </g>
+      ) : null}
+
+      {layout.chalkCard ? (
+        <g>
+          <rect
+            x={layout.chalkCard.x}
+            y={layout.chalkCard.y}
+            width={layout.chalkCard.width}
+            height={layout.chalkCard.height}
+            rx={layout.chalkCard.rx}
+            fill={layout.chalkCard.bgFill}
+            stroke={layout.chalkCard.outerBorderColor}
+            strokeWidth={2.2}
+          />
+          <rect
+            x={layout.chalkCard.x + layout.chalkCard.innerInset}
+            y={layout.chalkCard.y + layout.chalkCard.innerInset}
+            width={Math.max(
+              4,
+              layout.chalkCard.width - layout.chalkCard.innerInset * 2,
+            )}
+            height={Math.max(
+              4,
+              layout.chalkCard.height - layout.chalkCard.innerInset * 2,
+            )}
+            rx={Math.max(2, layout.chalkCard.rx - 2)}
+            fill="none"
+            stroke={layout.chalkCard.innerBorderColor}
+            strokeOpacity={layout.chalkCard.innerOpacity}
+            strokeWidth={1.15}
+            strokeDasharray="5 3"
+          />
+          <line
+            x1={layout.chalkCard.underlineX1}
+            y1={layout.chalkCard.underlineY}
+            x2={layout.chalkCard.underlineX2}
+            y2={layout.chalkCard.underlineY}
+            stroke={layout.chalkCard.underlineColor}
+            strokeOpacity={0.65}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        </g>
+      ) : null}
+
+      {layout.stampFrame ? (
+        <g>
+          <rect
+            x={layout.stampFrame.x}
+            y={layout.stampFrame.y}
+            width={layout.stampFrame.width}
+            height={layout.stampFrame.height}
+            rx={layout.stampFrame.rx}
+            fill={layout.stampFrame.bgFill}
+            stroke={layout.stampFrame.borderColor}
+            strokeWidth={layout.stampFrame.outerStrokeWidth}
+          />
+          <rect
+            x={layout.stampFrame.x + layout.stampFrame.innerInset}
+            y={layout.stampFrame.y + layout.stampFrame.innerInset}
+            width={Math.max(
+              4,
+              layout.stampFrame.width - layout.stampFrame.innerInset * 2,
+            )}
+            height={Math.max(
+              4,
+              layout.stampFrame.height - layout.stampFrame.innerInset * 2,
+            )}
+            rx={Math.max(2, layout.stampFrame.rx - 2.5)}
+            fill="none"
+            stroke={layout.stampFrame.borderColor}
+            strokeOpacity={0.78}
+            strokeWidth={layout.stampFrame.innerStrokeWidth}
+            strokeDasharray="4 2.5"
+          />
+        </g>
+      ) : null}
+
+      {layout.markerSweep ? (
+        <g>
+          <polygon
+            points={formatSvgPoints(layout.markerSweep.polygonPoints)}
+            fill={layout.markerSweep.fillColor}
+            fillOpacity={layout.markerSweep.fillOpacity}
+          />
+          <line
+            x1={layout.markerSweep.highlightLine.x1}
+            y1={layout.markerSweep.highlightLine.y1}
+            x2={layout.markerSweep.highlightLine.x2}
+            y2={layout.markerSweep.highlightLine.y2}
+            stroke="#ffffff"
+            strokeOpacity={0.38}
+            strokeWidth={2}
+            strokeLinecap="round"
+          />
+        </g>
+      ) : null}
+
+      {layout.ribbonBanner ? (
+        <g>
+          <polygon
+            points={formatSvgPoints(layout.ribbonBanner.leftTailPoints)}
+            fill={layout.ribbonBanner.tailFillColor}
+            stroke={layout.ribbonBanner.strokeColor}
+            strokeWidth={layout.ribbonBanner.strokeWidth}
+            strokeLinejoin="round"
+          />
+          <polygon
+            points={formatSvgPoints(layout.ribbonBanner.rightTailPoints)}
+            fill={layout.ribbonBanner.tailFillColor}
+            stroke={layout.ribbonBanner.strokeColor}
+            strokeWidth={layout.ribbonBanner.strokeWidth}
+            strokeLinejoin="round"
+          />
+          <polygon
+            points={formatSvgPoints(layout.ribbonBanner.leftFoldPoints)}
+            fill={layout.ribbonBanner.foldFillColor}
+            stroke={layout.ribbonBanner.strokeColor}
+            strokeWidth={Math.max(1, layout.ribbonBanner.strokeWidth * 0.75)}
+            strokeLinejoin="round"
+          />
+          <polygon
+            points={formatSvgPoints(layout.ribbonBanner.rightFoldPoints)}
+            fill={layout.ribbonBanner.foldFillColor}
+            stroke={layout.ribbonBanner.strokeColor}
+            strokeWidth={Math.max(1, layout.ribbonBanner.strokeWidth * 0.75)}
+            strokeLinejoin="round"
+          />
+          <rect
+            x={layout.ribbonBanner.centerRect.x}
+            y={layout.ribbonBanner.centerRect.y}
+            width={layout.ribbonBanner.centerRect.width}
+            height={layout.ribbonBanner.centerRect.height}
+            rx={layout.ribbonBanner.centerRect.rx}
+            fill={layout.ribbonBanner.fillColor}
+            stroke={layout.ribbonBanner.strokeColor}
+            strokeWidth={layout.ribbonBanner.strokeWidth}
+          />
+        </g>
+      ) : null}
+
+      {layout.quizPill ? (
+        <g>
+          <rect
+            x={layout.quizPill.x}
+            y={layout.quizPill.y}
+            width={layout.quizPill.width}
+            height={layout.quizPill.height}
+            rx={layout.quizPill.rx}
+            fill={layout.quizPill.bgFill}
+            stroke={layout.quizPill.borderColor}
+            strokeWidth={layout.quizPill.strokeWidth}
+          />
+          <circle
+            cx={layout.quizPill.dotCx}
+            cy={layout.quizPill.dotCy}
+            r={layout.quizPill.dotR}
+            fill={layout.quizPill.dotColor}
+          />
+        </g>
+      ) : null}
+
+      {layout.arched ? (
+        <path
+          d={layout.arched.accentRuleD}
+          fill="none"
+          stroke={layout.arched.accentColor}
+          strokeOpacity={0.65}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      ) : null}
+
+      {renderTextLayers()}
+    </g>
+  );
 }
 
 /**
@@ -306,6 +873,31 @@ export function renderStickerGraphic(
   const spec = getStickerSpec(kind);
   const fill = color || spec.defaultColor;
   const ink = "#18181b";
+
+  if (isImageTextKind(spec.kind)) {
+    const previewW = 160;
+    const previewH = Math.round(
+      clamp((spec.defaultHeight / Math.max(1, spec.defaultWidth)) * previewW, 44, 78),
+    );
+    const layout = computeImageTextLayout(
+      spec.kind,
+      previewW,
+      previewH,
+      fill,
+      label?.trim() || spec.defaultLabel,
+      false,
+    );
+    const scale = 60 / previewW;
+    const offsetX = (64 - previewW * scale) / 2;
+    const offsetY = (64 - previewH * scale) / 2;
+    return (
+      <g transform={`translate(${offsetX} ${offsetY}) scale(${scale})`}>
+        {renderImageTextArtwork(layout, previewW, previewH, {
+          uniqueId: `icon-${spec.kind}`,
+        })}
+      </g>
+    );
+  }
 
   switch (spec.kind) {
     case "arrow-right":
@@ -742,99 +1334,6 @@ export function renderStickerGraphic(
             strokeWidth={4.5}
             strokeLinecap="round"
           />
-        </g>
-      );
-    case "image-text-impact":
-      return (
-        <g transform="rotate(-6 32 32)">
-          <text
-            x="32"
-            y="38"
-            textAnchor="middle"
-            fontFamily='"Bangers", "Comic Relief", sans-serif'
-            fontSize="22"
-            letterSpacing="1"
-            fill="none"
-            stroke="#ffffff"
-            strokeWidth={7}
-            strokeLinejoin="round"
-          >
-            {label?.trim() ? label.trim().slice(0, 6).toUpperCase() : "BOOM!"}
-          </text>
-          <text
-            x="32"
-            y="38"
-            textAnchor="middle"
-            fontFamily='"Bangers", "Comic Relief", sans-serif'
-            fontSize="22"
-            letterSpacing="1"
-            fill={fill}
-            stroke={ink}
-            strokeWidth={2.4}
-            paintOrder="stroke fill"
-            strokeLinejoin="round"
-          >
-            {label?.trim() ? label.trim().slice(0, 6).toUpperCase() : "BOOM!"}
-          </text>
-        </g>
-      );
-    case "image-text-hand":
-      return (
-        <g>
-          <text
-            x="32"
-            y="37"
-            textAnchor="middle"
-            fontFamily='"Shantell Sans Variable", "Patrick Hand", cursive'
-            fontSize="16"
-            fontWeight="700"
-            fill={fill}
-            stroke="#ffffff"
-            strokeWidth={4.5}
-            paintOrder="stroke fill"
-            strokeLinejoin="round"
-          >
-            {label?.trim() ? label.trim().slice(0, 7) : "Note..."}
-          </text>
-        </g>
-      );
-    case "image-text-stamp":
-      return (
-        <g transform="rotate(-6 32 32)">
-          <rect
-            x="6"
-            y="18"
-            width="52"
-            height="28"
-            rx="5"
-            fill="rgba(255, 255, 255, 0.88)"
-            stroke={fill}
-            strokeWidth={2.6}
-          />
-          <rect
-            x="9.5"
-            y="21.5"
-            width="45"
-            height="21"
-            rx="3"
-            fill="none"
-            stroke={fill}
-            strokeOpacity={0.75}
-            strokeWidth={1.1}
-            strokeDasharray="3 2"
-          />
-          <text
-            x="32"
-            y="36"
-            textAnchor="middle"
-            fontFamily='"Nunito Variable", sans-serif'
-            fontSize="11.5"
-            fontWeight="800"
-            letterSpacing="0.8"
-            fill={fill}
-          >
-            {label?.trim() ? label.trim().slice(0, 7).toUpperCase() : "STAMP"}
-          </text>
         </g>
       );
   }
@@ -1663,174 +2162,29 @@ function StickerItem({
 
   const renderImageText = (): React.ReactNode => {
     if (!imageTextLayout) return null;
-    const tiltTransform =
-      Math.abs(imageTextLayout.tiltDeg) > 1e-3
-        ? `rotate(${imageTextLayout.tiltDeg} ${cx} ${cy})`
-        : undefined;
-    const totalH = imageTextLayout.lines.length * imageTextLayout.lineHeight;
-    const startY =
-      sticker.y + (sticker.height - totalH) / 2 + imageTextLayout.lineHeight / 2;
 
     return (
-      <g className={styles.stickerGraphic} transform={tiltTransform}>
+      <g
+        className={styles.stickerGraphic}
+        transform={`translate(${sticker.x} ${sticker.y})`}
+      >
         <rect
-          x={sticker.x}
-          y={sticker.y}
+          x={0}
+          y={0}
           width={sticker.width}
           height={sticker.height}
           fill="transparent"
         />
-        {imageTextLayout.stampFrame ? (
-          <>
-            <rect
-              x={sticker.x + imageTextLayout.stampFrame.x}
-              y={sticker.y + imageTextLayout.stampFrame.y}
-              width={imageTextLayout.stampFrame.width}
-              height={imageTextLayout.stampFrame.height}
-              rx={imageTextLayout.stampFrame.rx}
-              fill={imageTextLayout.stampFrame.bgFill}
-              stroke={imageTextLayout.stampFrame.borderColor}
-              strokeWidth={imageTextLayout.stampFrame.outerStrokeWidth}
-            />
-            <rect
-              x={
-                sticker.x +
-                imageTextLayout.stampFrame.x +
-                imageTextLayout.stampFrame.innerInset
-              }
-              y={
-                sticker.y +
-                imageTextLayout.stampFrame.y +
-                imageTextLayout.stampFrame.innerInset
-              }
-              width={Math.max(
-                4,
-                imageTextLayout.stampFrame.width -
-                  imageTextLayout.stampFrame.innerInset * 2,
-              )}
-              height={Math.max(
-                4,
-                imageTextLayout.stampFrame.height -
-                  imageTextLayout.stampFrame.innerInset * 2,
-              )}
-              rx={Math.max(2, imageTextLayout.stampFrame.rx - 2.5)}
-              fill="none"
-              stroke={imageTextLayout.stampFrame.borderColor}
-              strokeOpacity={0.78}
-              strokeWidth={imageTextLayout.stampFrame.innerStrokeWidth}
-              strokeDasharray="4 2.5"
-            />
-          </>
-        ) : null}
-
-        {!isEditing ? (
-          <>
-            {imageTextLayout.outerHaloColor &&
-            imageTextLayout.outerHaloWidth > 0 &&
-            imageTextLayout.innerStrokeColor &&
-            imageTextLayout.innerStrokeWidth > 0 ? (
-              <>
-                <text
-                  fontFamily={imageTextLayout.fontStack}
-                  fontSize={imageTextLayout.fontSize}
-                  fontWeight={imageTextLayout.fontWeight}
-                  letterSpacing={imageTextLayout.letterSpacing || undefined}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill="none"
-                  stroke={imageTextLayout.outerHaloColor}
-                  strokeWidth={imageTextLayout.outerHaloWidth}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  className={styles.imageTextSvg}
-                >
-                  {imageTextLayout.lines.map((line, idx) => (
-                    <tspan
-                      key={idx}
-                      x={cx}
-                      y={startY + idx * imageTextLayout.lineHeight}
-                    >
-                      {line}
-                    </tspan>
-                  ))}
-                </text>
-                <text
-                  fontFamily={imageTextLayout.fontStack}
-                  fontSize={imageTextLayout.fontSize}
-                  fontWeight={imageTextLayout.fontWeight}
-                  letterSpacing={imageTextLayout.letterSpacing || undefined}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill={imageTextLayout.fillColor}
-                  stroke={imageTextLayout.innerStrokeColor}
-                  strokeWidth={imageTextLayout.innerStrokeWidth}
-                  paintOrder="stroke fill"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  className={styles.imageTextSvg}
-                >
-                  {imageTextLayout.lines.map((line, idx) => (
-                    <tspan
-                      key={idx}
-                      x={cx}
-                      y={startY + idx * imageTextLayout.lineHeight}
-                    >
-                      {line}
-                    </tspan>
-                  ))}
-                </text>
-              </>
-            ) : imageTextLayout.outerHaloColor &&
-              imageTextLayout.outerHaloWidth > 0 ? (
-              <text
-                fontFamily={imageTextLayout.fontStack}
-                fontSize={imageTextLayout.fontSize}
-                fontWeight={imageTextLayout.fontWeight}
-                letterSpacing={imageTextLayout.letterSpacing || undefined}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fill={imageTextLayout.fillColor}
-                stroke={imageTextLayout.outerHaloColor}
-                strokeWidth={imageTextLayout.outerHaloWidth}
-                paintOrder="stroke fill"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                className={styles.imageTextSvg}
-              >
-                {imageTextLayout.lines.map((line, idx) => (
-                  <tspan
-                    key={idx}
-                    x={cx}
-                    y={startY + idx * imageTextLayout.lineHeight}
-                  >
-                    {line}
-                  </tspan>
-                ))}
-              </text>
-            ) : (
-              <text
-                fontFamily={imageTextLayout.fontStack}
-                fontSize={imageTextLayout.fontSize}
-                fontWeight={imageTextLayout.fontWeight}
-                letterSpacing={imageTextLayout.letterSpacing || undefined}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fill={imageTextLayout.fillColor}
-                className={styles.imageTextSvg}
-              >
-                {imageTextLayout.lines.map((line, idx) => (
-                  <tspan
-                    key={idx}
-                    x={cx}
-                    y={startY + idx * imageTextLayout.lineHeight}
-                  >
-                    {line}
-                  </tspan>
-                ))}
-              </text>
-            )}
-          </>
-        ) : null}
+        {renderImageTextArtwork(
+          imageTextLayout,
+          sticker.width,
+          sticker.height,
+          {
+            uniqueId: sticker.id,
+            hideText: isEditing,
+            textClassName: styles.imageTextSvg,
+          },
+        )}
       </g>
     );
   };
@@ -1897,10 +2251,7 @@ function StickerItem({
                 fontFamily: imageTextLayout.fontStack,
                 fontSize: `${clamp(imageTextLayout.fontSize, 13, 32)}px`,
                 fontWeight: imageTextLayout.fontWeight,
-                color:
-                  normalizedKind === "image-text-impact"
-                    ? "#18181b"
-                    : imageTextLayout.fillColor,
+                color: imageTextLayout.inlineEditorColor,
                 textAlign: "center",
                 lineHeight: 1.15,
               }}
@@ -2135,14 +2486,20 @@ export function StickerLayer({
         0,
       );
 
-      const sticker = createStickerDefaults(spec.kind, {
-        panelId: panel?.panelId,
-        x,
-        y,
-        width,
-        height,
-        zIndex: maxZIndex + 1,
-      });
+      const effectiveLocale =
+        (i18nCtx?.locale as FumettoLocale | undefined) ?? "en";
+      const sticker = createStickerDefaults(
+        spec.kind,
+        {
+          panelId: panel?.panelId,
+          x,
+          y,
+          width,
+          height,
+          zIndex: maxZIndex + 1,
+        },
+        effectiveLocale,
+      );
 
       onCreateSticker?.(sticker, { label: "Add sticker" });
       selectSticker(sticker.id);
@@ -2151,6 +2508,7 @@ export function StickerLayer({
     [
       activeStickerKind,
       activeTool,
+      i18nCtx?.locale,
       onCreateSticker,
       page.stickers,
       pageHeight,

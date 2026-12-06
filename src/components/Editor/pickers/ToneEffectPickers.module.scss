@@ -11,7 +11,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  padding: 2px;
+  padding: 1px;
 }
 
 .swatchCard {
@@ -23,40 +23,32 @@
   gap: 5px;
   min-width: 0;
   padding: 6px 5px 6px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: #fafafa;
+  background: $surface;
   color: $textColor;
   font-family: $uiFont;
   cursor: pointer;
   user-select: none;
-  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.08);
   transition:
-    background-color $transitionDelayFast $inkEase,
-    box-shadow $transitionDelayFast $inkEase,
-    transform $transitionDelayFast $inkEase,
-    color $transitionDelayFast $inkEase;
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    color 0.15s ease;
   @include ink-focus-ring;
 
   &:hover:not(:disabled):not(.swatchCardSelected) {
-    background: $paper;
+    background: #fff;
+    border-color: $ring;
     color: $ink;
-    transform: translateY(-1px);
-    box-shadow:
-      inset 0 0 0 1px rgba(24, 24, 27, 0.18),
-      0 2px 6px rgba(24, 24, 27, 0.06);
-  }
-
-  &:active:not(:disabled) {
-    transform: translateY(0);
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
   }
 
   &.swatchCardSelected {
-    background: $paper;
+    background: #fff;
+    border-color: $ink;
     color: $ink;
-    box-shadow:
-      0 0 0 2px #fff,
-      0 0 0 3.5px $ink;
+    box-shadow: 0 0 0 1px $ink;
   }
 
   &:disabled {
@@ -84,10 +76,10 @@
   font-size: 10.5px;
   font-weight: 500;
   line-height: 1.2;
-  letter-spacing: 0.005em;
+  letter-spacing: -0.01em;
   color: $inkMuted;
   text-align: center;
-  transition: color $transitionDelayFast $inkEase;
+  transition: color 0.15s ease;
 }
 
 .swatchCard:hover:not(:disabled) .swatchLabel,
